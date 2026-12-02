@@ -100,3 +100,21 @@ export function validateManagerIdentifier(raw) {
   }
   return EMAIL_PATTERN.test(value) ? "" : "Enter a valid email address.";
 }
+
+/* ---------- New grievance: personal details ---------- */
+
+// Indian mobile number: 10 digits starting with 6-9. A leading +91 / 91 / 0 is ignored.
+export function normalizeIndianMobile(raw) {
+  const digits = String(raw ?? "").replace(/[\s()-]/g, "").replace(/^\+/, "");
+  return digits.replace(/^(91|0)(?=\d{10}$)/, "");
+}
+
+/** Returns an error message, or "" when the value is fine. Mobile is only checked when the profile has one. */
+export function validateIndianMobile(raw) {
+  if (!String(raw ?? "").trim()) return "";
+  return /^[6-9]\d{9}$/.test(normalizeIndianMobile(raw)) ? "" : "Enter a valid 10-digit mobile number.";
+}
+
+export function validateAddressText(raw) {
+  return String(raw ?? "").length > 500 ? "Address must be 500 characters or fewer." : "";
+}
