@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { clearPendingFiles } from "../utils/pendingAttachments";
 
 // Keeps what the citizen typed while they move between the steps of the new-grievance form.
 // sessionStorage is used (not localStorage) so the draft disappears when the tab is closed.
@@ -35,6 +36,7 @@ export function useGrievanceDraft(userId) {
     } catch {
       // Nothing to clean up.
     }
+    clearPendingFiles(userId); // files picked in Step 4 are discarded together with the rest of the draft
     setDraft({});
   }, [userId]);
 
