@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
+import { LoaderCircle, MailCheck, ShieldCheck } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import WizardFrame, { DASHBOARD_PATH } from "../../components/grievance/WizardFrame";
@@ -8,34 +8,49 @@ import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import { useAuth } from "../../context/AuthContext";
 import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
 import { authService } from "../../services/authService";
-import { formatProfileAddress } from "../../utils/personalDetails";
-import {
-  normalizeIndianMobile,
-  validateAddressText,
-  validateEmail,
-  validateFullName,
-  validateIndianMobile,
-} from "../../utils/validators";
+import { detectChanges, formatProfileAddress } from "../../utils/personalDetails";
+import { validateAddressText, validateEmail, validateFullName } from "../../utils/validators";
 
-export const NEXT_STEP_PATH = "/citizen/grievances/new/category";
 export const STEP1_PATH = "/citizen/grievances/new/personal-details";
+export const NEXT_STEP_PATH = "/citizen/grievances/new/category";
+const POLL_MS = 4000; // how often we check whether the emailed link has been opened
+
+function describeError(error) {
+  if (error.code === "TIMEOUT") return "The server took too long to respond. Please try again.";
+  if (error.status === 0) return "Could not reach the server. Check your internet connection and try again.";
+  if ([400, 409, 429, 503].includes(error.status)) return error.message;
+  return "Something went wrong. Please try again in a few minutes.";
+}
 
 // Step 1 of 5: Citizen Personal Details.
-// Name, email and mobile come from the signed-in citizen's profile (GET /api/auth/me) and are read-only.
-// The address starts from the profile but can be corrected for this grievance only.
+// Name, email and address start from the signed-in citizen's profile (GET /api/auth/me) and can be edited.
+//  - If anything changed, the citizen must confirm it in a pop-up first.
+//  - A changed name is saved to the account (PATCH /api/auth/me). A changed address is used for this grievance only.
+//  - A changed email needs the current password, then a verification link is emailed to the NEW address.
+//    Nothing is saved or moved forward until that link is opened (this page keeps checking).
 export default function NewGrievancePersonalDetails() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, updateProfile, refreshUser } = useAuth();
   const { draft, saveStep, clearDraft } = useGrievanceDraft(user?.id);
 
-  const [profile, setProfile] = useState(null); // { name, email, mobile }
-  const [address, setAddress] = useState("");
+  const [saved, setSaved] = useState(null); // what is on record: { name, email, address }
+  const [form, setForm] = useState({ name: "", email: "", address: "" });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [errors, setErrors] = useState({});
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const addressRef = useRef(null);
+  const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+
+  const [review, setReview] = useState(null); // list of changes while the confirm box is open
+  const [password, setPassword] = useState("");
+  const [dialogError, setDialogError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(null); // { email, values, nameChanged } while waiting for the email link
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+
+  const refs = { name: useRef(null), email: useRef(null), address: useRef(null) };
+  const finishingRef = useRef(false);
+  const finishRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,16 +59,11 @@ export default function NewGrievancePersonalDetails() {
     authService
       .me({ signal: controller.signal })
       .then(({ user: me }) => {
-        setProfile({
-          name: me.name || "",
-          email: me.email || "",
-          // The backend does not store citizen mobile numbers (see backend/CHANGES.md), so this is
-          // normally empty. If the API ever returns one, it is shown here automatically.
-          mobile: normalizeIndianMobile(me.mobileNo ?? me.contactNumber ?? ""),
-        });
-        // A saved draft wins over the profile, so edits survive going to Step 2 and back.
-        const saved = draft.personalDetails?.address;
-        setAddress(saved !== undefined ? saved : formatProfileAddress(me.address));
+        // An address confirmed earlier (kept in the draft) wins, so it survives going to Step 2 and back.
+        const address = draft.personalDetails?.address ?? formatProfileAddress(me.address);
+        const record = { name: me.name || "", email: me.email || "", address };
+        setSaved(record);
+        setForm(record);
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -67,28 +77,115 @@ export default function NewGrievancePersonalDetails() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]);
 
+  // Saves everything and moves to Step 2. Used when nothing needs verifying, or after the email is verified.
+  async function finish(values, { nameChanged, emailChanged }) {
+    if (nameChanged) await updateProfile({ name: values.name }); // also refreshes the signed-in user
+    else if (emailChanged) await refreshUser();
+    saveStep("personalDetails", { fullName: values.name, email: values.email, address: values.address });
+    navigate(NEXT_STEP_PATH);
+  }
+  finishRef.current = finish;
+
+  // While we wait for the email link: ask the server every few seconds whether the email has changed.
+  useEffect(() => {
+    if (!pending) return undefined;
+    let stopped = false;
+    async function check() {
+      if (finishingRef.current) return;
+      try {
+        const { user: me } = await authService.me();
+        if (stopped || (me.email || "").toLowerCase() !== pending.email) return;
+        finishingRef.current = true;
+        try {
+          await finishRef.current(pending.values, { nameChanged: pending.nameChanged, emailChanged: true });
+        } catch (error) {
+          // The email IS verified now, but the name could not be saved. Go back to the form to try again.
+          finishingRef.current = false;
+          setPending(null);
+          setSaved((current) => ({ ...current, email: pending.email }));
+          setForm((current) => ({ ...current, email: pending.email }));
+          setSubmitError(`Your email was verified, but your details could not be saved: ${describeError(error)}`);
+        }
+      } catch {
+        // A network hiccup: the next check will try again.
+      }
+    }
+    const timer = setInterval(check, POLL_MS);
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [pending]);
+
+  function change(event) {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+    setErrors((current) => ({ ...current, [name]: "" }));
+    if (submitError) setSubmitError("");
+  }
+
+  function validate() {
+    const found = {
+      name: validateFullName(form.name) || (form.name.trim().length > 120 ? "Full name must be 120 characters or fewer." : ""),
+      email: validateEmail(form.email),
+      address: validateAddressText(form.address),
+    };
+    return Object.fromEntries(Object.entries(found).filter(([, message]) => message));
+  }
+
+  function currentValues() {
+    return { name: form.name.trim().replace(/\s+/g, " "), email: form.email.trim().toLowerCase(), address: form.address.trim() };
+  }
+
   function handleSubmit(event) {
     event.preventDefault();
-    if (!profile) return;
-    const found = {
-      fullName: validateFullName(profile.name),
-      email: validateEmail(profile.email),
-      mobile: validateIndianMobile(profile.mobile),
-      address: validateAddressText(address),
-    };
-    const clean = Object.fromEntries(Object.entries(found).filter(([, message]) => message));
-    setErrors(clean);
-    if (Object.keys(clean).length) {
-      if (clean.address) addressRef.current?.focus();
+    if (!saved || pending) return;
+    setSubmitError("");
+    const found = validate();
+    setErrors(found);
+    const firstInvalid = ["name", "email", "address"].find((field) => found[field]);
+    if (firstInvalid) {
+      refs[firstInvalid].current?.focus();
       return;
     }
-    saveStep("personalDetails", {
-      fullName: profile.name.trim(),
-      email: profile.email.trim(),
-      mobile: profile.mobile,
-      address: address.trim(),
-    });
-    navigate(NEXT_STEP_PATH);
+    const changes = detectChanges(saved, form);
+    if (!changes.length) {
+      finish(currentValues(), { nameChanged: false, emailChanged: false }).catch((error) => setSubmitError(describeError(error)));
+      return;
+    }
+    setPassword("");
+    setDialogError("");
+    setReview(changes); // opens the confirmation box
+  }
+
+  async function confirmChanges() {
+    const values = currentValues();
+    const emailChange = review.find((item) => item.field === "email");
+    const nameChanged = review.some((item) => item.field === "name");
+    if (emailChange && !password) {
+      setDialogError("Enter your current password to change your email address.");
+      return;
+    }
+    setBusy(true);
+    setDialogError("");
+    try {
+      if (emailChange) {
+        await authService.requestEmailChange({ email: values.email, currentPassword: password });
+        finishingRef.current = false;
+        setPending({ email: values.email, values, nameChanged });
+        setReview(null);
+        setPassword("");
+      } else {
+        await finish(values, { nameChanged, emailChanged: false });
+      }
+    } catch (error) {
+      setDialogError(describeError(error));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function confirmCancel() {
@@ -96,88 +193,139 @@ export default function NewGrievancePersonalDetails() {
     navigate(DASHBOARD_PATH);
   }
 
+  const emailChange = review?.find((item) => item.field === "email");
+  const locked = Boolean(pending); // fields are frozen while we wait for the email link
+  const invalid = (field) => (errors[field] ? "true" : undefined);
+  const fieldError = (field) => errors[field] && <p className="gw-error" id={`gw-${field}-error`} role="alert">{errors[field]}</p>;
+
   return (
     <WizardFrame currentStep={1}>
-        <div className="gw-card">
-          <form className="gw-form" onSubmit={handleSubmit} noValidate aria-labelledby="gw-form-title">
-            <h2 id="gw-form-title">Citizen Personal Information</h2>
+      <div className="gw-card">
+        <form className="gw-form" onSubmit={handleSubmit} noValidate aria-labelledby="gw-form-title">
+          <h2 id="gw-form-title">Citizen Personal Information</h2>
 
-            {loading && <p className="gw-status" role="status">Loading your details…</p>}
+          {loading && <p className="gw-status" role="status">Loading your details…</p>}
 
-            {loadError && (
-              <div className="gw-load-error">
-                <Alert title="Could not load your details">{loadError}</Alert>
-                <Button type="button" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>
-                  Try again
-                </Button>
-              </div>
-            )}
+          {loadError && (
+            <div className="gw-load-error">
+              <Alert title="Could not load your details">{loadError}</Alert>
+              <Button type="button" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>Try again</Button>
+            </div>
+          )}
 
-            {profile && !loading && (
-              <>
-                <div className="gw-grid">
-                  <div className="gw-field">
-                    <label htmlFor="gw-name">Full Name <b aria-hidden="true">*</b></label>
-                    <input id="gw-name" value={profile.name} readOnly aria-required="true"
-                      aria-invalid={errors.fullName ? "true" : undefined}
-                      aria-describedby={errors.fullName ? "gw-name-error" : undefined} />
-                    {errors.fullName && <p className="gw-error" id="gw-name-error" role="alert">{errors.fullName}</p>}
-                  </div>
+          {submitError && <Alert title="Your details were not saved">{submitError}</Alert>}
 
-                  <div className="gw-field">
-                    <label htmlFor="gw-mobile">Registered Mobile Number <b aria-hidden="true">*</b></label>
-                    <div className="gw-mobile">
-                      <span className="gw-mobile__code" aria-hidden="true">+91</span>
-                      <input id="gw-mobile" value={profile.mobile} readOnly inputMode="tel" autoComplete="tel-national"
-                        placeholder="Not available in your profile"
-                        aria-invalid={errors.mobile ? "true" : undefined}
-                        aria-describedby={errors.mobile ? "gw-mobile-error" : undefined} />
-                    </div>
-                    {errors.mobile && <p className="gw-error" id="gw-mobile-error" role="alert">{errors.mobile}</p>}
-                  </div>
-
-                  <div className="gw-field">
-                    <label htmlFor="gw-email">Email Address <b aria-hidden="true">*</b></label>
-                    <input id="gw-email" type="email" value={profile.email} readOnly aria-required="true"
-                      aria-invalid={errors.email ? "true" : undefined}
-                      aria-describedby={errors.email ? "gw-email-error" : undefined} />
-                    {errors.email && <p className="gw-error" id="gw-email-error" role="alert">{errors.email}</p>}
-                  </div>
-
-                  <div className="gw-field gw-field--wide">
-                    <label htmlFor="gw-address">Residential Address</label>
-                    <textarea id="gw-address" ref={addressRef} rows={4} maxLength={500} value={address}
-                      onChange={(event) => { setAddress(event.target.value); setErrors((current) => ({ ...current, address: "" })); }}
-                      aria-invalid={errors.address ? "true" : undefined}
-                      aria-describedby={errors.address ? "gw-address-error" : "gw-address-note"} />
-                    {errors.address
-                      ? <p className="gw-error" id="gw-address-error" role="alert">{errors.address}</p>
-                      : <p className="gw-note" id="gw-address-note">Changes here apply to this grievance only. Update your profile to change the saved address.</p>}
-                  </div>
+          {saved && !loading && (
+            <>
+              <div className="gw-grid">
+                <div className="gw-field">
+                  <label htmlFor="gw-name">Full Name <b aria-hidden="true">*</b></label>
+                  <input id="gw-name" name="name" ref={refs.name} value={form.name} onChange={change} disabled={locked}
+                    autoComplete="name" maxLength={120} aria-required="true"
+                    aria-invalid={invalid("name")} aria-describedby={errors.name ? "gw-name-error" : undefined} />
+                  {fieldError("name")}
                 </div>
 
+                <div className="gw-field">
+                  <label htmlFor="gw-email">Email Address <b aria-hidden="true">*</b></label>
+                  <input id="gw-email" name="email" type="email" ref={refs.email} value={form.email} onChange={change} disabled={locked}
+                    autoComplete="email" maxLength={254} aria-required="true"
+                    aria-invalid={invalid("email")} aria-describedby={errors.email ? "gw-email-error" : "gw-email-note"} />
+                  {fieldError("email") || <p className="gw-note" id="gw-email-note">Changing your email needs verification.</p>}
+                </div>
+
+                <div className="gw-field gw-field--wide">
+                  <label htmlFor="gw-address">Residential Address</label>
+                  <textarea id="gw-address" name="address" ref={refs.address} rows={4} maxLength={500} value={form.address}
+                    onChange={change} disabled={locked}
+                    aria-invalid={invalid("address")} aria-describedby={errors.address ? "gw-address-error" : "gw-address-note"} />
+                  {fieldError("address") || (
+                    <p className="gw-note" id="gw-address-note">Changes here apply to this grievance only. Update your profile to change the saved address.</p>
+                  )}
+                </div>
+              </div>
+
+              {pending ? (
+                <>
+                  <div className="gw-pending" role="status">
+                    <MailCheck size={22} aria-hidden="true" />
+                    <div>
+                      <p className="gw-pending__title">Verify your new email address</p>
+                      <p>
+                        We sent a verification link to <strong>{pending.email}</strong>. Open it to confirm your email.
+                        This page continues by itself once it is verified, and your details are saved only after that.
+                      </p>
+                      <p className="gw-note">
+                        <LoaderCircle className="gw-spin" size={14} aria-hidden="true" /> Waiting for verification… The link expires in 60 minutes.
+                        If you cannot find it, check your spam folder.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="gw-actions">
+                    <Button type="button" variant="secondary" onClick={() => setPending(null)}>Back to edit</Button>
+                    <Button type="button" variant="secondary" onClick={() => setConfirmingCancel(true)}>Cancel</Button>
+                  </div>
+                </>
+              ) : (
                 <div className="gw-actions">
                   <Button type="submit">Save &amp; Proceed</Button>
                   <Button type="button" variant="secondary" onClick={() => setConfirmingCancel(true)}>Cancel</Button>
                 </div>
-              </>
-            )}
+              )}
+            </>
+          )}
 
-            {/* If the profile could not load there is nothing to proceed with, but leaving must still work. */}
-            {loadError && (
-              <div className="gw-actions">
-                <Button type="button" variant="secondary" onClick={() => setConfirmingCancel(true)}>Cancel</Button>
-              </div>
-            )}
-          </form>
-
-          <aside className="gw-aside" aria-label="Information">
-            <div className="gw-aside__note">
-              <ShieldCheck size={20} aria-hidden="true" />
-              <p>Please verify your contact information before proceeding.</p>
+          {/* If the profile could not load there is nothing to proceed with, but leaving must still work. */}
+          {loadError && (
+            <div className="gw-actions">
+              <Button type="button" variant="secondary" onClick={() => setConfirmingCancel(true)}>Cancel</Button>
             </div>
-          </aside>
-        </div>
+          )}
+        </form>
+
+        <aside className="gw-aside" aria-label="Information">
+          <div className="gw-aside__note">
+            <ShieldCheck size={20} aria-hidden="true" />
+            <p>Please verify your contact information before proceeding.</p>
+          </div>
+        </aside>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(review)}
+        title="Confirm your changes"
+        message="You have changed the following details:"
+        error={dialogError}
+        busy={busy}
+        confirmLabel={emailChange ? "Send verification link" : "Confirm & Save"}
+        busyLabel={emailChange ? "Sending link…" : "Saving…"}
+        cancelLabel="Go back"
+        onConfirm={confirmChanges}
+        onCancel={() => setReview(null)}
+      >
+        <ul className="gw-changes">
+          {(review || []).map((item) => (
+            <li key={item.field}>
+              <strong>{item.label}</strong>
+              <span className="gw-changes__from">{item.from || "(empty)"}</span>
+              <span className="gw-changes__to">{item.to || "(empty)"}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="gw-note">Your name and email are updated on your account. The address is used for this grievance only.</p>
+        {emailChange && (
+          <>
+            <p>
+              A verification link will be sent to <strong>{emailChange.to}</strong>. Your progress is saved only after you verify it.
+            </p>
+            <div className="gw-field">
+              <label htmlFor="gw-password">Current password <b aria-hidden="true">*</b></label>
+              <input id="gw-password" type="password" autoComplete="current-password" value={password}
+                onChange={(event) => { setPassword(event.target.value); setDialogError(""); }} disabled={busy} />
+            </div>
+          </>
+        )}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={confirmingCancel}

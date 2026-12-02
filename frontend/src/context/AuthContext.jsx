@@ -132,6 +132,12 @@ export function AuthProvider({ children }) {
     setUser(result.user);
     return result;
   }, []);
+  // Re-reads the signed-in person from the server (for example after their email was verified).
+  const refreshUser = useCallback(async () => {
+    const { user: freshUser } = await authService.me();
+    setUser(freshUser);
+    return freshUser;
+  }, []);
   const managerLogin = useCallback(
     (credentials) => staffSignIn(authService.managerLogin(credentials), MANAGER_PORTAL_ROLES),
     [staffSignIn]
@@ -179,8 +185,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, logout,
-  }), [user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, logout]);
+    user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, refreshUser, logout,
+  }), [user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, refreshUser, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

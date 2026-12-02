@@ -48,6 +48,15 @@ export const authService = {
   me: (options) => request("/auth/me", { auth: true, ...options }),
   updateProfile: (payload) => request("/auth/me", { method: "PATCH", auth: true, body: payload }),
 
+  // Email change, step 1: sends a verification link to the NEW address (needs the current password).
+  // -> { message, pendingEmail, expiresInSeconds }. Status 400 serverCode INVALID_PASSWORD, 409 EMAIL_EXISTS, 429 rate limit.
+  requestEmailChange: ({ email, currentPassword }) =>
+    request("/auth/me/email-change", { method: "POST", auth: true, body: { email, currentPassword } }),
+
+  // Email change, step 2: the page opened by the emailed link calls this. -> { message, email }
+  verifyEmailChange: (token) =>
+    request(`/auth/verify-email-change/${encodeURIComponent(token)}`, { method: "POST", notifyOnExpiry: false }),
+
   // -> { message }
   logout: () => request("/auth/logout", { method: "POST", auth: true, notifyOnExpiry: false }),
 };

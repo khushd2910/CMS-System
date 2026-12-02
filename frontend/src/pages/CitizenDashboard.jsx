@@ -24,7 +24,7 @@ const METRICS = [
   { key: "resolved", label: "Resolved", icon: CheckCircle2, color: "green" },
 ];
 const QUICK_SERVICES = [
-  { label: "File New Grievance", description: "Tell us about a civic issue", to: "/citizen/grievances/new", icon: FilePlus2 },
+  { label: "File New Grievance", description: "Tell us about a civic issue", to: "/citizen/grievances/new/personal-details", icon: FilePlus2 },
   { label: "Track Grievance", description: "Look up a reference number", to: "/citizen/track", icon: Search },
   { label: "View Grievance History", description: "Review all your submissions", to: "/citizen/grievances", icon: History },
   { label: "Update Profile", description: "Keep your details up to date", to: "/citizen/profile", icon: UserRound },
@@ -112,7 +112,7 @@ export default function CitizenDashboard() {
             <h1 id="citizen-welcome-title">Welcome back, {user?.name || "Citizen"}</h1>
             <p>Manage your grievances, track their progress and receive updates from government departments.</p>
           </div>
-          <Link className="citizen-primary-link" to="/citizen/grievances/new">
+          <Link className="citizen-primary-link" to="/citizen/grievances/new/personal-details">
             <FilePlus2 size={17} aria-hidden="true" /> File New Grievance
           </Link>
         </section>
@@ -160,7 +160,7 @@ export default function CitizenDashboard() {
             ) : (
               <div className="citizen-empty">
                 <p>You have not filed a grievance yet.</p>
-                <Link to="/citizen/grievances/new">File your first grievance</Link>
+                <Link to="/citizen/grievances/new/personal-details">File your first grievance</Link>
               </div>
             )}
           </section>

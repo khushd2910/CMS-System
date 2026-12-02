@@ -44,6 +44,7 @@ export default function NewGrievanceCategoryDepartment() {
   const [reloadKey, setReloadKey] = useState(0);
   const [errors, setErrors] = useState({});
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const leavingRef = useRef(false); // true once the citizen cancelled, so the "Step 1 first" guard stays out of the way
   const refs = { category: useRef(null), subcategory: useRef(null), otherDetails: useRef(null), departmentId: useRef(null) };
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export default function NewGrievanceCategoryDepartment() {
   }, [reloadKey]);
 
   // Step 1 must be done first (for example if someone opens this address directly).
-  if (!draft.personalDetails) return <Navigate to={STEP1_PATH} replace />;
+  if (!draft.personalDetails && !leavingRef.current) return <Navigate to={STEP1_PATH} replace />;
 
   const subcategories = SUBCATEGORIES[form.category] || [];
   const isOther = form.category === OTHER_CATEGORY;
@@ -136,6 +137,7 @@ export default function NewGrievanceCategoryDepartment() {
   }
 
   function confirmCancel() {
+    leavingRef.current = true;
     clearDraft();
     navigate(DASHBOARD_PATH);
   }

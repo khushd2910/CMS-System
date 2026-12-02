@@ -59,7 +59,7 @@ export default function CitizenGrievanceHistory() {
             <h1 id="citizen-history-title">Grievance History</h1>
             <p>Search and review the grievances you have filed.</p>
           </div>
-          <Link className="citizen-primary-link" to="/citizen/grievances/new">File New Grievance</Link>
+          <Link className="citizen-primary-link" to="/citizen/grievances/new/personal-details">File New Grievance</Link>
         </header>
 
         <form className="citizen-filter-bar" onSubmit={applyFilters}>
@@ -114,7 +114,7 @@ export default function CitizenGrievanceHistory() {
         ) : (
           <div className="citizen-empty citizen-empty--panel">
             <p>{appliedSearch || status ? "No grievances match these filters." : "You have not filed any grievances yet."}</p>
-            {!appliedSearch && !status && <Link to="/citizen/grievances/new">File your first grievance</Link>}
+            {!appliedSearch && !status && <Link to="/citizen/grievances/new/personal-details">File your first grievance</Link>}
           </div>
         )}
       </section>

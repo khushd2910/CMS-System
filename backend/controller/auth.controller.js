@@ -7,6 +7,8 @@ const {
     sendPasswordResetEmail,
     sendVerificationEmail,
     sendAdminLoginOtpEmail,
+    sendEmailChangeVerificationEmail,
+    sendEmailChangedNoticeEmail,
 } = require("../utils/email");
 const { createCaptcha, verifyCaptcha } = require("../utils/captcha");
 const {
@@ -585,6 +587,160 @@ const updateCitizenProfile = async (req, res, next) => {
     }
 };
 
+// ---- Changing the account email address -------------------------------------------------------------
+// 1) POST /api/auth/me/email-change   (signed-in citizen: new email + current password)
+//    Emails a single-use link to the NEW address. Nothing changes on the account yet.
+// 2) POST /api/auth/verify-email-change/:token   (the page the link opens calls this)
+//    Switches the account to the new address. The link works for 60 minutes, once.
+const EMAIL_CHANGE_TTL_MS = 60 * 60 * 1000;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const requestEmailChange = async (req, res, next) => {
+    try {
+        const email = clean(req.body?.email).toLowerCase();
+        const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+        if (!EMAIL_PATTERN.test(email)) {
+            return res.status(400).json({ message: "A valid email address is required." });
+        }
+        if (!currentPassword) {
+            return res.status(400).json({ message: "Enter your current password to change your email address." });
+        }
+        if (!smtpConfigured()) {
+            return res.status(503).json({
+                message: "Verification email is temporarily unavailable. Please try again later.",
+                code: "EMAIL_UNAVAILABLE",
+            });
+        }
+        // Counts wrong passwords too, so this cannot be used to guess a password.
+        const retryAfterSeconds = resendWaitSeconds(`${req.user._id}|email-change`);
+        if (retryAfterSeconds) {
+            res.set("Retry-After", String(retryAfterSeconds));
+            return res.status(429).json({
+                message: "Too many email change requests. Please try again later.",
+                code: "EMAIL_RATE_LIMITED",
+                retryAfterSeconds,
+            });
+        }
+
+        const user = await User.findOne({ _id: req.user._id, role: "citizen" })
+            .select("+password +pendingEmail +emailChangeTokenHash +emailChangeExpires");
+        if (!user) return res.status(404).json({ message: "Citizen account not found." });
+
+        // A wrong password is a 400 (not 401): a 401 would make the browser think the login expired.
+        if (!(await bcrypt.compare(currentPassword, user.password))) {
+            return res.status(400).json({ message: "Current password is incorrect.", code: "INVALID_PASSWORD" });
+        }
+        if (email === user.email) {
+            return res.status(400).json({ message: "That is already your email address." });
+        }
+        if (await User.exists({ email, _id: { $ne: user._id } })) {
+            return res.status(409).json({
+                message: "An account with this email address already exists.",
+                code: "EMAIL_EXISTS",
+            });
+        }
+
+        const token = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+        user.pendingEmail = email;
+        user.emailChangeTokenHash = tokenHash;
+        user.emailChangeExpires = new Date(Date.now() + EMAIL_CHANGE_TTL_MS);
+        await user.save();
+
+        const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+        try {
+            await sendEmailChangeVerificationEmail({
+                email,
+                name: user.name,
+                verifyUrl: `${clientUrl}/verify-email-change/${token}`,
+            });
+        } catch (error) {
+            await User.updateOne(
+                { _id: user._id, emailChangeTokenHash: tokenHash },
+                { $unset: { pendingEmail: 1, emailChangeTokenHash: 1, emailChangeExpires: 1 } }
+            );
+            console.error(`Email change verification email failed (${error.code || "SMTP_ERROR"}).`);
+            return res.status(503).json({
+                message: "We could not send the verification email. Check the address and try again.",
+                code: "EMAIL_SEND_FAILED",
+            });
+        }
+
+        return res.status(202).json({
+            message: "A verification link has been sent to the new email address.",
+            pendingEmail: email,
+            expiresInSeconds: EMAIL_CHANGE_TTL_MS / 1000,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const verifyEmailChange = async (req, res, next) => {
+    try {
+        const token = typeof req.params.token === "string" ? req.params.token : "";
+        const invalid = () => res.status(400).json({
+            message: "This verification link is invalid or has expired. Please request a new one.",
+            code: "INVALID_TOKEN",
+        });
+        if (!token) return invalid();
+
+        const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+        const user = await User.findOne({ emailChangeTokenHash: tokenHash, emailChangeExpires: { $gt: new Date() } })
+            .select("+pendingEmail +emailChangeTokenHash +emailChangeExpires");
+        if (!user || !user.pendingEmail) return invalid();
+
+        const oldEmail = user.email;
+        const newEmail = user.pendingEmail;
+        // Someone may have registered this address while the link was waiting.
+        if (await User.exists({ email: newEmail, _id: { $ne: user._id } })) {
+            await User.updateOne(
+                { _id: user._id },
+                { $unset: { pendingEmail: 1, emailChangeTokenHash: 1, emailChangeExpires: 1 } }
+            );
+            return res.status(409).json({
+                message: "An account with this email address already exists.",
+                code: "EMAIL_EXISTS",
+            });
+        }
+
+        user.email = newEmail;
+        user.emailVerified = true;
+        user.pendingEmail = undefined;
+        user.emailChangeTokenHash = undefined;
+        user.emailChangeExpires = undefined;
+        try {
+            await user.save();
+        } catch (error) {
+            if (error.code === 11000) {
+                return res.status(409).json({
+                    message: "An account with this email address already exists.",
+                    code: "EMAIL_EXISTS",
+                });
+            }
+            throw error;
+        }
+
+        await recordAudit(req, {
+            event: "citizen_email_changed",
+            user,
+            targetType: "User",
+            targetId: user._id,
+            details: "Citizen verified a new account email address.",
+        });
+        // Tell the old address. If this fails the change still stands.
+        try {
+            await sendEmailChangedNoticeEmail({ email: oldEmail, name: user.name, newEmail });
+        } catch (error) {
+            console.error(`Email change notice failed (${error.code || "SMTP_ERROR"}).`);
+        }
+
+        return res.json({ message: "Your email address has been updated.", email: user.email });
+    } catch (error) {
+        return next(error);
+    }
+};
+
 const logout = async (req, res) => {
     if (req.user && req.user.role !== "citizen") await recordAudit(req, { event: "staff_logout" });
     return res.json({ message: "Logged out successfully. Remove the token from the client." });
@@ -1003,4 +1159,5 @@ module.exports = {
     register, login, getMe, logout, forgotPassword, resetPassword, getCaptcha, adminLogin, managerLogin,
     updateCitizenProfile, logout, forgotPassword, resetPassword, getCaptcha, adminLogin, managerLogin,
     verifyEmailCode, resendVerification, verifyAdminLoginOtp, resendAdminLoginOtp,
+    requestEmailChange, verifyEmailChange,
 };

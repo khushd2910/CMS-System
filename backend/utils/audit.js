@@ -12,6 +12,7 @@ const EVENTS = [
     "staff_login",
     "staff_logout",
     "password_reset",
+    "citizen_email_changed",
     "grievance_assigned",
     "grievance_status_changed",
     "grievance_priority_changed",

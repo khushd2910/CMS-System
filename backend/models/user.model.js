@@ -85,6 +85,22 @@ const userSchema = new mongoose.Schema(
             type: Date,
             select: false,
         },
+        // A citizen's requested new email address. It replaces `email` only after the link sent to the NEW
+        // address is opened (see requestEmailChange / verifyEmailChange). Only a hash of the link token is stored.
+        pendingEmail: {
+            type: String,
+            lowercase: true,
+            trim: true,
+            select: false,
+        },
+        emailChangeTokenHash: {
+            type: String,
+            select: false,
+        },
+        emailChangeExpires: {
+            type: Date,
+            select: false,
+        },
         departmentId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Department",

@@ -8,6 +8,7 @@ import AdminDashboard from "./pages/AdminDashboard";
 import AdminOtpVerification from "./pages/AdminOtpVerification";
 import ManagerLogin from "./pages/ManagerLogin";
 import VerifyEmail from "./pages/VerifyEmail";
+import VerifyEmailChange from "./pages/VerifyEmailChange";
 import ManagerDashboard from "./pages/ManagerDashboard";
 import CitizenDashboard from "./pages/CitizenDashboard";
 import CitizenGrievanceHistory from "./pages/citizen/CitizenGrievanceHistory";
@@ -34,6 +35,7 @@ export default function App() {
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<CitizenLogin />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
+      <Route path="/verify-email-change/:token" element={<VerifyEmailChange />} />
       <Route
         path="/citizen/dashboard"
         element={

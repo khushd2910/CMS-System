@@ -143,10 +143,51 @@ const sendAdminLoginOtpEmail = async ({ email, name, code }) => {
     return sendEmail({ to: email, subject, text, html });
 };
 
+const sendEmailChangeVerificationEmail = async ({ email, name, verifyUrl }) => {
+    const subject = "Confirm your new email address";
+    const text = [
+        `Hello ${name || "Citizen"},`,
+        "",
+        "We received a request to use this email address for your Grievance Redressal Portal account.",
+        `Confirm it within 60 minutes using this link: ${verifyUrl}`,
+        "",
+        "If you did not request this, you can ignore this email. Your account email will not change.",
+    ].join("\n");
+    const html = `
+        <p>Hello ${escapeHtml(name || "Citizen")},</p>
+        <p>We received a request to use this email address for your Grievance Redressal Portal account.</p>
+        <p><a href="${escapeHtml(verifyUrl)}">Confirm my new email address</a></p>
+        <p>This link expires in 60 minutes and can only be used once.</p>
+        <p>If you did not request this, you can ignore this email. Your account email will not change.</p>
+    `;
+
+    return sendEmail({ to: email, subject, text, html });
+};
+
+// Sent to the OLD address after a change, so the real owner notices if someone else did it.
+const sendEmailChangedNoticeEmail = async ({ email, name, newEmail }) => {
+    const subject = "Your account email address was changed";
+    const text = [
+        `Hello ${name || "Citizen"},`,
+        "",
+        `The email address on your Grievance Redressal Portal account was changed to ${newEmail}.`,
+        "If you did not do this, please reset your password and contact the helpline: 1947.",
+    ].join("\n");
+    const html = `
+        <p>Hello ${escapeHtml(name || "Citizen")},</p>
+        <p>The email address on your Grievance Redressal Portal account was changed to <strong>${escapeHtml(newEmail)}</strong>.</p>
+        <p>If you did not do this, please reset your password and contact the helpline: 1947.</p>
+    `;
+
+    return sendEmail({ to: email, subject, text, html });
+};
+
 module.exports = {
     sendEmail,
     sendGrievanceStatusEmail,
     sendPasswordResetEmail,
     sendVerificationEmail,
     sendAdminLoginOtpEmail,
+    sendEmailChangeVerificationEmail,
+    sendEmailChangedNoticeEmail,
 };
