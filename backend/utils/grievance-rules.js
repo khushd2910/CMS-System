@@ -16,14 +16,28 @@ const STATUSES = [
 
 const PRIORITIES = ["low", "medium", "high", "urgent"];
 
-/** Categories a grievance can be filed under (the citizen form shows the same list). */
+/**
+ * Categories a grievance can be filed under. The citizen form's list
+ * (frontend/src/config/grievanceCategories.js) must match this one.
+ */
 const CATEGORIES = [
     "Roads and Infrastructure",
     "Water Supply",
     "Electricity",
-    "Sanitation",
+    "Sanitation and Waste Management",
     "Public Health",
+    "Education",
+    "Transportation",
+    "Municipal Services",
+    "Revenue and Land Administration",
+    "Social Welfare",
+    "Agriculture",
+    "Police and Public Safety",
+    "Government Employee Services",
+    "Other Government Services",
     "Other",
+    // Older name, still accepted so the existing single-page form and saved grievances keep working.
+    "Sanitation",
 ];
 
 /**

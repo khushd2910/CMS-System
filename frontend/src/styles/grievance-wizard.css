@@ -102,3 +102,16 @@
   .grievance-stepper__item { grid-template-columns: 32px 1fr; justify-items: start; align-items: center; text-align: left; gap: 10px; }
   .grievance-stepper__item::before { display: none; }
 }
+
+/* Step 2: Category & Department - grouped sections, identified department, counters */
+.gw-section { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-soft); }
+.gw-section legend { padding: 0 6px; color: var(--navy-deep); font-size: 0.95rem; font-weight: 700; }
+.gw-identified { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid #b9dfc6; border-radius: 4px; background: #eef9f1; }
+.gw-identified svg { flex: 0 0 auto; margin-top: 2px; color: #24633d; }
+.gw-identified__name { color: var(--navy-deep); font-weight: 700; overflow-wrap: anywhere; }
+.gw-identified:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.gw-counter { text-align: right; }
+.gw-counter--full { color: var(--error); }
+.gw-aside__note--tip { border-color: var(--line); background: #fff; }
+.gw-aside__note--tip svg { color: var(--navy); }
+.gw-field input[type="date"] { max-width: 100%; }
