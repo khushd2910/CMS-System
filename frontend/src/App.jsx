@@ -16,6 +16,7 @@ import CitizenGrievanceDetail from "./pages/citizen/CitizenGrievanceDetail";
 import CitizenNewGrievance from "./pages/citizen/CitizenNewGrievance";
 import NewGrievancePersonalDetails from "./pages/citizen/NewGrievancePersonalDetails";
 import NewGrievanceCategoryDepartment from "./pages/citizen/NewGrievanceCategoryDepartment";
+import NewGrievanceLocationDetails from "./pages/citizen/NewGrievanceLocationDetails";
 import CitizenNotifications from "./pages/citizen/CitizenNotifications";
 import CitizenProfile from "./pages/citizen/CitizenProfile";
 import CitizenTrackGrievance from "./pages/citizen/CitizenTrackGrievance";
@@ -48,7 +49,7 @@ export default function App() {
         path="/citizen/grievances/new"
         element={<ProtectedRoute roles={["citizen"]}><CitizenNewGrievance /></ProtectedRoute>}
       />
-      {/* New grievance form, Step 1. Steps 3-5 are built later; Step 3 is a placeholder for now. */}
+      {/* New grievance form, Step 1. Steps 4-5 are built later. */}
       <Route
         path="/citizen/grievances/new/personal-details"
         element={<ProtectedRoute roles={["citizen"]}><NewGrievancePersonalDetails /></ProtectedRoute>}
@@ -59,7 +60,12 @@ export default function App() {
       />
       <Route
         path="/citizen/grievances/new/location"
-        element={<ProtectedRoute roles={["citizen"]}><ComingSoon title="Location Details" /></ProtectedRoute>}
+        element={<ProtectedRoute roles={["citizen"]}><NewGrievanceLocationDetails /></ProtectedRoute>}
+      />
+      {/* Step 4 is built later; this placeholder keeps "Save & Proceed" on Step 3 from landing on "Page Not Found". */}
+      <Route
+        path="/citizen/grievances/new/description"
+        element={<ProtectedRoute roles={["citizen"]}><ComingSoon title="Description & Media" /></ProtectedRoute>}
       />
       <Route
         path="/citizen/grievances"
