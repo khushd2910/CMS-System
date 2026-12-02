@@ -34,6 +34,7 @@ const errorHandler = (error, req, res, next) => {
     }
 
     if (error.http_code) {
+        console.error("[storage] Cloudinary rejected the request:", error.message);
         return res.status(502).json({ message: "External storage service is unavailable." });
     }
 

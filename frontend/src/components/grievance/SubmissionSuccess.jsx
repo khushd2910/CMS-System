@@ -4,15 +4,17 @@ import { CheckCircle2 } from "lucide-react";
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import { attachmentService } from "../../services/attachmentService";
+import { describeUploadError } from "../../utils/uploadErrors";
 
 const statusLabel = (status) => String(status || "").replaceAll("_", " ");
 const formatDateTime = (value) => (value ? new Date(value).toLocaleString() : "—");
 
 // Shown after the backend has saved the grievance. Everything here comes from the backend's response
 // (reference number, status, date) or from the citizen's own answers; nothing is made up in the browser.
-// failedFiles: files whose upload failed after the grievance was saved; the citizen can try them again here.
-export default function SubmissionSuccess({ grievance, citizenName, categoryName, departmentName, failedFiles = [] }) {
-  const [pending, setPending] = useState(failedFiles);
+// failedUploads: [{ file, message, serverSide }] for files whose upload failed after the grievance was saved;
+// the citizen can try them again here.
+export default function SubmissionSuccess({ grievance, citizenName, categoryName, departmentName, failedUploads = [] }) {
+  const [pending, setPending] = useState(failedUploads);
   const [retrying, setRetrying] = useState(false);
   const [retryMessage, setRetryMessage] = useState("");
 
@@ -20,11 +22,11 @@ export default function SubmissionSuccess({ grievance, citizenName, categoryName
     setRetrying(true);
     setRetryMessage("");
     const stillFailing = [];
-    for (const file of pending) {
+    for (const item of pending) {
       try {
-        await attachmentService.upload(grievance._id, file);
-      } catch {
-        stillFailing.push(file);
+        await attachmentService.upload(grievance._id, item.file);
+      } catch (error) {
+        stillFailing.push({ file: item.file, ...describeUploadError(error) });
       }
     }
     setPending(stillFailing);
@@ -61,7 +63,13 @@ export default function SubmissionSuccess({ grievance, citizenName, categoryName
         {pending.length > 0 && (
           <div className="gw-success__warning">
             <Alert title="Some files were not uploaded">
-              Your grievance is saved, but these files could not be attached: {pending.map((file) => file.name).join(", ")}.
+              Your grievance is saved, but these files could not be attached:
+              <ul className="gw-problems">
+                {pending.map(({ file, message }) => <li key={`${file.name}-${file.size}`}><strong>{file.name}</strong>: {message}</li>)}
+              </ul>
+              {pending.some((item) => item.serverSide) && (
+                <span>This looks like a server problem, not a problem with your files. Please inform the portal administrator; you can add the files later from the grievance page.</span>
+              )}
             </Alert>
             {retryMessage && <p className="gw-error" role="alert">{retryMessage}</p>}
             <Button type="button" variant="secondary" loading={retrying} loadingText="Uploading…" onClick={retryUploads}>Try uploading again</Button>

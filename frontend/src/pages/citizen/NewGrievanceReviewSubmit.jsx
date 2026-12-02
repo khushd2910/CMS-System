@@ -14,6 +14,7 @@ import { attachmentService } from "../../services/attachmentService";
 import { citizenService } from "../../services/citizenService";
 import { isImageFile, formatIncidentDate } from "../../utils/descriptionMedia";
 import { getPendingFiles } from "../../utils/pendingAttachments";
+import { describeUploadError } from "../../utils/uploadErrors";
 import { buildSubmission } from "../../utils/submitGrievance";
 import { STEP1_PATH } from "./NewGrievancePersonalDetails";
 import { STEP2_PATH } from "./NewGrievanceCategoryDepartment";
@@ -63,7 +64,7 @@ export default function NewGrievanceReviewSubmit() {
     return (
       <WizardFrame currentStep={6} intro="Your grievance has been registered.">
         <SubmissionSuccess grievance={result.grievance} citizenName={result.summary.citizenName}
-          categoryName={result.summary.category} departmentName={result.summary.department} failedFiles={result.failedFiles} />
+          categoryName={result.summary.category} departmentName={result.summary.department} failedUploads={result.failedFiles} />
       </WizardFrame>
     );
   }
@@ -100,8 +101,8 @@ export default function NewGrievanceReviewSubmit() {
         setStage(`Uploading file ${index + 1} of ${files.length}…`);
         try {
           await attachmentService.upload(grievance._id, file);
-        } catch {
-          failedFiles.push(file);
+        } catch (uploadError) {
+          failedFiles.push({ file, ...describeUploadError(uploadError) }); // keep the real reason, not just the name
         }
       }
       setResult({
