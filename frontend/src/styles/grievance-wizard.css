@@ -149,3 +149,32 @@
   .gw-file__actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
 .gw-subhead { margin-top: 4px; color: var(--navy-deep); font-size: 0.88rem; }
+
+/* Step 5: Review & Submit - review cards, declarations, success screen */
+.gw-review { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-soft); }
+.gw-review__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gw-review__head h3 { color: var(--burgundy); font-size: 1rem; }
+.gw-review__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin: 0; }
+.gw-review__row { display: grid; gap: 2px; min-width: 0; }
+.gw-review__row--wide { grid-column: 1 / -1; }
+.gw-review__row dt { color: var(--text-muted); font-size: 0.78rem; }
+.gw-review__row dd { margin: 0; color: var(--text); font-size: 0.9rem; overflow-wrap: anywhere; white-space: pre-line; }
+.gw-review__empty { color: var(--text-muted); font-style: italic; }
+.gw-check { display: flex; align-items: flex-start; gap: 10px; font-size: 0.9rem; }
+.gw-check input { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--navy); }
+.gw-problems { margin: 4px 0 0; padding-left: 18px; }
+.gw-success { grid-template-columns: minmax(0, 1fr); }
+.gw-success__body { display: grid; justify-items: center; gap: 12px; padding: 12px 0; text-align: center; }
+.gw-success__body h2 { color: var(--burgundy); font-size: 1.4rem; }
+.gw-success__icon { color: #24633d; }
+.gw-success__reference { display: grid; gap: 2px; min-width: min(100%, 320px); padding: 12px 20px; border: 2px solid var(--navy); border-radius: var(--radius); background: var(--info); }
+.gw-success__reference span { color: var(--text-muted); font-size: 0.8rem; }
+.gw-success__reference strong { color: var(--navy-deep); font-size: 1.5rem; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.gw-success__details { width: min(100%, 640px); padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-soft); text-align: left; }
+.gw-success__status { text-transform: capitalize; font-weight: 700; }
+.gw-success__warning { display: grid; justify-items: start; gap: 8px; width: min(100%, 640px); text-align: left; }
+.gw-success__actions { justify-content: center; }
+.gw-success__actions .btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+@media (max-width: 600px) {
+  .gw-review__list { grid-template-columns: minmax(0, 1fr); }
+}
