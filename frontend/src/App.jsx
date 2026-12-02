@@ -14,6 +14,7 @@ import CitizenGrievanceHistory from "./pages/citizen/CitizenGrievanceHistory";
 import CitizenGrievanceDetail from "./pages/citizen/CitizenGrievanceDetail";
 import CitizenNewGrievance from "./pages/citizen/CitizenNewGrievance";
 import NewGrievancePersonalDetails from "./pages/citizen/NewGrievancePersonalDetails";
+import NewGrievanceCategoryDepartment from "./pages/citizen/NewGrievanceCategoryDepartment";
 import CitizenNotifications from "./pages/citizen/CitizenNotifications";
 import CitizenProfile from "./pages/citizen/CitizenProfile";
 import CitizenTrackGrievance from "./pages/citizen/CitizenTrackGrievance";
@@ -45,14 +46,18 @@ export default function App() {
         path="/citizen/grievances/new"
         element={<ProtectedRoute roles={["citizen"]}><CitizenNewGrievance /></ProtectedRoute>}
       />
-      {/* New grievance form, Step 1. Steps 2-5 are built later; Step 2 is a placeholder for now. */}
+      {/* New grievance form, Step 1. Steps 3-5 are built later; Step 3 is a placeholder for now. */}
       <Route
         path="/citizen/grievances/new/personal-details"
         element={<ProtectedRoute roles={["citizen"]}><NewGrievancePersonalDetails /></ProtectedRoute>}
       />
       <Route
         path="/citizen/grievances/new/category"
-        element={<ProtectedRoute roles={["citizen"]}><ComingSoon title="Category & Department" /></ProtectedRoute>}
+        element={<ProtectedRoute roles={["citizen"]}><NewGrievanceCategoryDepartment /></ProtectedRoute>}
+      />
+      <Route
+        path="/citizen/grievances/new/location"
+        element={<ProtectedRoute roles={["citizen"]}><ComingSoon title="Location Details" /></ProtectedRoute>}
       />
       <Route
         path="/citizen/grievances"

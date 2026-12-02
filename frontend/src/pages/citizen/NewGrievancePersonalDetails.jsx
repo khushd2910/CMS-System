@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Lock, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
-import PortalLayout from "../../components/layout/PortalLayout";
-import GrievanceStepper from "../../components/grievance/GrievanceStepper";
+import WizardFrame, { DASHBOARD_PATH } from "../../components/grievance/WizardFrame";
 import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import { useAuth } from "../../context/AuthContext";
 import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
@@ -19,7 +18,7 @@ import {
 } from "../../utils/validators";
 
 export const NEXT_STEP_PATH = "/citizen/grievances/new/category";
-const CANCEL_PATH = "/citizen/dashboard";
+export const STEP1_PATH = "/citizen/grievances/new/personal-details";
 
 // Step 1 of 5: Citizen Personal Details.
 // Name, email and mobile come from the signed-in citizen's profile (GET /api/auth/me) and are read-only.
@@ -94,31 +93,11 @@ export default function NewGrievancePersonalDetails() {
 
   function confirmCancel() {
     clearDraft();
-    navigate(CANCEL_PATH);
+    navigate(DASHBOARD_PATH);
   }
 
   return (
-    <PortalLayout title="Submit New Grievance" breadcrumb={[
-      { label: "Home", to: CANCEL_PATH },
-      { label: "Citizen Dashboard", to: CANCEL_PATH },
-      { label: "Submit New Grievance" },
-    ]}>
-      <section className="gw-page" aria-labelledby="gw-title">
-        <header className="gw-intro">
-          <h1 id="gw-title">Submit New Grievance</h1>
-          <p>
-            Please provide accurate information about your grievance. Your complaint will be forwarded to the
-            appropriate government department for review and resolution.
-          </p>
-        </header>
-
-        <p className="gw-security">
-          <Lock size={18} aria-hidden="true" />
-          Your submitted information will be handled securely and used for grievance redressal purposes.
-        </p>
-
-        <GrievanceStepper currentStep={1} />
-
+    <WizardFrame currentStep={1}>
         <div className="gw-card">
           <form className="gw-form" onSubmit={handleSubmit} noValidate aria-labelledby="gw-form-title">
             <h2 id="gw-form-title">Citizen Personal Information</h2>
@@ -199,7 +178,6 @@ export default function NewGrievancePersonalDetails() {
             </div>
           </aside>
         </div>
-      </section>
 
       <ConfirmDialog
         open={confirmingCancel}
@@ -210,6 +188,6 @@ export default function NewGrievancePersonalDetails() {
         onConfirm={confirmCancel}
         onCancel={() => setConfirmingCancel(false)}
       />
-    </PortalLayout>
+    </WizardFrame>
   );
 }

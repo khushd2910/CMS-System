@@ -27,6 +27,9 @@
 }
 .grievance-stepper__item--active .grievance-stepper__circle { border-color: var(--navy); background: var(--navy); color: #fff; }
 .grievance-stepper__label { padding-inline: 4px; color: var(--text-muted); font-size: 0.8rem; }
+.grievance-stepper__item--done::before { background: var(--navy); opacity: 1; }
+.grievance-stepper__item--done .grievance-stepper__circle { border-color: var(--navy); background: #fff; color: var(--navy); }
+.grievance-stepper__item--done .grievance-stepper__label { color: var(--navy-deep); }
 .grievance-stepper__item--active .grievance-stepper__label { color: var(--navy-deep); font-weight: 700; }
 
 /* Form card + side panel */
@@ -38,10 +41,11 @@
 .gw-field--wide { grid-column: 1 / -1; }
 .gw-field label { color: var(--text); font-size: 0.82rem; font-weight: 500; }
 .gw-field label b { color: var(--burgundy); }
-.gw-field input, .gw-field textarea {
+.gw-field input, .gw-field textarea, .gw-field select {
   width: 100%; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 4px;
   background: #fff; color: var(--text); font: inherit; font-size: 0.9rem;
 }
+.gw-field select:disabled { background: #eef2f7; color: var(--text-muted); cursor: not-allowed; }
 .gw-field input[readonly] { background: #eef2f7; color: var(--text); }
 .gw-field textarea { resize: vertical; }
 .gw-field [aria-invalid="true"] { border-color: var(--error); }
@@ -60,6 +64,11 @@
   border: 1px solid #e3cf86; border-radius: var(--radius); background: #fff6d6; font-size: 0.88rem;
 }
 .gw-aside__note svg { flex: 0 0 auto; color: #8a6a00; }
+
+.gw-aside { display: grid; gap: 12px; }
+.gw-aside__note h3 { margin-bottom: 2px; color: var(--navy-deep); font-size: 0.95rem; }
+.gw-department { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-soft); font-size: 0.85rem; overflow-wrap: anywhere; }
+.gw-department__name { color: var(--navy-deep); font-weight: 700; }
 
 /* Cancel confirmation */
 .confirm-dialog { width: min(92vw, 420px); padding: 20px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); color: var(--text); }
