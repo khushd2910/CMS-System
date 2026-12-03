@@ -78,6 +78,20 @@ const sendGrievanceStatusEmail = async ({ citizenEmail, citizenName, referenceNu
     return sendEmail({ to: citizenEmail, subject, text, html });
 };
 
+const sendGrievanceCreatedEmail = async ({ citizenEmail, citizenName, referenceNumber }) => {
+    const subject = `Grievance ${referenceNumber} received`;
+    const text = [
+        `Hello ${citizenName || "Citizen"},`,
+        "",
+        `Your grievance has been received. Your reference number is ${referenceNumber}.`,
+        "You can use it to track the grievance in the portal.",
+        "",
+        "Grievance Management System",
+    ].join("\n");
+    const html = `<p>Hello ${citizenName || "Citizen"},</p><p>Your grievance has been received. Your reference number is <strong>${referenceNumber}</strong>.</p><p>You can use it to track the grievance in the portal.</p><p>Grievance Management System</p>`;
+    return sendEmail({ to: citizenEmail, subject, text, html });
+};
+
 const sendPasswordResetEmail = async ({ email, name, resetUrl }) => {
     const subject = "Reset your Grievance System password";
     const text = [
@@ -185,6 +199,7 @@ const sendEmailChangedNoticeEmail = async ({ email, name, newEmail }) => {
 module.exports = {
     sendEmail,
     sendGrievanceStatusEmail,
+    sendGrievanceCreatedEmail,
     sendPasswordResetEmail,
     sendVerificationEmail,
     sendAdminLoginOtpEmail,

@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { FileText, Image as ImageIcon, ShieldCheck } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
+import FormErrorSummary from "../../components/ui/FormErrorSummary";
 import WizardFrame, { DASHBOARD_PATH } from "../../components/grievance/WizardFrame";
 import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import FileDropZone from "../../components/grievance/FileDropZone";
@@ -10,16 +11,13 @@ import PendingFileItem from "../../components/grievance/PendingFileItem";
 import { useAuth } from "../../context/AuthContext";
 import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
 import {
-  DESCRIPTION_MAX,
-  DESCRIPTION_MIN,
   EVIDENCE_DESCRIPTION_MAX,
   EXPECTED_RESOLUTION_MAX,
   REMARKS_MAX,
-  TITLE_MAX,
 } from "../../config/descriptionMedia";
 import { MAX_BYTES, MAX_FILES_ON_NEW_GRIEVANCE, checkAttachmentFile } from "../../utils/attachmentRules";
-import { formatIncidentDate, isImageFile, validateDescriptionMedia } from "../../utils/descriptionMedia";
-import { getPendingFiles, setPendingFiles } from "../../utils/pendingAttachments";
+import { isImageFile, validateDescriptionMedia } from "../../utils/descriptionMedia";
+import { getDraftFiles, getPendingFiles, setPendingFiles } from "../../utils/pendingAttachments";
 import { STEP1_PATH } from "./NewGrievancePersonalDetails";
 import { STEP2_PATH } from "./NewGrievanceCategoryDepartment";
 import { STEP3_PATH } from "./NewGrievanceLocationDetails";
@@ -28,7 +26,7 @@ export const STEP4_PATH = "/citizen/grievances/new/description";
 export const NEXT_STEP_PATH = "/citizen/grievances/new/review";
 const DRAFT_KEY = "descriptionMedia";
 const MAX_MB = MAX_BYTES / (1024 * 1024);
-const sameFile = (a, b) => a.name === b.name && a.size === b.size;
+const sameFile = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 
 // Step 4 of 5: Description & Media.
 // The title, description and incident date were first asked in Step 2. They are shown here from that step's saved
@@ -36,17 +34,15 @@ const sameFile = (a, b) => a.name === b.name && a.size === b.size;
 // one copy). The incident date is shown but not asked again.
 //
 // Files are NOT uploaded here: the backend can only attach a file to a grievance that already exists, so the chosen
-// files wait in memory (utils/pendingAttachments.js) and Step 5 uploads them right after the grievance is created.
+// files wait in memory while the wizard is open (failed post-submit files are persisted in IndexedDB) and Step 5
+// uploads them right after the grievance is created.
 export default function NewGrievanceDescriptionMedia() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { draft, saveStep, clearDraft } = useGrievanceDraft(user?.id);
-  const earlier = draft.categoryDepartment || {};
   const saved = draft[DRAFT_KEY] || {};
 
   const [form, setForm] = useState({
-    title: earlier.title || "",
-    description: earlier.description || "",
     additionalRemarks: saved.additionalRemarks || "",
     expectedResolution: saved.expectedResolution || "",
     evidenceDescription: saved.evidenceDescription || "",
@@ -59,11 +55,16 @@ export default function NewGrievanceDescriptionMedia() {
   const replaceInputRef = useRef(null);
   const replaceIndexRef = useRef(-1);
   const refs = {
-    title: useRef(null), description: useRef(null), additionalRemarks: useRef(null),
+    additionalRemarks: useRef(null),
     expectedResolution: useRef(null), evidenceDescription: useRef(null), files: useRef(null),
   };
-  // Files are lost on a page reload; the draft remembers how many there were so we can say so.
-  const [lostFiles] = useState(() => (saved.attachmentCount || 0) > 0 && getPendingFiles(user?.id).length === 0);
+  // Restore files from IndexedDB after a refresh; the draft remembers how many there were for older sessions.
+  const [lostFiles, setLostFiles] = useState(() => (saved.attachmentCount || 0) > 0 && getPendingFiles(user?.id).length === 0);
+
+  useEffect(() => {
+    if (!user?.id || files.length) return;
+    getDraftFiles(user.id).then((savedFiles) => { if (savedFiles.length) { setFiles(savedFiles); setLostFiles(false); } });
+  }, [user?.id]);
 
   // Keep the waiting list in step with what is on screen, so the files survive moving between steps.
   useEffect(() => {
@@ -79,7 +80,6 @@ export default function NewGrievanceDescriptionMedia() {
 
   const images = files.filter(isImageFile);
   const documents = files.filter((file) => !isImageFile(file));
-  const incidentDate = formatIncidentDate(earlier.incidentDate);
 
   function change(event) {
     const { name, value } = event.target;
@@ -102,7 +102,10 @@ export default function NewGrievanceDescriptionMedia() {
     for (const file of incoming) {
       const problem = problemWith(file, kind);
       if (problem) { problems.push(problem); continue; }
-      if (next.some((item) => sameFile(item, file))) continue; // the same file twice
+      if (next.some((item) => sameFile(item, file))) {
+        problems.push(`${file.name}: this file is already attached.`);
+        continue;
+      }
       if (next.length >= MAX_FILES_ON_NEW_GRIEVANCE) {
         problems.push(`You can attach up to ${MAX_FILES_ON_NEW_GRIEVANCE} files.`);
         break;
@@ -138,8 +141,6 @@ export default function NewGrievanceDescriptionMedia() {
   }
 
   function saveAll() {
-    // The title and description belong to Step 2's answers; keep a single copy there.
-    saveStep("categoryDepartment", { ...draft.categoryDepartment, title: form.title.trim(), description: form.description.trim() });
     saveStep(DRAFT_KEY, {
       additionalRemarks: form.additionalRemarks.trim(),
       expectedResolution: form.expectedResolution.trim(),
@@ -151,9 +152,9 @@ export default function NewGrievanceDescriptionMedia() {
 
   function handleSubmit(event) {
     event.preventDefault();
-    const found = validateDescriptionMedia(form, files);
+    const found = validateDescriptionMedia(form, files, { validateCore: false });
     setErrors(found);
-    const firstInvalid = ["title", "description", "additionalRemarks", "expectedResolution", "evidenceDescription", "files"].find((field) => found[field]);
+    const firstInvalid = ["additionalRemarks", "expectedResolution", "evidenceDescription", "files"].find((field) => found[field]);
     if (firstInvalid) {
       refs[firstInvalid].current?.focus();
       return;
@@ -194,36 +195,11 @@ export default function NewGrievanceDescriptionMedia() {
       <div className="gw-card">
         <form className="gw-form" onSubmit={handleSubmit} noValidate aria-labelledby="gw-form-title">
           <h2 id="gw-form-title">Grievance Description</h2>
+          <FormErrorSummary errors={errors} />
 
           <fieldset className="gw-section">
             <legend>Complaint Information</legend>
             <div className="gw-grid">
-              <div className="gw-field gw-field--wide">
-                <label htmlFor="gw-title">Grievance Title <b aria-hidden="true">*</b></label>
-                <input id="gw-title" name="title" type="text" ref={refs.title} value={form.title} onChange={change} maxLength={TITLE_MAX}
-                  placeholder="e.g. Irregular Water Supply in Residential Area" autoComplete="off"
-                  aria-required="true" aria-invalid={invalid("title")} aria-describedby={describedBy("title")} />
-                {fieldError("title")}
-              </div>
-
-              <div className="gw-field gw-field--wide">
-                <label htmlFor="gw-description">Detailed Grievance Description <b aria-hidden="true">*</b></label>
-                <textarea id="gw-description" name="description" ref={refs.description} rows={8} maxLength={DESCRIPTION_MAX}
-                  value={form.description} onChange={change}
-                  placeholder="Describe your grievance in detail. Explain what happened, when it happened, who was affected, and what action you expect from the concerned department."
-                  aria-required="true" aria-invalid={invalid("description")} aria-describedby={describedBy("description", "gw-description-count")} />
-                {fieldError("description")}
-                <p className={`gw-note gw-counter${form.description.length >= DESCRIPTION_MAX ? " gw-counter--full" : ""}`} id="gw-description-count">
-                  {form.description.length}/{DESCRIPTION_MAX} characters (minimum {DESCRIPTION_MIN})
-                </p>
-              </div>
-
-              <div className="gw-field">
-                <label htmlFor="gw-incidentDate">Date of Incident</label>
-                <input id="gw-incidentDate" type="text" value={incidentDate || "Not provided"} readOnly aria-describedby="gw-incidentDate-note" />
-                <p className="gw-note" id="gw-incidentDate-note">Taken from Step 2. Use Previous to change it.</p>
-              </div>
-
               <div className="gw-field gw-field--wide">
                 <label htmlFor="gw-additionalRemarks">Additional Remarks</label>
                 <textarea id="gw-additionalRemarks" name="additionalRemarks" ref={refs.additionalRemarks} rows={3} maxLength={REMARKS_MAX}

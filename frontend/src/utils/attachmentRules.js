@@ -5,6 +5,13 @@ export const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "applicat
 export const ACCEPT_ATTRIBUTE = ".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf";
 export const MAX_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES_ON_NEW_GRIEVANCE = 5;
+const EXTENSION_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
+
+export function fileMimeType(file) {
+  if (file?.type) return file.type;
+  const extension = String(file?.name || "").split(".").pop().toLowerCase();
+  return EXTENSION_TYPES[extension] || "";
+}
 
 export function formatFileSize(bytes) {
   if (!Number.isFinite(bytes)) return "";
@@ -16,7 +23,7 @@ export function formatFileSize(bytes) {
 // Returns a message when the file cannot be uploaded, or "" when it is fine.
 export function checkAttachmentFile(file) {
   if (!file) return "Choose a file first.";
-  if (!ALLOWED_TYPES.includes(file.type)) return `${file.name}: only JPG, PNG, WEBP and PDF files are allowed.`;
+  if (!ALLOWED_TYPES.includes(fileMimeType(file))) return `${file.name}: only JPG, PNG, WEBP and PDF files are allowed.`;
   if (file.size > MAX_BYTES) return `${file.name}: the file is larger than 10 MB.`;
   if (file.size === 0) return `${file.name}: the file is empty.`;
   return "";

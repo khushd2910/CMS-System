@@ -1,5 +1,5 @@
 // Helpers for Step 3 (Location Details): checking the answers and building a short summary.
-import { LOCATION_LIMITS, LOCATION_TYPES } from "../config/locationDetails";
+import { LOCATION_LIMITS, LOCATION_TYPES, PIN_PREFIXES } from "../config/locationDetails";
 
 const PIN_PATTERN = /^[1-9]\d{5}$/; // Indian PIN codes are six digits and never start with 0
 
@@ -26,6 +26,9 @@ export function validateLocationDetails(form, locations) {
 
   const pinCode = clean(form.pinCode);
   if (pinCode && !PIN_PATTERN.test(pinCode)) found.pinCode = "Enter a valid 6-digit PIN code.";
+  if (pinCode && PIN_PATTERN.test(pinCode) && PIN_PREFIXES[form.district] && !PIN_PREFIXES[form.district].some((prefix) => pinCode.startsWith(prefix))) {
+    found.pinCode = "Enter a PIN code that belongs to the selected district.";
+  }
 
   if (clean(form.landmark).length > LOCATION_LIMITS.landmarkMax) found.landmark = `Use ${LOCATION_LIMITS.landmarkMax} characters or fewer.`;
   if (clean(form.additionalDetails).length > LOCATION_LIMITS.additionalDetailsMax) {

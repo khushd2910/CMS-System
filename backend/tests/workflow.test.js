@@ -75,7 +75,7 @@ const check = async (name, fn) => {
     console.log("Creating grievances (priority fix)");
     let g1;
     await check("citizen-supplied priority is ignored; department request is only a hint", async () => {
-        const r = await call("POST", "/api/grievances", T.a, { title: "Water pipe leak", description: "A water pipe has burst near the main road", category: "Water Supply", priority: "urgent", requestedDepartmentId: String(water._id), departmentId: String(water._id) });
+        const r = await call("POST", "/api/grievances", T.a, { title: "Water pipe leak", description: "A water pipe has burst near the main road and is causing flooding for nearby residents", category: "Water Supply", priority: "urgent", requestedDepartmentId: String(water._id), departmentId: String(water._id) });
         assert.equal(r.status, 201);
         g1 = r.body.grievance;
         assert.equal(g1.priority, "medium");
@@ -86,9 +86,9 @@ const check = async (name, fn) => {
     await check("manager cannot create grievances", async () => {
         assert.equal((await call("POST", "/api/grievances", T.mw, { title: "t", description: "d", category: "c" })).status, 403);
     });
-    await check("admin may set priority when creating", async () => {
-        const r = await call("POST", "/api/grievances", T.admin, { title: "Admin filed case", description: "Filed by the admin to check priority", category: "Other", priority: "high" });
-        assert.equal(r.body.grievance.priority, "high");
+    await check("admin cannot create a grievance under the admin account", async () => {
+        const r = await call("POST", "/api/grievances", T.admin, { title: "Admin filed case", description: "Filed by the admin to check priority and verify the initial workflow record", category: "Other", priority: "high" });
+        assert.equal(r.status, 403);
     });
     await check("the server rejects bad grievance input (browser checks are not enough)", async () => {
         const good = { title: "Broken streetlight", description: "The streetlight on my road has not worked for a week", category: "Electricity" };
@@ -131,12 +131,12 @@ const check = async (name, fn) => {
         assert.equal(r.body.grievance.departmentId.name, "Water Supply");
         assert.equal(r.body.grievance.priority, "high");
         const h = await StatusHistory.find({ grievanceId: g1._id });
-        assert.equal(h.length, 1);
-        assert.equal(h[0].action, "department_assigned");
-        assert.equal(h[0].newStatus, "assigned");
+        assert.equal(h.length, 2);
+        assert.ok(h.some((item) => item.action === "created"));
+        assert.ok(h.some((item) => item.action === "department_assigned" && item.newStatus === "assigned"));
         const citizenNotes = await Notification.countDocuments({ grievanceId: g1._id, userId: (await User.findOne({ email: "a@t.in" }))._id });
         const mgrNotes = await Notification.countDocuments({ grievanceId: g1._id, userId: (await User.findOne({ email: "mw@t.in" }))._id });
-        assert.equal(citizenNotes, 1);
+        assert.equal(citizenNotes, 2);
         assert.equal(mgrNotes, 1);
     });
     await check("assigning the same department again is rejected", async () => {
@@ -205,14 +205,14 @@ const check = async (name, fn) => {
     });
     await check("history has every step with who did it", async () => {
         const h = (await call("GET", `/api/grievances/${g1._id}/history`, T.mw)).body.history;
-        assert.deepEqual(h.map((x) => x.newStatus).reverse(), ["assigned", "in_progress", "resolved", "closed"]);
+        assert.deepEqual(h.map((x) => x.newStatus).reverse(), ["submitted", "assigned", "in_progress", "resolved", "closed"]);
         assert.ok(h.every((x) => x.changedBy?.role));
     });
 
     console.log("Admin review, rejection, reassignment, priority");
     let g2;
     await check("admin: submitted -> under_review -> rejected (remarks required)", async () => {
-        g2 = (await call("POST", "/api/grievances", T.b, { title: "Noise complaint", description: "Loud noise every night from a factory", category: "Other" })).body.grievance;
+        g2 = (await call("POST", "/api/grievances", T.b, { title: "Noise complaint", description: "Loud noise every night from a factory is disturbing nearby residents and families", category: "Other" })).body.grievance;
         const s = (to, r) => call("PATCH", `/api/grievances/${g2._id}/status`, T.admin, { status: to, remarks: r });
         assert.equal((await s("under_review")).status, 200);
         assert.equal((await s("rejected")).status, 400);
@@ -220,7 +220,7 @@ const check = async (name, fn) => {
         assert.equal((await s("under_review")).status, 400);
     });
     await check("reassignment needs remarks, resets to assigned, old manager loses access", async () => {
-        const g3 = (await call("POST", "/api/grievances", T.b, { title: "Road repair", description: "Large potholes on the road near the school", category: "Roads and Infrastructure" })).body.grievance;
+        const g3 = (await call("POST", "/api/grievances", T.b, { title: "Road repair", description: "Large potholes on the road near the school are creating a serious safety risk", category: "Roads and Infrastructure" })).body.grievance;
         const assign = (dep, remarks) => call("PATCH", `/api/grievances/${g3._id}/assign-department`, T.admin, { departmentId: String(dep._id), remarks });
         assert.equal((await assign(water)).status, 200);
         assert.equal((await call("PATCH", `/api/grievances/${g3._id}/status`, T.mw, { status: "in_progress" })).status, 200);
@@ -234,7 +234,7 @@ const check = async (name, fn) => {
         assert.match(last.details, /from Water Supply to Public Works/);
     });
     await check("priority: admin and own-department manager can change it, logged in history", async () => {
-        const g4 = (await call("POST", "/api/grievances", T.a, { title: "Priority test", description: "A grievance used to test priority changes", category: "Other" })).body.grievance;
+        const g4 = (await call("POST", "/api/grievances", T.a, { title: "Priority test", description: "A grievance used to test priority changes through the staff workflow", category: "Other" })).body.grievance;
         assert.equal((await call("PATCH", `/api/grievances/${g4._id}/priority`, T.admin, { priority: "urgent" })).status, 200);
         assert.equal((await call("PATCH", `/api/grievances/${g4._id}/priority`, T.admin, { priority: "urgent" })).status, 400);
         assert.equal((await call("PATCH", `/api/grievances/${g4._id}/priority`, T.admin, { priority: "critical" })).status, 400);
@@ -242,7 +242,7 @@ const check = async (name, fn) => {
         await call("PATCH", `/api/grievances/${g4._id}/assign-department`, T.admin, { departmentId: String(water._id) });
         assert.equal((await call("PATCH", `/api/grievances/${g4._id}/priority`, T.mw, { priority: "low" })).status, 200);
         const acts = (await StatusHistory.find({ grievanceId: g4._id })).map((h) => h.action).sort();
-        assert.deepEqual(acts, ["department_assigned", "priority_changed", "priority_changed"]);
+        assert.deepEqual(acts, ["created", "department_assigned", "priority_changed", "priority_changed"]);
         const g2doc = await call("PATCH", `/api/grievances/${g2._id}/priority`, T.admin, { priority: "low" });
         assert.equal(g2doc.status, 400, "rejected grievance priority is locked");
     });

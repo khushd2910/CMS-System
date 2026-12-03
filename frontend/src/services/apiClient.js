@@ -1,7 +1,7 @@
 import { tokenStorage } from "./tokenStorage";
 
 // "/api" in development (Vite proxy). Set VITE_API_BASE_URL for production.
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
+export const BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 const TIMEOUT_MS = 15000;
 
 // The app registers one function here (AuthContext). It is called when the server says "401" to a request that

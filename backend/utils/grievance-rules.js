@@ -77,6 +77,7 @@ const TRANSITIONS = {
 
 /** Statuses from which admin may (re)assign a grievance to a department. */
 const ASSIGNABLE_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
+const ATTACHMENT_MUTABLE_STATUSES = ASSIGNABLE_STATUSES;
 
 /** Statuses in which the priority can still be changed. */
 const PRIORITY_EDITABLE_STATUSES = [
@@ -124,6 +125,7 @@ module.exports = {
     TRANSITIONS,
     ASSIGNABLE_STATUSES,
     PRIORITY_EDITABLE_STATUSES,
+    ATTACHMENT_MUTABLE_STATUSES,
     getId,
     canAccessGrievance,
     getAllowedTransitions,

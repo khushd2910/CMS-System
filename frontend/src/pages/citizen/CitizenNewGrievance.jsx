@@ -78,7 +78,10 @@ export default function CitizenNewGrievance() {
         setErrorMessage(`You can attach up to ${MAX_FILES_ON_NEW_GRIEVANCE} files here. You can add more later from the grievance page.`);
         break;
       }
-      if (next.some((item) => item.name === file.name && item.size === file.size)) continue; // same file twice
+      if (next.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) {
+        setErrorMessage(`${file.name}: this file is already attached.`);
+        continue;
+      }
       next.push(file);
       setErrorMessage("");
     }

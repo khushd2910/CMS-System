@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { Info, LoaderCircle, MapPin } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
+import FormErrorSummary from "../../components/ui/FormErrorSummary";
 import WizardFrame, { DASHBOARD_PATH } from "../../components/grievance/WizardFrame";
 import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import { useAuth } from "../../context/AuthContext";
@@ -153,6 +154,7 @@ export default function NewGrievanceLocationDetails() {
       <div className="gw-card">
         <form className="gw-form" onSubmit={handleSubmit} noValidate aria-labelledby="gw-form-title">
           <h2 id="gw-form-title">Grievance Location Information</h2>
+          <FormErrorSummary errors={errors} />
 
           {loadError && (
             <div className="gw-load-error">

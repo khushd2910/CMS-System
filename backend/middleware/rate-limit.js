@@ -1,0 +1,29 @@
+const buckets = new Map();
+
+const makeRateLimiter = ({ windowMs, max, key }) => (req, res, next) => {
+    const now = Date.now();
+    const bucketKey = key(req);
+    const current = buckets.get(bucketKey);
+    if (!current || current.expiresAt <= now) {
+        buckets.set(bucketKey, { count: 1, expiresAt: now + windowMs });
+        return next();
+    }
+    if (current.count >= max) {
+        res.set("Retry-After", String(Math.ceil((current.expiresAt - now) / 1000)));
+        return res.status(429).json({ message: "Too many requests. Please try again later." });
+    }
+    current.count += 1;
+    return next();
+};
+
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, bucket] of buckets) if (bucket.expiresAt <= now) buckets.delete(key);
+}, 60 * 1000).unref();
+
+const requestKey = (prefix) => (req) => `${prefix}:${req.user?._id || req.ip || req.socket?.remoteAddress || "unknown"}`;
+
+module.exports = {
+    grievanceCreateLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("grievance-create") }),
+    attachmentUploadLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, key: requestKey("attachment-upload") }),
+};

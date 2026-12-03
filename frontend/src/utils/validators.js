@@ -1,7 +1,7 @@
 import { SUPPORTS_ADMIN_ID_LOGIN, SUPPORTS_MANAGER_ID_LOGIN } from "../config/auth.config";
 
 // Same rule the backend uses for email (backend/controller/auth.controller.js).
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
 /** Returns an error message, or "" when the value is fine. */
 export function validateIdentifier(raw) {
   const value = raw.trim();
@@ -22,6 +22,7 @@ export function validateFullName(raw) {
   const value = raw.trim();
   if (!value) return "Enter your full name.";
   if (value.length < 2) return "Full name must be at least 2 characters.";
+  if (!/\p{L}/u.test(value)) return "Full name must contain letters.";
   return "";
 }
 

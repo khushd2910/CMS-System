@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import { attachmentService } from "../../services/attachmentService";
 import { describeUploadError } from "../../utils/uploadErrors";
+import { clearFailedUploads, getFailedUploads, saveFailedUploads } from "../../utils/pendingAttachments";
 
 const statusLabel = (status) => String(status || "").replaceAll("_", " ");
 const formatDateTime = (value) => (value ? new Date(value).toLocaleString() : "â€”");
@@ -13,10 +14,15 @@ const formatDateTime = (value) => (value ? new Date(value).toLocaleString() : "â
 // (reference number, status, date) or from the citizen's own answers; nothing is made up in the browser.
 // failedUploads: [{ file, message, serverSide }] for files whose upload failed after the grievance was saved;
 // the citizen can try them again here.
-export default function SubmissionSuccess({ grievance, citizenName, categoryName, departmentName, failedUploads = [] }) {
+export default function SubmissionSuccess({ userId, grievance, citizenName, categoryName, departmentName, failedUploads = [] }) {
   const [pending, setPending] = useState(failedUploads);
   const [retrying, setRetrying] = useState(false);
   const [retryMessage, setRetryMessage] = useState("");
+
+  useEffect(() => {
+    if (pending.length || !userId) return;
+    getFailedUploads(userId, grievance._id).then((saved) => setPending(saved));
+  }, [grievance._id, userId]);
 
   async function retryUploads() {
     setRetrying(true);
@@ -30,6 +36,8 @@ export default function SubmissionSuccess({ grievance, citizenName, categoryName
       }
     }
     setPending(stillFailing);
+    await clearFailedUploads(userId, grievance._id);
+    await saveFailedUploads(userId, grievance._id, stillFailing);
     if (stillFailing.length) setRetryMessage("Some files could not be uploaded. You can try again or add them later from the grievance page.");
     setRetrying(false);
   }

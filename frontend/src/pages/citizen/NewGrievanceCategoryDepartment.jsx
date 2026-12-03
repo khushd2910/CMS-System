@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { Building2, Info, Lightbulb } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
+import FormErrorSummary from "../../components/ui/FormErrorSummary";
 import WizardFrame, { DASHBOARD_PATH } from "../../components/grievance/WizardFrame";
 import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import { useAuth } from "../../context/AuthContext";
@@ -177,6 +178,7 @@ export default function NewGrievanceCategoryDepartment() {
       <div className="gw-card">
         <form className="gw-form" onSubmit={handleSubmit} noValidate aria-labelledby="gw-form-title">
           <h2 id="gw-form-title">Grievance Category and Department</h2>
+          <FormErrorSummary errors={errors} />
 
           {loadError && (
             <div className="gw-load-error">

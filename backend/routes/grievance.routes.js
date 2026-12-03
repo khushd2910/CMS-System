@@ -1,5 +1,6 @@
 const express = require("express");
 const { authenticate, requireRole } = require("../middleware/auth");
+const { grievanceCreateLimiter } = require("../middleware/rate-limit");
 const {
     createGrievance,
     listGrievances,
@@ -13,7 +14,7 @@ const {
 
 const router = express.Router();
 
-router.post("/", authenticate, requireRole("citizen", "admin"), createGrievance);
+router.post("/", authenticate, requireRole("citizen"), grievanceCreateLimiter, createGrievance);
 router.get("/dashboard", authenticate, requireRole("citizen"), getCitizenDashboard);
 router.get("/", authenticate, listGrievances);
 router.get("/:id/history", authenticate, getGrievanceHistory);

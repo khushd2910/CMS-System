@@ -13,6 +13,56 @@ const locationSchema = new mongoose.Schema(
     { _id: false }
 );
 
+const categoryDetailsSchema = new mongoose.Schema(
+    {
+        subcategory: { type: String, trim: true },
+        otherDetails: { type: String, trim: true },
+        natureOfGrievance: { type: String, trim: true },
+        incidentDate: { type: String, trim: true },
+    },
+    { _id: false }
+);
+
+const incidentLocationSchema = new mongoose.Schema(
+    {
+        district: { type: String, trim: true },
+        cityOrTaluka: { type: String, trim: true },
+        villageOrWard: { type: String, trim: true },
+        locality: { type: String, trim: true },
+        landmark: { type: String, trim: true },
+        locationType: { type: String, trim: true },
+        additionalDetails: { type: String, trim: true },
+    },
+    { _id: false }
+);
+
+const submissionDetailsSchema = new mongoose.Schema(
+    {
+        expectedResolution: { type: String, trim: true },
+        additionalRemarks: { type: String, trim: true },
+        evidenceDescription: { type: String, trim: true },
+    },
+    { _id: false }
+);
+
+const citizenSnapshotSchema = new mongoose.Schema(
+    {
+        name: { type: String, trim: true },
+        email: { type: String, trim: true, lowercase: true },
+        address: { type: String, trim: true },
+    },
+    { _id: false }
+);
+
+const declarationSchema = new mongoose.Schema(
+    {
+        truth: { type: Boolean, required: true },
+        review: { type: Boolean, required: true },
+        recordedAt: { type: Date, default: Date.now },
+    },
+    { _id: false }
+);
+
 const grievanceSchema = new mongoose.Schema(
     {
         referenceNumber: {
@@ -37,6 +87,13 @@ const grievanceSchema = new mongoose.Schema(
             trim: true,
         },
         location: locationSchema,
+        categoryDetails: categoryDetailsSchema,
+        incidentLocation: incidentLocationSchema,
+        submissionDetails: submissionDetailsSchema,
+        citizenSnapshot: citizenSnapshotSchema,
+        declarations: declarationSchema,
+        // Stable client-generated key used to make retries safe.
+        idempotencyKey: { type: String, trim: true, select: false },
         citizenId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
@@ -71,5 +128,11 @@ const grievanceSchema = new mongoose.Schema(
 
 grievanceSchema.index({ citizenId: 1, createdAt: -1 });
 grievanceSchema.index({ departmentId: 1, status: 1 });
+// A sparse compound index would still index documents because citizenId is always present. Use a partial index so
+// legacy/admin submissions without an idempotency key remain valid while keyed wizard submissions are unique.
+grievanceSchema.index(
+    { citizenId: 1, idempotencyKey: 1 },
+    { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } }
+);
 
 module.exports = mongoose.model("Grievance", grievanceSchema);

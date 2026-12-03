@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Lock } from "lucide-react";
 import PortalLayout from "../layout/PortalLayout";
 import GrievanceStepper from "./GrievanceStepper";
@@ -9,6 +10,11 @@ const DEFAULT_INTRO =
 // The part every step of the new-grievance form shares: page frame, heading, security notice and progress bar.
 // A step page only supplies its own card as children.
 export default function WizardFrame({ currentStep, intro = DEFAULT_INTRO, children }) {
+  const headingRef = useRef(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [currentStep]);
+
   return (
     <PortalLayout title="Submit New Grievance" breadcrumb={[
       { label: "Home", to: DASHBOARD_PATH },
@@ -17,8 +23,9 @@ export default function WizardFrame({ currentStep, intro = DEFAULT_INTRO, childr
     ]}>
       <section className="gw-page" aria-labelledby="gw-title">
         <header className="gw-intro">
-          <h1 id="gw-title">Submit New Grievance</h1>
+          <h1 id="gw-title" ref={headingRef} tabIndex={-1}>Submit New Grievance</h1>
           <p>{intro}</p>
+          <p className="visually-hidden" role="status" aria-live="polite">Step {currentStep} of 5</p>
         </header>
 
         <p className="gw-security">

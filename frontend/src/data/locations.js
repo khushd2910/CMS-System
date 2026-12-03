@@ -3,7 +3,7 @@
 // The registration form uses this as { State: { District: ["City / Taluka", ...] } }.
 export const LOCATIONS = {
   Gujarat: {
-    Ahmedabad: ["Bavla", "Daskroi", "Detroj-Rampura", "Dhandhuka", "Dholera", "Dholka", "Mandal", "Sanand", "Viramgam"],
+    Ahmedabad: ["Ahmedabad City", "Bavla", "Daskroi", "Detroj-Rampura", "Dhandhuka", "Dholera", "Dholka", "Mandal", "Sanand", "Viramgam"],
     Amreli: ["Amreli", "Babra", "Bagasara", "Dhari", "Jafrabad", "Khambha", "Kunkavav Vadia", "Lathi", "Lilia", "Rajula", "Savar Kundla"],
     Anand: ["Anand Rural", "Anklav", "Borsad", "Khambhat", "Petlad", "Sojitra", "Tarapur", "Umreth"],
     Aravalli: ["Bayad", "Bhiloda", "Dhansura", "Malpur", "Meghraj", "Modasa", "Sathamba", "Shamlaji"],
@@ -31,10 +31,10 @@ export const LOCATIONS = {
     Porbandar: ["Kutiyana", "Porbandar", "Ranavav"],
     Rajkot: ["Dhoraji", "Gondal", "Jamkandorna", "Jasdan", "Jetpur", "Kotda Sangani", "Lodhika", "Paddhari", "Rajkot", "Upleta", "Vinchchiya"],
     Sabarkantha: ["Himatnagar", "Idar", "Khedbrahma", "Poshina", "Prantij", "Talod", "Vadali", "Vijaynagar"],
-    Surat: ["Ambika", "Areth", "Bardoli", "Chorasi", "Kamrej", "Mahuva", "Mandvi", "Mangrol", "Olpad", "Palsana", "Umarpada"],
+    Surat: ["Majura (Surat City)", "Udhna (Surat City)", "Katargam (Surat City)", "Puna (Surat City)", "Adajan (Surat City)", "Abrama (Surat City)", "Ambika", "Areth", "Bardoli", "Chorasi", "Kamrej", "Mahuva", "Mandvi", "Mangrol", "Olpad", "Palsana", "Umarpada"],
     Surendranagar: ["Chotila", "Chuda", "Dasada", "Dhrangadhra", "Lakhtar", "Limbdi", "Muli", "Sayla", "Thangadh", "Wadhwan"],
     Tapi: ["Dolvan", "Kukarmunda", "Nizar", "Songadh", "Uchchhal", "Ukai", "Valod", "Vyara"],
-    Vadodara: ["Dabhoi", "Desar", "Karjan", "Padra", "Savli", "Sinor", "Vadodara Rural", "Vaghodia"],
+    Vadodara: ["Dabhoi", "Desar", "Karjan", "Padra", "Savli", "Sinor", "Shinor", "Vadodara Rural", "Vadodara-Rural", "Vadodara City-East", "Vadodara City-West", "Vadodara City-North", "Vadodara City-South", "Vaghodia"],
     Valsad: ["Dharampur", "Kaprada", "Nanapodha", "Pardi", "Umbergaon", "Valsad", "Vapi"],
     "Vav-Tharad": ["Bhabhar", "Deodar", "Dharnidhar", "Lakhani", "Raah", "Suigam", "Tharad", "Vav"],
   },

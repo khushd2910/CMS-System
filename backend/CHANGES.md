@@ -58,7 +58,10 @@ Also fixed: resolved -> closed no longer erases `resolvedAt`.
   (not allowed on rejected/closed grievances).
 
 ## History
-`StatusHistory` has two new optional fields: `action` (`status_changed` | `department_assigned` | `priority_changed`, default `status_changed`) and `details` (readable text). Old entries remain valid.
+`StatusHistory` has two new optional fields: `action` (`created` | `status_changed` | `department_assigned` | `priority_changed`, default `status_changed`) and `details` (readable text). New grievances receive a `created` history entry. Old entries remain valid.
+
+## Source of truth: statuses and notifications
+The backend lifecycle source of truth is `utils/grievance-rules.js`: `submitted`, `under_review`, `assigned`, `in_progress`, `resolved`, `rejected`, and `closed`. `rejected` and `closed` are terminal states. Notification read state is the `Notification.isRead` / `readAt` pair; dashboards and notification routes use those fields.
 
 ## Tests
 `npm test` runs `tests/workflow.test.js` (32 checks, real HTTP calls). It WIPES the database it connects to, so it only runs when `MONGO_DB_NAME` contains "test":
@@ -68,7 +71,6 @@ Also fixed: resolved -> closed no longer erases `resolvedAt`.
 ## Not changed / still open
 - `rejected` stays an admin-only status; `escalated` is not added (needs manager confirmation).
 - Priority names are still low/medium/high/urgent (wireframe says "Critical").
-- No "Submitted" history entry is written when a grievance is created yet.
 - Wireframe registration/login/forgot-password differences (extra fields and CAPTCHA) are untouched.
 
 

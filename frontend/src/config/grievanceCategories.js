@@ -94,7 +94,7 @@ export const NATURE_OF_GRIEVANCE = [
 // (backend/utils/grievance-input.js: title 5-120, description 20-5000); the server checks them again.
 export const TITLE_MIN = 5;
 export const TITLE_MAX = 120;
-export const DESCRIPTION_MIN = 30;
+export const DESCRIPTION_MIN = 50;
 export const DESCRIPTION_MAX = 2000;
 
 // The incident date cannot be in the future. It also cannot be older than this many years.

@@ -7,7 +7,7 @@ import Button from "../ui/Button";
 // error: a message shown inside the box (for example "Current password is incorrect.").
 export default function ConfirmDialog({
   open, title, message, children, error, busy = false,
-  confirmLabel, busyLabel, cancelLabel, onConfirm, onCancel,
+  confirmLabel, busyLabel, cancelLabel, onConfirm, onCancel, allowBusyCancel = false,
 }) {
   const ref = useRef(null);
   const titleId = useId(); // two boxes can exist on one page, so the id must be unique
@@ -30,7 +30,7 @@ export default function ConfirmDialog({
       className="confirm-dialog"
       aria-labelledby={titleId}
       // Esc: let React state decide (the effect above closes the box), so the two never disagree.
-      onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }}
+      onCancel={(event) => { event.preventDefault(); if (!busy || allowBusyCancel) onCancel(); }}
     >
       <form onSubmit={handleSubmit}>
         <h2 id={titleId}>{title}</h2>
@@ -39,7 +39,7 @@ export default function ConfirmDialog({
         {error && <p className="confirm-dialog__error" role="alert">{error}</p>}
         <div className="confirm-dialog__actions">
           <Button type="submit" loading={busy} loadingText={busyLabel || confirmLabel}>{confirmLabel}</Button>
-          <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
+          <Button type="button" variant="secondary" disabled={busy && !allowBusyCancel} onClick={onCancel}>{cancelLabel}</Button>
         </div>
       </form>
     </dialog>

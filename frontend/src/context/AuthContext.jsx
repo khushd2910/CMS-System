@@ -4,6 +4,7 @@ import { tokenStorage } from "../services/tokenStorage";
 import { onSessionEnded } from "../services/apiClient";
 import { tokenExpiryMs } from "../utils/jwt";
 import { ADMIN_PORTAL_ROLES, CITIZEN_PORTAL_ROLES, MANAGER_PORTAL_ROLES } from "../config/auth.config";
+import { clearAllGrievanceDrafts } from "../hooks/useGrievanceDraft";
 
 const AuthContext = createContext(null);
 
@@ -18,6 +19,7 @@ export function AuthProvider({ children }) {
 
   // Signs the person out on screen WITHOUT calling the server (the server already said the token is dead).
   const endSession = useCallback(() => {
+    clearAllGrievanceDrafts();
     tokenStorage.clear();
     setUser(null);
     setStatus("anonymous");
@@ -178,6 +180,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Even if this fails we still sign the person out on this device.
     }
+    clearAllGrievanceDrafts();
     tokenStorage.clear();
     setSessionExpired(false); // signing out on purpose is not an expiry
     setUser(null);

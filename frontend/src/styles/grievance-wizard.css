@@ -55,6 +55,7 @@
 .gw-load-error { display: grid; justify-items: start; gap: 10px; }
 .gw-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .gw-actions .btn { min-width: 150px; }
+.gw-submit-reason { margin: -8px 0 0; color: var(--text-muted); font-size: 0.82rem; }
 
 .gw-aside__note {
   display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px;
@@ -92,15 +93,14 @@
 
 @media (max-width: 800px) {
   .gw-card { grid-template-columns: minmax(0, 1fr); }
-  .gw-aside { order: -1; }
+  .gw-aside { order: 2; }
 }
 @media (max-width: 600px) {
   .gw-grid { grid-template-columns: minmax(0, 1fr); }
   .gw-actions .btn { flex: 1 1 100%; }
-  /* Five steps no longer fit in a row: show them as a vertical list. */
-  .grievance-stepper__list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .grievance-stepper__item { grid-template-columns: 32px 1fr; justify-items: start; align-items: center; text-align: left; gap: 10px; }
-  .grievance-stepper__item::before { display: none; }
+  .grievance-stepper { overflow-x: auto; }
+  .grievance-stepper__list { display: flex; min-width: 520px; gap: 0; }
+  .grievance-stepper__item { flex: 1 0 104px; }
 }
 
 /* Step 2: Category & Department - grouped sections, identified department, counters */

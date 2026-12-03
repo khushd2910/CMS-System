@@ -18,7 +18,6 @@ const attachmentSchema = new mongoose.Schema({
     },
     fileUrl: {
         type: String,
-        required: true,
         trim: true,
     },
     publicId: {
@@ -29,6 +28,11 @@ const attachmentSchema = new mongoose.Schema({
     fileType: {
         type: String,
         trim: true,
+    },
+    resourceType: {
+        type: String,
+        trim: true,
+        default: "image",
     },
     uploadedAt: {
         type: Date,

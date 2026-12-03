@@ -1,0 +1,50 @@
+// Canonical server-side jurisdiction data. The browser list is a convenience; API callers must be checked here too.
+const PIN_PREFIXES = {
+    Ahmedabad: ["380", "382", "383"], Amreli: ["364", "365"], Anand: ["388"], Aravalli: ["383"], Banaskantha: ["385"],
+    Bharuch: ["392", "393"], Bhavnagar: ["364"], Botad: ["364"], "Chhota Udepur": ["391"], Dahod: ["389"], Dang: ["394"],
+    "Devbhumi Dwarka": ["361"], Gandhinagar: ["382"], "Gir Somnath": ["362"], Jamnagar: ["361"], Junagadh: ["362"], Kachchh: ["370"],
+    Kheda: ["387"], Mahisagar: ["389"], Mehsana: ["384"], Morbi: ["363"], Narmada: ["393"], Navsari: ["396"], Panchmahal: ["389"],
+    Patan: ["384"], Porbandar: ["360"], Rajkot: ["360"], Sabarkantha: ["383"], Surat: ["394", "395"], Surendranagar: ["363"],
+    Tapi: ["394"], Vadodara: ["390", "391"], Valsad: ["396"], "Vav-Tharad": ["385"],
+};
+
+const LOCATIONS = {
+    Gujarat: {
+        Ahmedabad: ["Ahmedabad City", "Bavla", "Daskroi", "Detroj-Rampura", "Dhandhuka", "Dholera", "Dholka", "Mandal", "Sanand", "Viramgam"],
+        Amreli: ["Amreli", "Babra", "Bagasara", "Dhari", "Jafrabad", "Khambha", "Kunkavav Vadia", "Lathi", "Lilia", "Rajula", "Savar Kundla"],
+        Anand: ["Anand Rural", "Anklav", "Borsad", "Khambhat", "Petlad", "Sojitra", "Tarapur", "Umreth"],
+        Aravalli: ["Bayad", "Bhiloda", "Dhansura", "Malpur", "Meghraj", "Modasa", "Sathamba", "Shamlaji"],
+        Banaskantha: ["Amirgadh", "Danta", "Dantiwada", "Deesa", "Dhanera", "Hadad", "Kankrej", "Ogad", "Palanpur", "Vadgam"],
+        Bharuch: ["Amod", "Anklesvar", "Bharuch", "Hansot", "Jambusar", "Jhagadia", "Netrang", "Vagra", "Valia"],
+        Bhavnagar: ["Bhavnagar", "Gariadhar", "Ghogha", "Jesar", "Mahuva", "Palitana", "Sihor", "Talaja", "Umrala", "Vallabhipur"],
+        Botad: ["Barwala", "Botad", "Gadhada", "Ranpur"],
+        "Chhota Udepur": ["Bodeli", "Chhota Udaipur", "Jetpur Pavi", "Kadval", "Kavant", "Nasvadi", "Sankheda"],
+        Dahod: ["Devgadbaria", "Dhanpur", "Dohad", "Fatepura", "Garbada", "Govindguru Limdi", "Jhalod", "Limkheda", "Sanjeli", "Singvad", "Sukhsar"],
+        Dang: ["Ahwa", "Subir", "Waghai"],
+        "Devbhumi Dwarka": ["Bhanvad", "Kalyanpur", "Khambhalia", "Okhamandal"],
+        Gandhinagar: ["Dehgam", "Gandhinagar", "Kalol Gandhinagar", "Mansa"],
+        "Gir Somnath": ["Gir Gadhda", "Kodinar", "Patan-Veraval", "Sutrapada", "Talala", "Una"],
+        Jamnagar: ["Dhrol", "Jamjodhpur", "Jamnagar Rural", "Jodiya", "Kalavad", "Lalpur"],
+        Junagadh: ["Bhesan", "Junagadh", "Keshod", "Malia Hatina", "Manavadar", "Mangrol", "Mendarda", "Vanthali", "Visavadar"],
+        Kachchh: ["Abdasa", "Anjar", "Bhachau", "Bhuj", "Gandhidham", "Lakhpat", "Mandvi", "Mundra", "Nakhatrana", "Rapar"],
+        Kheda: ["Fagvel", "Galteshwar", "Kapadvanj", "Kathlal", "Kheda", "Mahudha", "Matar", "Mehmedabad", "Nadiad", "Thasra", "Vaso"],
+        Mahisagar: ["Balasinor", "Godhar", "Kadana", "Khanpur", "Kothmba", "Lunawada", "Santrampur", "Virpur"],
+        Mehsana: ["Becharaji", "Jotana", "Kadi", "Kheralu", "Mahesana", "Satlasana", "Unjha", "Vadnagar", "Vijapur", "Visnagar"],
+        Morbi: ["Halvad", "Maliya", "Morvi", "Tankara", "Wankaner"],
+        Narmada: ["Chikada", "Dediapada", "Garudeshwar", "Nandod", "Sagbara", "Tilakwada"],
+        Navsari: ["Bansda", "Chikhli", "Gandevi", "Jalalpore", "Khergam", "Navsari"],
+        Panchmahal: ["Ghoghamba", "Godhra", "Halol", "Jambughoda", "Kalol", "Morwa (Hadaf)", "Shehera"],
+        Patan: ["Chanasma", "Harij", "Patan", "Radhanpur", "Sami", "Santalpur", "Saraswati", "Shankheshvar", "Sidhpur"],
+        Porbandar: ["Kutiyana", "Porbandar", "Ranavav"],
+        Rajkot: ["Dhoraji", "Gondal", "Jamkandorna", "Jasdan", "Jetpur", "Kotda Sangani", "Lodhika", "Paddhari", "Rajkot", "Upleta", "Vinchchiya"],
+        Sabarkantha: ["Himatnagar", "Idar", "Khedbrahma", "Poshina", "Prantij", "Talod", "Vadali", "Vijaynagar"],
+        Surat: ["Majura (Surat City)", "Udhna (Surat City)", "Katargam (Surat City)", "Puna (Surat City)", "Adajan (Surat City)", "Abrama (Surat City)", "Ambika", "Areth", "Bardoli", "Chorasi", "Kamrej", "Mahuva", "Mandvi", "Mangrol", "Olpad", "Palsana", "Umarpada"],
+        Surendranagar: ["Chotila", "Chuda", "Dasada", "Dhrangadhra", "Lakhtar", "Limbdi", "Muli", "Sayla", "Thangadh", "Wadhwan"],
+        Tapi: ["Dolvan", "Kukarmunda", "Nizar", "Songadh", "Uchchhal", "Ukai", "Valod", "Vyara"],
+        Vadodara: ["Dabhoi", "Desar", "Karjan", "Padra", "Savli", "Sinor", "Shinor", "Vadodara Rural", "Vadodara-Rural", "Vadodara City-East", "Vadodara City-West", "Vadodara City-North", "Vadodara City-South", "Vaghodia"],
+        Valsad: ["Dharampur", "Kaprada", "Nanapodha", "Pardi", "Umbergaon", "Valsad", "Vapi"],
+        "Vav-Tharad": ["Bhabhar", "Deodar", "Dharnidhar", "Lakhani", "Raah", "Suigam", "Tharad", "Vav"],
+    },
+};
+
+module.exports = { LOCATIONS, PIN_PREFIXES };

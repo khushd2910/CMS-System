@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import Alert from "../../components/ui/Alert";
@@ -13,7 +13,7 @@ import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
 import { attachmentService } from "../../services/attachmentService";
 import { citizenService } from "../../services/citizenService";
 import { isImageFile, formatIncidentDate } from "../../utils/descriptionMedia";
-import { getPendingFiles } from "../../utils/pendingAttachments";
+import { getDraftFiles, getPendingFiles, saveFailedUploads, setPendingFiles } from "../../utils/pendingAttachments";
 import { describeUploadError } from "../../utils/uploadErrors";
 import { buildSubmission } from "../../utils/submitGrievance";
 import { STEP1_PATH } from "./NewGrievancePersonalDetails";
@@ -52,18 +52,25 @@ export default function NewGrievanceReviewSubmit() {
   const [stage, setStage] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [result, setResult] = useState(null); // { grievance, failedFiles, summary } once the backend has saved it
+  const [uploadStates, setUploadStates] = useState([]);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const submittingRef = useRef(false); // a second click can arrive before React re-renders, so a flag guards too
+  const uploadAbortRef = useRef(null);
+  const uploadedFilesRef = useRef(new Set());
   const leavingRef = useRef(false);
 
-  const files = getPendingFiles(user?.id);
+  const [files, setFiles] = useState(() => getPendingFiles(user?.id));
+  useEffect(() => {
+    if (!user?.id || files.length) return;
+    getDraftFiles(user.id).then((savedFiles) => { if (savedFiles.length) setFiles(savedFiles); });
+  }, [user?.id]);
   const { payload, problems } = useMemo(() => buildSubmission(draft, files), [draft, files]);
 
   // After a successful save the draft is cleared, so show the success screen before any "earlier steps first" check.
   if (result) {
     return (
       <WizardFrame currentStep={6} intro="Your grievance has been registered.">
-        <SubmissionSuccess grievance={result.grievance} citizenName={result.summary.citizenName}
+        <SubmissionSuccess userId={user?.id} grievance={result.grievance} citizenName={result.summary.citizenName}
           categoryName={result.summary.category} departmentName={result.summary.department} failedUploads={result.failedFiles} />
       </WizardFrame>
     );
@@ -85,6 +92,15 @@ export default function NewGrievanceReviewSubmit() {
   const documents = files.filter((file) => !isImageFile(file));
   const filesLost = (media.attachmentCount || 0) > 0 && files.length === 0;
   const canSubmit = problems.length === 0 && declared.truth && declared.review && !busy;
+  const submitBlockReason = problems.length
+    ? "Fix the items listed above before submitting."
+    : !declared.truth && !declared.review
+      ? "Accept both declarations before submitting."
+      : !declared.truth
+        ? "Accept the truth declaration before submitting."
+        : !declared.review
+          ? "Confirm that you reviewed the information before submitting."
+          : busy ? "Submission is in progress." : "";
 
   async function submit() {
     if (submittingRef.current || result) return;
@@ -93,16 +109,32 @@ export default function NewGrievanceReviewSubmit() {
     setSubmitError("");
     setStage("Submitting your grievance…");
     try {
-      const { grievance } = await citizenService.createGrievance(payload);
+      const { grievance } = await citizenService.createGrievance({
+        ...payload,
+        declarations: { truth: true, review: true },
+      });
       // The grievance is saved. Files are uploaded one by one; if one fails we do NOT undo the grievance,
       // we keep the file so the success screen can offer to try it again.
       const failedFiles = [];
+      const uploadController = new AbortController();
+      uploadAbortRef.current = uploadController;
+      setUploadStates(files.map((file) => ({ file, status: "pending", progress: 0 })));
       for (const [index, file] of files.entries()) {
         setStage(`Uploading file ${index + 1} of ${files.length}…`);
         try {
-          await attachmentService.upload(grievance._id, file);
+          await attachmentService.upload(grievance._id, file, {
+            signal: uploadController.signal,
+            onProgress: (progress) => {
+              setStage(`Uploading file ${index + 1} of ${files.length} (${Math.round(progress * 100)}%)...`);
+              setUploadStates((current) => current.map((item) => item.file === file ? { ...item, status: "uploading", progress } : item));
+            },
+          });
+          uploadedFilesRef.current.add(`${file.name}:${file.size}:${file.lastModified}`);
+          setUploadStates((current) => current.map((item) => item.file === file ? { ...item, status: "complete", progress: 1 } : item));
         } catch (uploadError) {
+          if (uploadError.code === "ABORTED") throw uploadError;
           failedFiles.push({ file, ...describeUploadError(uploadError) }); // keep the real reason, not just the name
+          setUploadStates((current) => current.map((item) => item.file === file ? { ...item, status: "failed" } : item));
         }
       }
       setResult({
@@ -110,15 +142,28 @@ export default function NewGrievanceReviewSubmit() {
         failedFiles,
         summary: { citizenName: personal.fullName, category: category.category, department: category.departmentName },
       });
+      await saveFailedUploads(user?.id, grievance._id, failedFiles);
       setConfirming(false);
       clearDraft(); // only now: the backend has the grievance
     } catch (error) {
-      setSubmitError(describeError(error));
+      if (error.code === "ABORTED") setSubmitError("Upload canceled. Completed files were kept; submit again to retry the remaining files.");
+      else setSubmitError(describeError(error));
       submittingRef.current = false; // allow another try; the form data is untouched
     } finally {
+      uploadAbortRef.current = null;
       setBusy(false);
       setStage("");
     }
+  }
+
+  function cancelUpload() {
+    uploadAbortRef.current?.abort();
+    const remaining = files.filter((file) => !uploadedFilesRef.current.has(`${file.name}:${file.size}:${file.lastModified}`));
+    setFiles(remaining);
+    setPendingFiles(user?.id, remaining);
+    setConfirming(false);
+    setBusy(false);
+    submittingRef.current = false;
   }
 
   function confirmCancel() {
@@ -216,6 +261,7 @@ export default function NewGrievanceReviewSubmit() {
             <Button type="submit" disabled={!canSubmit}>Submit Grievance</Button>
             <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmingCancel(true)}>Cancel</Button>
           </div>
+          {!canSubmit && <p className="gw-submit-reason" role="status">{submitBlockReason}</p>}
         </form>
 
         <aside className="gw-aside" aria-label="Review information">
@@ -237,10 +283,19 @@ export default function NewGrievanceReviewSubmit() {
         busy={busy}
         confirmLabel="Confirm & Submit"
         busyLabel={stage || "Submitting…"}
-        cancelLabel="Go Back and Review"
+        cancelLabel="Cancel upload"
+        allowBusyCancel
         onConfirm={submit}
-        onCancel={() => setConfirming(false)}
-      />
+        onCancel={() => (busy ? cancelUpload() : setConfirming(false))}
+      >
+        {busy && uploadStates.length > 0 && (
+          <ul className="gw-problems" aria-label="Upload progress">
+            {uploadStates.map((item) => <li key={`${item.file.name}-${item.file.size}`}>
+              {item.file.name}: {item.status === "complete" ? "complete" : item.status === "failed" ? "failed" : `${Math.round(item.progress * 100)}%`}
+            </li>)}
+          </ul>
+        )}
+      </ConfirmDialog>
       <ConfirmDialog
         open={confirmingCancel}
         title="Cancel this grievance?"

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { LoaderCircle, MailCheck, ShieldCheck } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
+import FormErrorSummary from "../../components/ui/FormErrorSummary";
 import WizardFrame, { DASHBOARD_PATH } from "../../components/grievance/WizardFrame";
 import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import { useAuth } from "../../context/AuthContext";
@@ -64,6 +65,7 @@ export default function NewGrievancePersonalDetails() {
         const record = { name: me.name || "", email: me.email || "", address };
         setSaved(record);
         setForm(record);
+        if (draft.emailVerification) setPending(draft.emailVerification);
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -82,6 +84,7 @@ export default function NewGrievancePersonalDetails() {
     if (nameChanged) await updateProfile({ name: values.name }); // also refreshes the signed-in user
     else if (emailChanged) await refreshUser();
     saveStep("personalDetails", { fullName: values.name, email: values.email, address: values.address });
+    saveStep("emailVerification", null);
     navigate(NEXT_STEP_PATH);
   }
   finishRef.current = finish;
@@ -176,6 +179,7 @@ export default function NewGrievancePersonalDetails() {
         await authService.requestEmailChange({ email: values.email, currentPassword: password });
         finishingRef.current = false;
         setPending({ email: values.email, values, nameChanged });
+        saveStep("emailVerification", { email: values.email, values, nameChanged });
         setReview(null);
         setPassword("");
       } else {
@@ -203,6 +207,7 @@ export default function NewGrievancePersonalDetails() {
       <div className="gw-card">
         <form className="gw-form" onSubmit={handleSubmit} noValidate aria-labelledby="gw-form-title">
           <h2 id="gw-form-title">Citizen Personal Information</h2>
+          <FormErrorSummary errors={errors} />
 
           {loading && <p className="gw-status" role="status">Loading your details…</p>}
 
@@ -225,6 +230,7 @@ export default function NewGrievancePersonalDetails() {
                     aria-invalid={invalid("name")} aria-describedby={errors.name ? "gw-name-error" : undefined} />
                   {fieldError("name")}
                 </div>
+
 
                 <div className="gw-field">
                   <label htmlFor="gw-email">Email Address <b aria-hidden="true">*</b></label>
@@ -262,7 +268,7 @@ export default function NewGrievancePersonalDetails() {
                     </div>
                   </div>
                   <div className="gw-actions">
-                    <Button type="button" variant="secondary" onClick={() => setPending(null)}>Back to edit</Button>
+                    <Button type="button" variant="secondary" onClick={() => { setPending(null); saveStep("emailVerification", null); }}>Back to edit</Button>
                     <Button type="button" variant="secondary" onClick={() => setConfirmingCancel(true)}>Cancel</Button>
                   </div>
                 </>

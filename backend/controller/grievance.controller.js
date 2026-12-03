@@ -1,5 +1,6 @@
+const crypto = require("crypto");
 const { Grievance, StatusHistory, Department, User, Notification } = require("../models");
-const { sendGrievanceStatusEmail } = require("../utils/email");
+const { sendGrievanceStatusEmail, sendGrievanceCreatedEmail } = require("../utils/email");
 const { recordAudit } = require("../utils/audit");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { validateGrievanceInput } = require("../utils/grievance-input");
@@ -15,11 +16,15 @@ const {
     remarksRequired,
 } = require("../utils/grievance-rules");
 
-const makeReferenceNumber = () =>
-    `GRV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random()
-        .toString(36)
-        .slice(2, 8)
-        .toUpperCase()}`;
+const makeReferenceNumber = () => {
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" })
+            .formatToParts(new Date())
+            .filter(({ type }) => ["year", "month", "day"].includes(type))
+            .map(({ type, value }) => [type, value])
+    );
+    return `GRV-${parts.year}${parts.month}${parts.day}-${crypto.randomBytes(4).toString("hex").slice(0, 6).toUpperCase()}`;
+};
 
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -56,9 +61,40 @@ const createGrievance = async (req, res, next) => {
                     citizenId: req.user._id,
                 });
             } catch (createError) {
+                const isDuplicateSubmission = createError.code === 11000 && createError.keyPattern?.citizenId && createError.keyPattern?.idempotencyKey;
+                if (isDuplicateSubmission && values.idempotencyKey) {
+                    grievance = await Grievance.findOne({ citizenId: req.user._id, idempotencyKey: values.idempotencyKey });
+                    if (grievance) return res.status(200).json({ grievance, duplicate: true });
+                }
                 const isReferenceClash = createError.code === 11000 && createError.keyPattern?.referenceNumber;
                 if (!isReferenceClash || attempt >= 3) throw createError;
             }
+        }
+        await StatusHistory.create({
+            grievanceId: grievance._id,
+            oldStatus: "new",
+            newStatus: grievance.status,
+            changedBy: req.user._id,
+            action: "created",
+            details: "Grievance submitted",
+        });
+        await Notification.create({
+            userId: req.user._id,
+            grievanceId: grievance._id,
+            message: `Your grievance ${grievance.referenceNumber} has been submitted successfully.`,
+        });
+        await recordAudit(req, {
+            event: "grievance_created",
+            targetType: "Grievance",
+            targetId: grievance._id,
+            details: `${grievance.referenceNumber}: submitted`,
+        });
+        if (req.user.role === "citizen" && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS && req.user.email) {
+            sendGrievanceCreatedEmail({
+                citizenEmail: req.user.email,
+                citizenName: req.user.name,
+                referenceNumber: grievance.referenceNumber,
+            }).catch((error) => console.error(`Grievance creation email failed: ${error.message}`));
         }
         return res.status(201).json({ grievance });
     } catch (error) {

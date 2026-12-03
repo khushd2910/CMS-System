@@ -21,12 +21,14 @@ const seed = async () => {
 
     await connectDB();
 
-    const departmentNames = ["Public Works", "Water Supply", "Electricity", "Sanitation"];
+    const departmentsToSeed = [
+        ["Public Works", "PWD"], ["Water Supply", "WATER"], ["Electricity", "ELECTRICITY"], ["Sanitation", "SANITATION"],
+    ];
     const departments = await Promise.all(
-        departmentNames.map((name) =>
+        departmentsToSeed.map(([name, code]) =>
             Department.findOneAndUpdate(
                 { name },
-                { $set: { isActive: true }, $setOnInsert: { name } },
+                { $set: { isActive: true, code }, $setOnInsert: { name } },
                 { returnDocument: "after", upsert: true, runValidators: true }
             )
         )
@@ -61,7 +63,7 @@ const seed = async () => {
         console.log(`Admin ${email} already exists: password left unchanged. Set RESET_ADMIN_PASSWORD=true to change it.`);
     }
 
-    console.log(`Seeded departments: ${departments.map((department) => department.name).join(", ")}`);
+    console.log(`Seeded departments: ${departments.map((department) => `${department.name} (${department.code})`).join(", ")}`);
     await mongoose.disconnect();
 };
 

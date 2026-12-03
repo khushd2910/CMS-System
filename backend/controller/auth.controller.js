@@ -20,6 +20,7 @@ const {
 } = require("../utils/login-throttle");
 const { recordAudit, normalizeIdentifier, clientIp } = require("../utils/audit");
 const { passwordPolicyError } = require("../utils/password");
+const { LOCATIONS, PIN_PREFIXES } = require("../utils/location-rules");
 
 const publicUser = (user) => ({
     id: user._id,
@@ -39,10 +40,11 @@ const createToken = (user) =>
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
 
 const smtpConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+const EMAIL_PATTERN = /^[^\s@]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
 
 // The citizen sign-in accepts email addresses only.
 const identifierQuery = (identifier) => {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)
+    return EMAIL_PATTERN.test(identifier)
         ? { email: identifier.toLowerCase() }
         : null;
 };
@@ -101,7 +103,7 @@ const register = async (req, res, next) => {
         } = req.body || {};
         const normalizedName = clean(name);
         const normalizedEmail = clean(email).toLowerCase();
-        if (normalizedName.length < 2) {
+        if (normalizedName.length < 2 || !/\p{L}/u.test(normalizedName)) {
             return res.status(400).json({ message: "Name must be at least 2 characters." });
         }
         if (!normalizedEmail) {
@@ -110,7 +112,7 @@ const register = async (req, res, next) => {
         if (typeof password !== "string") {
             return res.status(400).json({ message: "Password is required." });
         }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        if (!EMAIL_PATTERN.test(normalizedEmail)) {
             return res.status(400).json({ message: "A valid email address is required." });
         }
         const passwordError = passwordPolicyError(password);
@@ -142,6 +144,14 @@ const register = async (req, res, next) => {
         }
         if (!/^[1-9]\d{5}$/.test(normalizedAddress.pinCode)) {
             return res.status(400).json({ message: "PIN code must be 6 digits." });
+        }
+        if (normalizedAddress.state === "Gujarat" && LOCATIONS.Gujarat[normalizedAddress.district]) {
+            if (!LOCATIONS.Gujarat[normalizedAddress.district].includes(normalizedAddress.cityOrTaluka)) {
+                return res.status(400).json({ message: "City or taluka is not valid for the selected district." });
+            }
+            if (PIN_PREFIXES[normalizedAddress.district] && !PIN_PREFIXES[normalizedAddress.district].some((prefix) => normalizedAddress.pinCode.startsWith(prefix))) {
+                return res.status(400).json({ message: "PIN code does not match the selected district." });
+            }
         }
         if (termsAccepted !== true) {
             return res.status(400).json({
@@ -538,7 +548,7 @@ const updateCitizenProfile = async (req, res, next) => {
         const updates = {};
         if (body.name !== undefined) {
             const name = clean(body.name);
-            if (name.length < 2 || name.length > 120) {
+            if (name.length < 2 || name.length > 120 || !/\p{L}/u.test(name)) {
                 return res.status(400).json({ message: "Name must be between 2 and 120 characters." });
             }
             updates.name = name;
@@ -593,8 +603,6 @@ const updateCitizenProfile = async (req, res, next) => {
 // 2) POST /api/auth/verify-email-change/:token   (the page the link opens calls this)
 //    Switches the account to the new address. The link works for 60 minutes, once.
 const EMAIL_CHANGE_TTL_MS = 60 * 60 * 1000;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 const requestEmailChange = async (req, res, next) => {
     try {
         const email = clean(req.body?.email).toLowerCase();

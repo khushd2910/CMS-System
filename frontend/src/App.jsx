@@ -13,7 +13,6 @@ import ManagerDashboard from "./pages/ManagerDashboard";
 import CitizenDashboard from "./pages/CitizenDashboard";
 import CitizenGrievanceHistory from "./pages/citizen/CitizenGrievanceHistory";
 import CitizenGrievanceDetail from "./pages/citizen/CitizenGrievanceDetail";
-import CitizenNewGrievance from "./pages/citizen/CitizenNewGrievance";
 import NewGrievancePersonalDetails from "./pages/citizen/NewGrievancePersonalDetails";
 import NewGrievanceCategoryDepartment from "./pages/citizen/NewGrievanceCategoryDepartment";
 import NewGrievanceLocationDetails from "./pages/citizen/NewGrievanceLocationDetails";
@@ -49,7 +48,7 @@ export default function App() {
       />
       <Route
         path="/citizen/grievances/new"
-        element={<ProtectedRoute roles={["citizen"]}><CitizenNewGrievance /></ProtectedRoute>}
+        element={<Navigate to="/citizen/grievances/new/personal-details" replace />}
       />
       {/* New grievance form, Steps 1-5. */}
       <Route

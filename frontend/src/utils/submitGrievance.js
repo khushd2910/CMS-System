@@ -1,42 +1,20 @@
 // Turns the saved answers of Steps 1-4 into the request the backend accepts, and checks them one last time.
 //
-// POST /api/grievances (backend/utils/grievance-input.js) keeps only: title, description, category,
-// requestedDepartmentId and location { address, city, state, postalCode }. It has no fields yet for the
-// subcategory, nature of grievance, incident date, district, village/ward, locality, landmark, location type,
-// extra location details, remarks, expected resolution or evidence description. So that nothing the citizen typed
-// is lost, those answers are added under the description as a clearly labelled block that staff can read.
-// When the backend gets real fields for them, change buildSubmission() only.
-import { CATEGORIES } from "../config/grievanceCategories";
+// The backend stores wizard answers in structured fields so staff can validate, filter and report on them.
+import {
+  CATEGORIES, DEPARTMENT_REQUIRED, INCIDENT_MAX_AGE_YEARS, NATURE_OF_GRIEVANCE, OTHER_CATEGORY, OTHER_DETAILS_MIN,
+  OTHER_SUBCATEGORIES, SUBCATEGORIES,
+} from "../config/grievanceCategories";
+import { incidentDateLimits } from "./categoryDepartment";
+import { JURISDICTION_STATE, LOCATION_TYPES } from "../config/locationDetails";
+import { LOCATIONS } from "../data/locations";
 import { validateDescriptionMedia, formatIncidentDate } from "./descriptionMedia";
 import { validateLocationDetails } from "./locationDetails";
 
 export const BACKEND_DESCRIPTION_MAX = 5000; // backend/utils/grievance-input.js LIMITS.descriptionMax
 
-const DETAILS_HEADING = "--- Additional details provided by the citizen ---";
-
 export function composeDescription(draft) {
-  const category = draft.categoryDepartment || {};
-  const location = draft.locationDetails || {};
-  const media = draft.descriptionMedia || {};
-  const lines = [
-    ["Subcategory", category.subcategory],
-    ["Other category details", category.otherDetails],
-    ["Nature of grievance", category.natureOfGrievance],
-    ["Date of incident", formatIncidentDate(category.incidentDate)],
-    ["District", location.district],
-    ["Village / Ward", location.villageOrWard],
-    ["Area / Locality", location.locality],
-    ["Landmark", location.landmark],
-    ["Location type", location.locationType],
-    ["Additional location details", location.additionalDetails],
-    ["Expected resolution", media.expectedResolution],
-    ["Additional remarks", media.additionalRemarks],
-    ["Evidence description", media.evidenceDescription],
-  ]
-    .filter(([, value]) => String(value || "").trim())
-    .map(([label, value]) => `${label}: ${String(value).trim()}`);
-  const description = String(category.description || "").trim();
-  return lines.length ? `${description}\n\n${DETAILS_HEADING}\n${lines.join("\n")}` : description;
+  return String(draft.categoryDepartment?.description || "").trim();
 }
 
 // Returns { payload, problems }. problems is a list of { step, message } for anything still missing or invalid;
@@ -53,6 +31,31 @@ export function buildSubmission(draft, files) {
   if (!String(personal.email || "").trim()) problems.push({ step: 1, message: "Your email address is missing." });
 
   if (!CATEGORIES.includes(category.category)) problems.push({ step: 2, message: "Select a grievance category." });
+  const validSubcategories = SUBCATEGORIES[category.category] || [];
+  if (category.subcategory && !validSubcategories.includes(category.subcategory)) {
+    problems.push({ step: 2, message: "Select a valid subcategory for the chosen category." });
+  }
+  if (category.natureOfGrievance && !NATURE_OF_GRIEVANCE.includes(category.natureOfGrievance)) {
+    problems.push({ step: 2, message: "Select a valid nature of grievance." });
+  }
+  if (DEPARTMENT_REQUIRED && !String(category.departmentId || "").trim()) {
+    problems.push({ step: 2, message: "Select the concerned department." });
+  }
+  if (category.category === OTHER_CATEGORY || OTHER_SUBCATEGORIES.includes(category.subcategory)) {
+    if (String(category.otherDetails || "").trim().length < OTHER_DETAILS_MIN) {
+      problems.push({ step: 2, message: `Briefly explain the issue (at least ${OTHER_DETAILS_MIN} characters).` });
+    }
+  }
+  if (category.incidentDate) {
+    const { min, max } = incidentDateLimits();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(category.incidentDate) || Number.isNaN(Date.parse(category.incidentDate))) {
+      problems.push({ step: 2, message: "Enter a valid incident date." });
+    } else if (category.incidentDate > max) {
+      problems.push({ step: 2, message: "The date of incident cannot be in the future." });
+    } else if (category.incidentDate < min) {
+      problems.push({ step: 2, message: `The date of incident cannot be more than ${INCIDENT_MAX_AGE_YEARS} years ago.` });
+    }
+  }
 
   add(4, validateDescriptionMedia({
     title: category.title || "",
@@ -62,7 +65,7 @@ export function buildSubmission(draft, files) {
     evidenceDescription: media.evidenceDescription || "",
   }, files));
 
-  // Step 3 already checked the district and taluka against the location list; here we only check they are present.
+  // Re-check against the canonical location list, never a list reconstructed from the draft itself.
   add(3, validateLocationDetails({
     district: location.district || "",
     cityOrTaluka: location.cityOrTaluka || "",
@@ -73,11 +76,11 @@ export function buildSubmission(draft, files) {
     landmark: location.landmark || "",
     additionalDetails: location.additionalDetails || "",
     locationType: location.locationType || "",
-  }, { [location.district || ""]: [location.cityOrTaluka || ""] }));
+  }, LOCATIONS[JURISDICTION_STATE] || {}));
 
   const description = composeDescription(draft);
   if (description.length > BACKEND_DESCRIPTION_MAX) {
-    problems.push({ step: 4, message: `The description together with your extra details is too long (${description.length} of ${BACKEND_DESCRIPTION_MAX} characters). Shorten the description, remarks or expected resolution.` });
+    problems.push({ step: 4, message: `The description is too long (${description.length} of ${BACKEND_DESCRIPTION_MAX} characters). Shorten the description.` });
   }
 
   const payload = {
@@ -85,6 +88,32 @@ export function buildSubmission(draft, files) {
     category: category.category,
     description,
     ...(category.departmentId ? { requestedDepartmentId: category.departmentId } : {}),
+    citizenSnapshot: {
+      name: String(personal.fullName || "").trim(),
+      email: String(personal.email || "").trim(),
+      address: String(personal.address || "").trim(),
+    },
+    categoryDetails: {
+      subcategory: category.subcategory,
+      otherDetails: category.otherDetails,
+      natureOfGrievance: category.natureOfGrievance,
+      incidentDate: category.incidentDate ? formatIncidentDate(category.incidentDate) : undefined,
+    },
+    incidentLocation: {
+      district: location.district,
+      cityOrTaluka: location.cityOrTaluka,
+      villageOrWard: location.villageOrWard,
+      locality: location.locality,
+      landmark: location.landmark,
+      locationType: location.locationType,
+      additionalDetails: location.additionalDetails,
+    },
+    submissionDetails: {
+      expectedResolution: media.expectedResolution,
+      additionalRemarks: media.additionalRemarks,
+      evidenceDescription: media.evidenceDescription,
+    },
+    idempotencyKey: draft.submissionKey,
     location: {
       address: String(location.address || "").trim(),
       city: location.cityOrTaluka,
