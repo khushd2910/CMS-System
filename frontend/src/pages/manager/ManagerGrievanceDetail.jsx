@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Building2, Mail, MapPin, Phone, UserRound } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import AttachmentsPanel from "../../components/AttachmentsPanel";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import ConfirmDialog from "../../components/grievance/ConfirmDialog";
+import { useAuth } from "../../context/AuthContext";
 import { managerService } from "../../services/managerService";
 import {
   PRIORITIES,
@@ -21,11 +22,43 @@ const BREADCRUMB = [
   { label: "Home", to: "/" },
   { label: "Manager Dashboard", to: "/manager/dashboard" },
   { label: "Department Grievances", to: "/manager/grievances" },
-  { label: "Grievance Details" },
+  { label: "Grievance Details & Review" },
 ];
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString() : "—");
 const hasText = (value) => value !== undefined && value !== null && String(value).trim() !== "";
+
+function formatIncidentDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").trim());
+  if (!match) return value;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString(undefined, {
+    dateStyle: "medium",
+  });
+}
+
+function profileAddress(address) {
+  if (!address || typeof address !== "object") return "";
+  return [
+    address.line,
+    address.landmark,
+    address.villageOrWard,
+    address.cityOrTaluka,
+    address.district,
+    address.state,
+    address.pinCode,
+  ]
+    .filter(hasText)
+    .join(", ");
+}
+
+function DetailField({ label, value }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{hasText(value) ? String(value).trim() : <span className="manager-detail__missing">Not provided</span>}</dd>
+    </div>
+  );
+}
 
 function statusActionLabel(from, to) {
   if (from === "resolved" && to === "in_progress") return { label: "Send back for more work", variant: "secondary" };
@@ -56,6 +89,7 @@ function statusConfirmation(from, to) {
 export default function ManagerGrievanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -85,7 +119,7 @@ export default function ManagerGrievanceDetail() {
 
   async function applyStatusChange(nextStatus) {
     const grievance = result?.grievance;
-    if (!grievance) return;
+    if (!grievance || busy) return;
     if (remarksRequired(grievance.status, nextStatus) && !remarks.trim()) {
       setErrorMessage(`Remarks are required to change status to ${statusLabel(nextStatus)}.`);
       return;
@@ -111,7 +145,7 @@ export default function ManagerGrievanceDetail() {
 
   function handleStatusClick(nextStatus) {
     const grievance = result?.grievance;
-    if (!grievance) return;
+    if (!grievance || busy) return;
     if (remarksRequired(grievance.status, nextStatus) && !remarks.trim()) {
       setErrorMessage(`Remarks are required to change status to ${statusLabel(nextStatus)}.`);
       return;
@@ -127,7 +161,7 @@ export default function ManagerGrievanceDetail() {
   async function handlePrioritySubmit(event) {
     event.preventDefault();
     const grievance = result?.grievance;
-    if (!grievance || priority === grievance.priority) return;
+    if (!grievance || busy || priority === grievance.priority) return;
     setBusy("priority");
     setErrorMessage("");
     setNotice("");
@@ -147,8 +181,16 @@ export default function ManagerGrievanceDetail() {
   }
 
   const grievance = result?.grievance;
-  const history = result?.history || [];
+  // Chronological order (oldest -> newest) for the timeline.
+  const history = [...(result?.history || [])].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
   const allowedTransitions = result?.allowedTransitions || [];
+
+  const citizenName = grievance?.citizenId?.name || grievance?.citizenSnapshot?.name;
+  const citizenEmail = grievance?.citizenId?.email || grievance?.citizenSnapshot?.email;
+  const citizenPhone = grievance?.citizenId?.contactNumber;
+  const citizenAddr = profileAddress(grievance?.citizenId?.address) || grievance?.citizenSnapshot?.address;
 
   return (
     <PortalLayout title="Grievance Details & Review" breadcrumb={BREADCRUMB}>
@@ -157,78 +199,198 @@ export default function ManagerGrievanceDetail() {
           <div className="manager-grievances__header">
             <div>
               <h1 className="manager-page-title" id="manager-detail-heading">
-                {grievance ? `${grievance.referenceNumber} — ${grievance.title}` : "Grievance Details"}
+                {grievance ? grievance.title : "Grievance Details & Review"}
               </h1>
               {grievance && (
-                <div className="manager-detail__badges">
+                <div className="manager-detail__header-meta">
+                  <span className="manager-detail__ref-pill">
+                    Reference: <strong>{grievance.referenceNumber}</strong>
+                  </span>
                   <span className={`citizen-status citizen-status--${statusSlug(grievance.status)}`}>
                     {statusLabel(grievance.status)}
                   </span>
                   <span className={`manager-badge manager-badge--priority-${grievance.priority || "medium"}`}>
                     Priority: {priorityLabel(grievance.priority)}
                   </span>
+                  <span>Submitted: {formatDate(grievance.createdAt)}</span>
+                  <span>Last Updated: {formatDate(grievance.updatedAt)}</span>
                 </div>
               )}
             </div>
-            <Button type="button" variant="secondary" onClick={() => navigate(-1)}>
-              <ArrowLeft size={16} aria-hidden="true" /> Back
-            </Button>
+            <div className="manager-grievances__header-actions">
+              <Button type="button" variant="secondary" onClick={() => navigate("/manager/grievances")}>
+                <ArrowLeft size={16} aria-hidden="true" /> Back to Grievance List
+              </Button>
+            </div>
           </div>
 
-          {errorMessage && <Alert title="Action failed">{errorMessage}</Alert>}
+          {errorMessage && (
+            <Alert title="Error">
+              <div className="manager-error-row">
+                <span>{errorMessage}</span>
+                {!grievance && (
+                  <button type="button" className="manager-link-btn" onClick={loadDetail}>
+                    Try again
+                  </button>
+                )}
+              </div>
+            </Alert>
+          )}
           {notice && <p className="citizen-notice" role="status">{notice}</p>}
 
           {loading && !grievance ? (
             <p className="manager-empty" role="status">Loading grievance details…</p>
           ) : grievance ? (
-            <div className="manager-detail__grid">
-              <div className="manager-detail__main">
+            <div className="manager-detail__three-col">
+              {/* Left Column: Reference, Citizen Information, Supporting Documents */}
+              <div className="manager-detail__col">
+                <div className="manager-subpanel manager-ref-box">
+                  <h3>Grievance Reference Number</h3>
+                  <p className="manager-ref-box__code">{grievance.referenceNumber}</p>
+                </div>
+
                 <div className="manager-subpanel">
-                  <h3>Grievance Summary</h3>
-                  <dl className="citizen-detail-list">
-                    <div><dt>Reference</dt><dd>{grievance.referenceNumber}</dd></div>
-                    <div><dt>Category</dt><dd>{grievance.category}</dd></div>
-                    <div><dt>Department</dt><dd>{grievance.departmentId?.name || "—"}</dd></div>
-                    <div><dt>Submitted</dt><dd>{formatDate(grievance.createdAt)}</dd></div>
-                    {grievance.resolvedAt && <div><dt>Resolved At</dt><dd>{formatDate(grievance.resolvedAt)}</dd></div>}
-                    <div><dt>Citizen</dt><dd>{grievance.citizenId?.name || grievance.citizenSnapshot?.name || "—"}</dd></div>
-                    <div>
-                      <dt>Location</dt>
-                      <dd>
-                        {[
-                          grievance.location?.address,
-                          grievance.location?.city,
-                          grievance.location?.state,
-                          grievance.location?.postalCode,
-                        ]
-                          .filter(hasText)
-                          .join(", ") || "Not provided"}
-                      </dd>
-                    </div>
-                  </dl>
-                  <h4 className="manager-detail__subheading">Description</h4>
-                  <p className="citizen-detail__description">{grievance.description}</p>
+                  <h3>Citizen Information</h3>
+                  <ul className="manager-citizen-card">
+                    <li>
+                      <UserRound size={16} aria-hidden="true" />
+                      <span>{hasText(citizenName) ? citizenName : "Not provided"}</span>
+                    </li>
+                    <li>
+                      <Mail size={16} aria-hidden="true" />
+                      <span>{hasText(citizenEmail) ? citizenEmail : "Not provided"}</span>
+                    </li>
+                    <li>
+                      <Phone size={16} aria-hidden="true" />
+                      <span>{hasText(citizenPhone) ? citizenPhone : "Not provided"}</span>
+                    </li>
+                    <li>
+                      <MapPin size={16} aria-hidden="true" />
+                      <span>{hasText(citizenAddr) ? citizenAddr : "Not provided"}</span>
+                    </li>
+                  </ul>
                 </div>
 
                 <div className="manager-subpanel">
                   <AttachmentsPanel
                     grievanceId={grievance._id}
+                    detailedView
                     canUpload={canAttachFiles(grievance.status)}
-                    canDelete={canAttachFiles(grievance.status)}
+                    uploadBlockedReason={
+                      canAttachFiles(grievance.status)
+                        ? ""
+                        : `Attachments cannot be added or modified while status is ${statusLabel(grievance.status)}.`
+                    }
+                    currentUserId={user?.id}
                   />
                 </div>
               </div>
 
-              <div className="manager-detail__side">
+              {/* Center Column: Complete Grievance Info & Chronological Status History */}
+              <div className="manager-detail__col">
                 <div className="manager-subpanel">
-                  <h3>Department Actions</h3>
+                  <h3>Grievance Details</h3>
+                  <p className="citizen-detail__description">{grievance.description}</p>
+
+                  <h4 className="manager-detail__subheading">Classification & Dates</h4>
+                  <dl className="citizen-detail-list">
+                    <DetailField label="Title" value={grievance.title} />
+                    <DetailField label="Category" value={grievance.category} />
+                    <DetailField label="Subcategory" value={grievance.categoryDetails?.subcategory} />
+                    <DetailField label="Nature of Grievance" value={grievance.categoryDetails?.natureOfGrievance} />
+                    <DetailField
+                      label="Incident Date"
+                      value={
+                        grievance.categoryDetails?.incidentDate
+                          ? formatIncidentDate(grievance.categoryDetails.incidentDate)
+                          : ""
+                      }
+                    />
+                    <DetailField label="Submission Date" value={formatDate(grievance.createdAt)} />
+                    <DetailField label="Last Updated" value={formatDate(grievance.updatedAt)} />
+                    {grievance.resolvedAt && <DetailField label="Resolved At" value={formatDate(grievance.resolvedAt)} />}
+                  </dl>
+
+                  <h4 className="manager-detail__subheading">Incident Location</h4>
+                  <dl className="citizen-detail-list">
+                    <DetailField
+                      label="Address"
+                      value={[
+                        grievance.location?.address,
+                        grievance.location?.city,
+                        grievance.location?.state,
+                        grievance.location?.postalCode,
+                      ]
+                        .filter(hasText)
+                        .join(", ")}
+                    />
+                    <DetailField label="District" value={grievance.incidentLocation?.district} />
+                    <DetailField label="City / Taluka" value={grievance.incidentLocation?.cityOrTaluka} />
+                    <DetailField label="Village / Ward" value={grievance.incidentLocation?.villageOrWard} />
+                    <DetailField label="Locality" value={grievance.incidentLocation?.locality} />
+                    <DetailField label="Landmark" value={grievance.incidentLocation?.landmark} />
+                    <DetailField label="Location Details" value={grievance.incidentLocation?.additionalDetails} />
+                  </dl>
+
+                  <h4 className="manager-detail__subheading">Submission & Resolution Context</h4>
+                  <dl className="citizen-detail-list">
+                    <DetailField label="Expected Resolution" value={grievance.submissionDetails?.expectedResolution} />
+                    <DetailField label="Additional Remarks" value={grievance.submissionDetails?.additionalRemarks} />
+                    <DetailField label="Evidence Description" value={grievance.submissionDetails?.evidenceDescription} />
+                  </dl>
+                </div>
+
+                <div className="manager-subpanel">
+                  <h3>Status History</h3>
+                  {history.length ? (
+                    <ul className="citizen-timeline">
+                      {history.map((entry) => (
+                        <li key={entry._id}>
+                          <span className="citizen-timeline__dot" aria-hidden="true" />
+                          <div>
+                            <strong>
+                              {entry.oldStatus && entry.oldStatus !== entry.newStatus
+                                ? `${statusLabel(entry.oldStatus)} → ${statusLabel(entry.newStatus)}`
+                                : statusLabel(entry.newStatus)}
+                            </strong>
+                            {entry.details && <p>{entry.details}</p>}
+                            {entry.remarks && <p>Remarks: {entry.remarks}</p>}
+                            <small>
+                              {entry.changedBy?.name || "System"}
+                              {entry.changedBy?.role ? ` (${entry.changedBy.role})` : ""} · {formatDate(entry.createdAt)}
+                            </small>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="manager-detail__muted">No status history recorded yet.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Column: Assigned Department, Manager Remarks & Actions, Priority */}
+              <div className="manager-detail__col">
+                <div className="manager-subpanel">
+                  <h3>Assigned Department</h3>
+                  <div className="manager-assigned-dept">
+                    <Building2 size={18} aria-hidden="true" />
+                    <div>
+                      <strong>{grievance.departmentId?.name || "Unassigned"}</strong>
+                      <small>Department assignment is managed by Administrators.</small>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="manager-subpanel">
+                  <h3>Manager Remarks & Actions</h3>
                   <label className="manager-detail__remarks">
-                    <span>Remarks (required when resolving or reopening)</span>
+                    <span>Manager Remarks</span>
                     <textarea
-                      rows={3}
+                      rows={4}
                       value={remarks}
                       onChange={(event) => setRemarks(event.target.value)}
-                      placeholder="Enter progress notes or resolution remarks…"
+                      placeholder="Enter remarks (required when resolving or reopening)…"
                       disabled={Boolean(busy)}
                     />
                   </label>
@@ -279,39 +441,17 @@ export default function ManagerGrievanceDetail() {
                         loading={busy === "priority"}
                         disabled={Boolean(busy) || priority === grievance.priority}
                       >
-                        Save Priority
+                        Update Priority
                       </Button>
                     </form>
                   )}
-                </div>
 
-                <div className="manager-subpanel">
-                  <h3>Status History</h3>
-                  {history.length ? (
-                    <ul className="citizen-timeline">
-                      {history.map((entry) => (
-                        <li key={entry._id}>
-                          <span className="citizen-timeline__dot" aria-hidden="true" />
-                          <div>
-                            <strong>
-                              {entry.action === "department_assigned"
-                                ? "Department Assigned"
-                                : entry.action === "priority_changed"
-                                  ? "Priority Changed"
-                                  : statusLabel(entry.newStatus)}
-                            </strong>
-                            {entry.details && <p>{entry.details}</p>}
-                            {entry.remarks && <p>{entry.remarks}</p>}
-                            <small>
-                              {entry.changedBy?.name || "System"} · {formatDate(entry.createdAt)}
-                            </small>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="manager-detail__muted">No status history recorded yet.</p>
-                  )}
+                  <div className="manager-detail__pending-actions">
+                    <p className="manager-detail__muted">
+                      <strong>Pending PM Approval:</strong> Reassign Officer (Officer role removed) and Forward to
+                      Admin / Escalate (escalation workflow not implemented) are unavailable.
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

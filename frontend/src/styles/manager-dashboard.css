@@ -801,6 +801,90 @@
   gap: 14px;
 }
 
+.manager-detail__three-col {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.85fr) minmax(0, 1.35fr) minmax(250px, 0.9fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.manager-detail__col {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.manager-detail__header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.manager-detail__ref-pill {
+  color: var(--navy-deep);
+}
+
+.manager-ref-box__code {
+  color: var(--navy-deep);
+  font-size: 1.12rem;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.manager-citizen-card {
+  display: grid;
+  gap: 9px;
+}
+
+.manager-citizen-card li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.manager-citizen-card svg {
+  margin-top: 2px;
+  color: var(--navy);
+}
+
+.manager-assigned-dept {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--navy-deep);
+}
+
+.manager-assigned-dept strong {
+  display: block;
+  font-size: 0.92rem;
+}
+
+.manager-assigned-dept small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.manager-detail__missing {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.manager-detail__pending-actions {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
 .manager-detail__main,
 .manager-detail__side {
   display: grid;
@@ -892,7 +976,8 @@
   .manager-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .manager-detail__grid {
+  .manager-detail__grid,
+  .manager-detail__three-col {
     grid-template-columns: minmax(0, 1fr);
   }
 }
