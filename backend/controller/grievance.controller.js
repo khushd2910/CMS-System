@@ -110,6 +110,42 @@ const createGrievance = async (req, res, next) => {
     }
 };
 
+const parseDateBound = (raw, endOfDay) => {
+    if (typeof raw !== "string" || !raw.trim()) return null;
+    const text = raw.trim();
+    const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    const date = ymd
+        ? new Date(
+              Number(ymd[1]),
+              Number(ymd[2]) - 1,
+              Number(ymd[3]),
+              endOfDay ? 23 : 0,
+              endOfDay ? 59 : 0,
+              endOfDay ? 59 : 0,
+              endOfDay ? 999 : 0
+          )
+        : new Date(text);
+    return Number.isNaN(date.getTime()) ? "INVALID" : date;
+};
+
+const parseDateRangeQuery = (query) => {
+    const range = {};
+    if (query.fromDate !== undefined && query.fromDate !== "") {
+        const from = parseDateBound(query.fromDate, false);
+        if (from === "INVALID") return { errorStatus: 400, errorMessage: "Invalid fromDate filter." };
+        if (from) range.$gte = from;
+    }
+    if (query.toDate !== undefined && query.toDate !== "") {
+        const to = parseDateBound(query.toDate, true);
+        if (to === "INVALID") return { errorStatus: 400, errorMessage: "Invalid toDate filter." };
+        if (to) range.$lte = to;
+    }
+    if (range.$gte && range.$lte && range.$gte > range.$lte) {
+        return { errorStatus: 400, errorMessage: "From date cannot be after To date." };
+    }
+    return { range: Object.keys(range).length > 0 ? range : null };
+};
+
 const buildGrievanceListFilter = async (req) => {
     const access = getGrievanceListScope(req.user);
     if (!access.allowed) {
@@ -136,49 +172,17 @@ const buildGrievanceListFilter = async (req) => {
         narrowing.category = req.query.category.trim();
     }
 
-    const createdAtFilter = {};
+    const dateParsed = parseDateRangeQuery(req.query);
+    if (dateParsed.errorStatus) {
+        return dateParsed;
+    }
+    const createdAtFilter = { ...(dateParsed.range || {}) };
     if (req.query.overdue === "true") {
         const overdueBefore = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
         if (!narrowing.status) {
             narrowing.status = { $in: OPEN_STATUSES };
         }
         createdAtFilter.$lt = overdueBefore;
-    }
-
-    const parseDateBound = (raw, endOfDay) => {
-        if (typeof raw !== "string" || !raw.trim()) return null;
-        const text = raw.trim();
-        const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-        const date = ymd
-            ? new Date(
-                  Number(ymd[1]),
-                  Number(ymd[2]) - 1,
-                  Number(ymd[3]),
-                  endOfDay ? 23 : 0,
-                  endOfDay ? 59 : 0,
-                  endOfDay ? 59 : 0,
-                  endOfDay ? 999 : 0
-              )
-            : new Date(text);
-        return Number.isNaN(date.getTime()) ? "INVALID" : date;
-    };
-
-    if (req.query.fromDate !== undefined && req.query.fromDate !== "") {
-        const from = parseDateBound(req.query.fromDate, false);
-        if (from === "INVALID") {
-            return { errorStatus: 400, errorMessage: "Invalid fromDate filter." };
-        }
-        if (from) createdAtFilter.$gte = from;
-    }
-    if (req.query.toDate !== undefined && req.query.toDate !== "") {
-        const to = parseDateBound(req.query.toDate, true);
-        if (to === "INVALID") {
-            return { errorStatus: 400, errorMessage: "Invalid toDate filter." };
-        }
-        if (to) createdAtFilter.$lte = to;
-    }
-    if (createdAtFilter.$gte && createdAtFilter.$lte && createdAtFilter.$gte > createdAtFilter.$lte) {
-        return { errorStatus: 400, errorMessage: "From date cannot be after To date." };
     }
     if (Object.keys(createdAtFilter).length > 0) {
         narrowing.createdAt = createdAtFilter;
@@ -273,6 +277,7 @@ const exportGrievances = async (req, res, next) => {
             "Submission Date",
             "Priority",
             "Status",
+            "Resolution Date",
         ];
         const lines = [
             header.map(csvCell).join(","),
@@ -285,6 +290,7 @@ const exportGrievances = async (req, res, next) => {
                     item.createdAt ? new Date(item.createdAt).toISOString().slice(0, 10) : "",
                     item.priority || "medium",
                     item.status || "submitted",
+                    item.resolvedAt ? new Date(item.resolvedAt).toISOString().slice(0, 10) : "",
                 ]
                     .map(csvCell)
                     .join(",")
@@ -442,6 +448,133 @@ const getManagerDashboard = async (req, res, next) => {
             },
             overdueThresholdDays: OVERDUE_DAYS,
             recentActivity,
+            generatedAt: new Date().toISOString(),
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const getManagerReports = async (req, res, next) => {
+    try {
+        const dateParsed = parseDateRangeQuery(req.query);
+        if (dateParsed.errorStatus) {
+            return res.status(dateParsed.errorStatus).json({ message: dateParsed.errorMessage });
+        }
+
+        const emptyDistribution = Object.fromEntries(STATUSES.map((s) => [s, 0]));
+        const departmentId = req.user.departmentId;
+        if (!departmentId) {
+            return res.json({
+                hasDepartment: false,
+                department: null,
+                summary: {
+                    totalReceived: 0,
+                    totalResolved: 0,
+                    totalPending: 0,
+                    resolutionRate: 0,
+                    avgResolutionDays: null,
+                },
+                statusDistribution: emptyDistribution,
+                monthlyTrend: [],
+                generatedAt: new Date().toISOString(),
+            });
+        }
+
+        const matchFilter = {
+            departmentId,
+            ...(dateParsed.range ? { createdAt: dateParsed.range } : {}),
+        };
+
+        const [department, statusCounts, avgResolutionAgg, monthlyReceived, monthlyResolved] = await Promise.all([
+            Department.findById(departmentId).select("name code description isActive").lean(),
+            Grievance.aggregate([
+                { $match: matchFilter },
+                { $group: { _id: "$status", count: { $sum: 1 } } },
+            ]),
+            Grievance.aggregate([
+                {
+                    $match: {
+                        ...matchFilter,
+                        status: { $in: ["resolved", "closed"] },
+                        resolvedAt: { $ne: null },
+                    },
+                },
+                {
+                    $group: {
+                        _id: null,
+                        avgMs: { $avg: { $subtract: ["$resolvedAt", "$createdAt"] } },
+                    },
+                },
+            ]),
+            Grievance.aggregate([
+                { $match: matchFilter },
+                {
+                    $group: {
+                        _id: { $dateToString: { format: "%Y-%m", date: "$createdAt", timezone: "Asia/Kolkata" } },
+                        count: { $sum: 1 },
+                    },
+                },
+                { $sort: { _id: 1 } },
+            ]),
+            Grievance.aggregate([
+                {
+                    $match: {
+                        ...matchFilter,
+                        status: { $in: ["resolved", "closed"] },
+                        resolvedAt: { $ne: null },
+                    },
+                },
+                {
+                    $group: {
+                        _id: { $dateToString: { format: "%Y-%m", date: "$resolvedAt", timezone: "Asia/Kolkata" } },
+                        count: { $sum: 1 },
+                    },
+                },
+                { $sort: { _id: 1 } },
+            ]),
+        ]);
+
+        const statusDistribution = { ...emptyDistribution };
+        statusCounts.forEach(({ _id, count }) => {
+            if (_id in statusDistribution) statusDistribution[_id] = count;
+        });
+
+        const totalReceived = Object.values(statusDistribution).reduce((sum, count) => sum + count, 0);
+        const totalResolved = (statusDistribution.resolved || 0) + (statusDistribution.closed || 0);
+        const totalPending =
+            (statusDistribution.submitted || 0) +
+            (statusDistribution.under_review || 0) +
+            (statusDistribution.assigned || 0) +
+            (statusDistribution.in_progress || 0);
+        const resolutionRate = totalReceived > 0 ? Math.round((totalResolved / totalReceived) * 100) : 0;
+        const avgMs = avgResolutionAgg?.[0]?.avgMs;
+        const avgResolutionDays =
+            typeof avgMs === "number" && Number.isFinite(avgMs) && avgMs >= 0
+                ? Number((avgMs / (1000 * 60 * 60 * 24)).toFixed(1))
+                : null;
+
+        const receivedMap = Object.fromEntries(monthlyReceived.map(({ _id, count }) => [_id, count]));
+        const resolvedMap = Object.fromEntries(monthlyResolved.map(({ _id, count }) => [_id, count]));
+        const months = Array.from(new Set([...Object.keys(receivedMap), ...Object.keys(resolvedMap)])).sort();
+        const monthlyTrend = months.map((month) => ({
+            month,
+            received: receivedMap[month] || 0,
+            resolved: resolvedMap[month] || 0,
+        }));
+
+        return res.json({
+            hasDepartment: true,
+            department: department || null,
+            summary: {
+                totalReceived,
+                totalResolved,
+                totalPending,
+                resolutionRate,
+                avgResolutionDays,
+            },
+            statusDistribution,
+            monthlyTrend,
             generatedAt: new Date().toISOString(),
         });
     } catch (error) {
@@ -739,6 +872,7 @@ module.exports = {
     exportGrievances,
     getCitizenDashboard,
     getManagerDashboard,
+    getManagerReports,
     getGrievance,
     getGrievanceHistory,
     updateGrievanceStatus,

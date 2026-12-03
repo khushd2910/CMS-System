@@ -369,19 +369,15 @@ export default function ManagerDashboard() {
 
                   <button
                     type="button"
-                    className="manager-quick-action manager-quick-action--limited"
-                    onClick={() =>
-                      setActionNotice(
-                        "Department Reports & Performance is not yet implemented in the backend. No report data is generated."
-                      )
-                    }
+                    className="manager-quick-action"
+                    onClick={() => navigate("/manager/reports")}
                   >
                     <span className="manager-quick-action__icon" aria-hidden="true">
                       <BarChart3 size={19} />
                     </span>
                     <span className="manager-quick-action__text">
                       <strong>Generate Report</strong>
-                      <small>Not yet implemented</small>
+                      <small>Department analytics &amp; CSV export</small>
                     </span>
                   </button>
                 </div>

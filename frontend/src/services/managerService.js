@@ -12,6 +12,7 @@ const queryString = (params = {}) => {
 
 export const managerService = {
   dashboard: () => request("/grievances/manager-dashboard", { auth: true }),
+  reports: (params) => request(`/grievances/manager-reports${queryString(params)}`, { auth: true }),
   grievances: (params) => request(`/grievances${queryString(params)}`, { auth: true }),
   grievance: (id) => request(`/grievances/${encodeURIComponent(id)}`, { auth: true }),
   updateGrievanceStatus: (id, payload) =>

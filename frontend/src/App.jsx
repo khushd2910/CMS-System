@@ -13,6 +13,7 @@ import ManagerDashboard from "./pages/ManagerDashboard";
 import ManagerGrievances from "./pages/manager/ManagerGrievances";
 import ManagerGrievanceDetail from "./pages/manager/ManagerGrievanceDetail";
 import ManagerProgressMonitoring from "./pages/manager/ManagerProgressMonitoring";
+import ManagerReports from "./pages/manager/ManagerReports";
 import CitizenDashboard from "./pages/CitizenDashboard";
 import CitizenGrievanceHistory from "./pages/citizen/CitizenGrievanceHistory";
 import CitizenGrievanceDetail from "./pages/citizen/CitizenGrievanceDetail";
@@ -140,6 +141,14 @@ export default function App() {
         element={
           <ProtectedRoute roles={MANAGER_PORTAL_ROLES} loginPath={MANAGER_LOGIN_PATH}>
             <ManagerProgressMonitoring />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/manager/reports"
+        element={
+          <ProtectedRoute roles={MANAGER_PORTAL_ROLES} loginPath={MANAGER_LOGIN_PATH}>
+            <ManagerReports />
           </ProtectedRoute>
         }
       />

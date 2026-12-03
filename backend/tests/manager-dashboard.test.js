@@ -47,6 +47,8 @@ const fakes = {
         Grievance: {
             aggregate: async (pipeline) => {
                 capturedAggregates.push(pipeline);
+                if (pipeline[1]?.$group?._id === null) return [{ _id: null, avgMs: 2.5 * 24 * 60 * 60 * 1000 }];
+                if (pipeline[1]?.$group?._id?.$dateToString) return [{ _id: "2026-11", count: 3 }];
                 return fakeStatusCounts;
             },
             countDocuments: async (filter) => {
@@ -88,7 +90,7 @@ Module._load = function (request, ...rest) {
     return Object.prototype.hasOwnProperty.call(fakes, request) ? fakes[request] : realLoad.call(this, request, ...rest);
 };
 
-const { getManagerDashboard, listGrievances, exportGrievances } = require("../controller/grievance.controller");
+const { getManagerDashboard, getManagerReports, listGrievances, exportGrievances } = require("../controller/grievance.controller");
 const { requireRole } = require("../middleware/auth");
 
 const resetCaptures = () => {
@@ -231,6 +233,26 @@ const manager = { _id: "m1", role: "manager", departmentId: waterId };
         assert.equal(capturedListFilter.departmentId, waterId);
         assert.match(out.headers["Content-Type"], /text\/csv/);
         assert.match(out.body, /^"Reference Number","Grievance Title"/);
+    });
+
+    await check("getManagerReports enforces scope, validates dates and computes summary", async () => {
+        resetCaptures();
+        const badRes = { status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, code: 200 };
+        await getManagerReports({ user: manager, query: { fromDate: "2026-12-10", toDate: "2026-12-01" } }, badRes, () => {});
+        assert.equal(badRes.code, 400);
+
+        resetCaptures();
+        const okRes = { status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, code: 200 };
+        await getManagerReports({ user: manager, query: { departmentId: roadsId, fromDate: "2026-11-01", toDate: "2026-11-30" } }, okRes, () => {});
+        assert.equal(okRes.code, 200);
+        assert.equal(okRes.body.hasDepartment, true);
+        assert.equal(okRes.body.summary.totalReceived, 15);
+        assert.equal(okRes.body.summary.totalResolved, 6);
+        assert.equal(okRes.body.summary.resolutionRate, 40);
+        assert.equal(okRes.body.summary.avgResolutionDays, 2.5);
+        assert.equal(okRes.body.statusDistribution.under_review, 2);
+        assert.equal(capturedAggregates[0][0].$match.departmentId, waterId);
+        assert.ok(capturedAggregates[0][0].$match.createdAt.$gte instanceof Date);
     });
 
     console.log(`\n${passed} checks passed`);

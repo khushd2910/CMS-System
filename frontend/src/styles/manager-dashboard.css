@@ -649,6 +649,85 @@
   }
 }
 
+.manager-reports-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.manager-status-bars {
+  display: grid;
+  gap: 10px;
+}
+
+.manager-status-bars__row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  margin-bottom: 4px;
+}
+
+.manager-status-bars__label {
+  text-transform: capitalize;
+  color: var(--text);
+}
+
+.manager-status-bars__track {
+  height: 8px;
+  border-radius: 4px;
+  background: #edf1f6;
+  overflow: hidden;
+}
+
+.manager-status-bars__track > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.manager-trend-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.manager-trend-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.manager-trend-legend {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.manager-trend-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manager-trend-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.manager-perf-summary {
+  margin-top: 12px;
+}
+
+@media (max-width: 1080px) {
+  .manager-reports-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .manager-filter-bar {
   display: flex;
   flex-wrap: wrap;
