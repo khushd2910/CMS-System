@@ -5,6 +5,8 @@ export const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "applicat
 export const ACCEPT_ATTRIBUTE = ".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf";
 export const MAX_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES_ON_NEW_GRIEVANCE = 5;
+// The server refuses a sixth file on any grievance (attachment.controller.js).
+export const MAX_ATTACHMENTS_PER_GRIEVANCE = 5;
 const EXTENSION_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
 
 export function fileMimeType(file) {

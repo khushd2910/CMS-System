@@ -8,6 +8,11 @@ export const PRIORITIES = ["low", "medium", "high", "urgent"];
 // Statuses in which an admin may still (re)assign a department.
 export const ASSIGNABLE_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 
+// Statuses in which a file can still be attached (and in which a manager can still remove one).
+// Same list as ATTACHMENT_MUTABLE_STATUSES in backend/utils/grievance-rules.js: resolved, rejected and closed are refused by the server.
+export const ATTACHMENT_MUTABLE_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
+export const canAttachFiles = (status) => ATTACHMENT_MUTABLE_STATUSES.includes(status);
+
 // Statuses in which the priority can still be changed.
 export const PRIORITY_EDITABLE_STATUSES = ["submitted", "under_review", "assigned", "in_progress", "resolved"];
 

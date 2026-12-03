@@ -3,16 +3,21 @@ import { FileText, Image as ImageIcon, Paperclip, Trash2 } from "lucide-react";
 import Alert from "./ui/Alert";
 import Button from "./ui/Button";
 import { attachmentService } from "../services/attachmentService";
-import { ACCEPT_ATTRIBUTE, checkAttachmentFile, formatFileSize, typeLabel } from "../utils/attachmentRules";
+import { ACCEPT_ATTRIBUTE, MAX_ATTACHMENTS_PER_GRIEVANCE, checkAttachmentFile, formatFileSize, typeLabel } from "../utils/attachmentRules";
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 
 // Lists the files attached to a grievance and lets the person add or remove them.
 //  - canUpload:       show the "add a file" form.
+//  - uploadBlockedReason: when set, the form is replaced by this explanation (e.g. the grievance status no longer accepts files).
 //  - canDeleteAny:    true for admins (they may delete any file). Everyone else can only delete their own.
 //  - currentUserId:   used to decide which files are "their own".
+//  - detailedView:    admin detail page: images and documents are listed separately, images get a small preview,
+//                     and the form is replaced by a message once the 5-file limit is reached.
 // The BACKEND decides who may really see, add or delete files; these props only decide which buttons to show.
-export default function AttachmentsPanel({ grievanceId, canUpload = false, canDeleteAny = false, currentUserId }) {
+export default function AttachmentsPanel({
+  grievanceId, canUpload = false, uploadBlockedReason = "", canDeleteAny = false, currentUserId, detailedView = false,
+}) {
   const [attachments, setAttachments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [file, setFile] = useState(null);
@@ -94,6 +99,40 @@ export default function AttachmentsPanel({ grievanceId, canUpload = false, canDe
   const canDelete = (attachment) =>
     canDeleteAny || (currentUserId && String(attachment.uploadedBy?._id) === String(currentUserId));
 
+  const limitReached = detailedView && attachments.length >= MAX_ATTACHMENTS_PER_GRIEVANCE;
+
+  const renderItem = (attachment) => {
+    const isImage = attachment.fileType?.startsWith("image/");
+    const Icon = isImage ? ImageIcon : FileText;
+    return (
+      <li key={attachment._id}>
+        {detailedView && isImage && attachment.fileUrl ? (
+          <a href={attachment.fileUrl} target="_blank" rel="noopener noreferrer" aria-label={`Preview ${attachment.fileName}`}>
+            <img className="attachments__thumb" src={attachment.fileUrl} alt="" loading="lazy" />
+          </a>
+        ) : (
+          <Icon size={20} aria-hidden="true" className="attachments__icon" />
+        )}
+        <div className="attachments__info">
+          <a href={attachment.fileUrl} target="_blank" rel="noopener noreferrer">{attachment.fileName}</a>
+          <small>
+            {typeLabel(attachment.fileType)} · {attachment.uploadedBy?.name || "Portal user"}
+            {attachment.uploadedBy?.role ? ` (${attachment.uploadedBy.role})` : ""} · {formatDate(attachment.uploadedAt)}
+          </small>
+        </div>
+        {canDelete(attachment) && (
+          <button type="button" className="attachments__delete" onClick={() => remove(attachment)}
+            disabled={deletingId === attachment._id} aria-label={`Delete ${attachment.fileName}`}>
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        )}
+      </li>
+    );
+  };
+
+  const images = attachments.filter((attachment) => attachment.fileType?.startsWith("image/"));
+  const documents = attachments.filter((attachment) => !attachment.fileType?.startsWith("image/"));
+
   return (
     <section className="attachments" aria-labelledby={`attachments-title-${grievanceId}`}>
       <h2 id={`attachments-title-${grievanceId}`}><Paperclip size={17} aria-hidden="true" /> Attachments</h2>
@@ -102,35 +141,33 @@ export default function AttachmentsPanel({ grievanceId, canUpload = false, canDe
 
       {loading ? (
         <p className="attachments__empty" role="status">Loading attachments…</p>
-      ) : attachments.length ? (
-        <ul className="attachments__list">
-          {attachments.map((attachment) => {
-            const Icon = attachment.fileType?.startsWith("image/") ? ImageIcon : FileText;
-            return (
-              <li key={attachment._id}>
-                <Icon size={20} aria-hidden="true" className="attachments__icon" />
-                <div className="attachments__info">
-                  <a href={attachment.fileUrl} target="_blank" rel="noopener noreferrer">{attachment.fileName}</a>
-                  <small>
-                    {typeLabel(attachment.fileType)} · {attachment.uploadedBy?.name || "Portal user"}
-                    {attachment.uploadedBy?.role ? ` (${attachment.uploadedBy.role})` : ""} · {formatDate(attachment.uploadedAt)}
-                  </small>
-                </div>
-                {canDelete(attachment) && (
-                  <button type="button" className="attachments__delete" onClick={() => remove(attachment)}
-                    disabled={deletingId === attachment._id} aria-label={`Delete ${attachment.fileName}`}>
-                    <Trash2 size={16} aria-hidden="true" />
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
+      ) : !attachments.length ? (
         <p className="attachments__empty">No files have been attached yet.</p>
+      ) : detailedView ? (
+        <>
+          {images.length > 0 && (
+            <>
+              <h3 className="attachments__group">Uploaded images ({images.length})</h3>
+              <ul className="attachments__list">{images.map(renderItem)}</ul>
+            </>
+          )}
+          {documents.length > 0 && (
+            <>
+              <h3 className="attachments__group">Supporting documents ({documents.length})</h3>
+              <ul className="attachments__list">{documents.map(renderItem)}</ul>
+            </>
+          )}
+        </>
+      ) : (
+        <ul className="attachments__list">{attachments.map(renderItem)}</ul>
       )}
 
-      {canUpload && (
+      {canUpload && (uploadBlockedReason || limitReached) && (
+        <p className="attachments__blocked" role="note">
+          {uploadBlockedReason || `This grievance already has the maximum of ${MAX_ATTACHMENTS_PER_GRIEVANCE} attachments. Delete one to add another.`}
+        </p>
+      )}
+      {canUpload && !uploadBlockedReason && !limitReached && (
         <div className="attachments__upload">
           <label htmlFor={`attachment-file-${grievanceId}`}>Add a photo or PDF</label>
           <input id={`attachment-file-${grievanceId}`} ref={inputRef} type="file" accept={ACCEPT_ATTRIBUTE} onChange={chooseFile} disabled={uploading} />

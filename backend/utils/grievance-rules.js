@@ -77,6 +77,8 @@ const TRANSITIONS = {
 
 /** Statuses from which admin may (re)assign a grievance to a department. */
 const ASSIGNABLE_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
+// Attachments can only be added (or deleted by a manager) in these statuses. resolved, rejected and closed are refused.
+// frontend/src/utils/grievanceRules.js mirrors this list so the upload box is only shown when the server will accept it.
 const ATTACHMENT_MUTABLE_STATUSES = ASSIGNABLE_STATUSES;
 
 /** Statuses in which the priority can still be changed. */
@@ -107,6 +109,33 @@ const canAccessGrievance = (grievance, user) => {
     return false;
 };
 
+/**
+ * What may this user see on GET /api/grievances (the list)?
+ * Returns one of:
+ *   { allowed: false }                     -> answer 403 (any role not listed below, e.g. a legacy "officer")
+ *   { allowed: true, empty: true }         -> answer an empty list (a manager with no department)
+ *   { allowed: true, scope: { ... } }      -> the Mongo filter this user is ALWAYS restricted to
+ *
+ * Every role is listed explicitly. There is deliberately no "else" that returns everything: a role that is
+ * not named here gets nothing. There is no officer role (and no per-officer assignment field) in this system,
+ * so "officer" is rejected here like any other unknown role.
+ */
+const getGrievanceListScope = (user) => {
+    if (!user) return { allowed: false };
+    switch (user.role) {
+        case "admin":
+            return { allowed: true, scope: {} };
+        case "citizen":
+            return { allowed: true, scope: { citizenId: user._id } };
+        case "manager":
+            return getId(user.departmentId)
+                ? { allowed: true, scope: { departmentId: user.departmentId } }
+                : { allowed: true, empty: true };
+        default:
+            return { allowed: false };
+    }
+};
+
 /** Statuses the given user may move this grievance to right now. */
 const getAllowedTransitions = (grievance, user) => {
     if (!canAccessGrievance(grievance, user)) return [];
@@ -128,6 +157,7 @@ module.exports = {
     ATTACHMENT_MUTABLE_STATUSES,
     getId,
     canAccessGrievance,
+    getGrievanceListScope,
     getAllowedTransitions,
     remarksRequired,
 };

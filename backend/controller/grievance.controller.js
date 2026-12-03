@@ -12,6 +12,7 @@ const {
     PRIORITY_EDITABLE_STATUSES,
     getId,
     canAccessGrievance,
+    getGrievanceListScope,
     getAllowedTransitions,
     remarksRequired,
 } = require("../utils/grievance-rules");
@@ -28,9 +29,14 @@ const makeReferenceNumber = () => {
 
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
-const withRelations = (query) =>
+const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
+
+// Only the admin screen needs the citizen's phone number and saved address; everyone else keeps name + email.
+const CITIZEN_FIELDS_FOR_ADMIN = "name email contactNumber address";
+
+const withRelations = (query, citizenFields = "name email") =>
     query
-        .populate("citizenId", "name email")
+        .populate("citizenId", citizenFields)
         .populate("departmentId", "name")
         .populate("requestedDepartmentId", "name");
 
@@ -106,43 +112,44 @@ const listGrievances = async (req, res, next) => {
     try {
         const pagination = getPagination(req.query);
 
-        // 1. Scope: what this role is allowed to see at all.
-        let filter;
-        if (req.user.role === "citizen") {
-            filter = { citizenId: req.user._id };
-        } else if (req.user.role === "manager") {
-            if (!req.user.departmentId) {
-                // A manager without a department sees nothing (never "everything").
-                return res.json({ grievances: [], pagination: paginationMeta(pagination, 0) });
-            }
-            filter = { departmentId: req.user.departmentId };
-        } else {
-            filter = {};
+        // 1. Scope: what this role is allowed to see at all. Every role is listed explicitly;
+        //    a role that is not listed (for example a legacy "officer") is refused.
+        const access = getGrievanceListScope(req.user);
+        if (!access.allowed) {
+            return res.status(403).json({ message: "You are not authorized to view grievances." });
+        }
+        if (access.empty) {
+            // A manager without a department sees nothing (never "everything").
+            return res.json({ grievances: [], pagination: paginationMeta(pagination, 0) });
         }
 
-        // 2. Optional narrowing filters from the query string.
+        // 2. Optional narrowing filters from the query string. These can only make the result smaller.
+        const narrowing = {};
         if (req.query.status) {
             if (!STATUSES.includes(req.query.status)) {
                 return res.status(400).json({ message: "Invalid grievance status filter." });
             }
-            filter.status = req.query.status;
+            narrowing.status = req.query.status;
         }
         if (req.query.priority) {
             if (!PRIORITIES.includes(req.query.priority)) {
                 return res.status(400).json({ message: "Invalid grievance priority filter." });
             }
-            filter.priority = req.query.priority;
+            narrowing.priority = req.query.priority;
         }
         if (typeof req.query.category === "string" && req.query.category) {
-            filter.category = req.query.category;
+            narrowing.category = req.query.category;
         }
-        // A manager's department is fixed by the scope above and can never be overridden.
-        if (req.user.role !== "manager" && typeof req.query.departmentId === "string" && req.query.departmentId) {
-            filter.departmentId = req.query.departmentId;
+        // Only an admin may choose a department to look at; for everyone else the scope below decides.
+        if (req.user.role === "admin" && req.query.departmentId !== undefined && req.query.departmentId !== "") {
+            if (typeof req.query.departmentId !== "string" || !OBJECT_ID_PATTERN.test(req.query.departmentId)) {
+                return res.status(400).json({ message: "Invalid department filter." });
+            }
+            narrowing.departmentId = req.query.departmentId;
         }
         if (typeof req.query.search === "string" && req.query.search) {
             const escapedSearch = req.query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            filter.$and = [
+            narrowing.$and = [
                 {
                     $or: [
                         { referenceNumber: { $regex: escapedSearch, $options: "i" } },
@@ -152,6 +159,9 @@ const listGrievances = async (req, res, next) => {
                 },
             ];
         }
+
+        // 3. The scope is applied LAST so that nothing in the query string can replace or widen it.
+        const filter = { ...narrowing, ...access.scope };
 
         const total = await Grievance.countDocuments(filter);
         const grievances = await withRelations(Grievance.find(filter))
@@ -204,7 +214,10 @@ const getCitizenDashboard = async (req, res, next) => {
 
 const getGrievance = async (req, res, next) => {
     try {
-        const grievance = await withRelations(Grievance.findById(req.params.id));
+        const grievance = await withRelations(
+            Grievance.findById(req.params.id),
+            req.user.role === "admin" ? CITIZEN_FIELDS_FOR_ADMIN : "name email"
+        );
         if (!grievance) {
             return res.status(404).json({ message: "Grievance not found." });
         }
