@@ -225,6 +225,9 @@ export default function ManagerGrievances() {
               >
                 <Download size={16} aria-hidden="true" /> Export Department Report
               </Button>
+              <Button type="button" variant="secondary" onClick={() => navigate("/manager/progress")}>
+                Progress Monitoring
+              </Button>
               <Button type="button" variant="secondary" onClick={() => navigate("/manager/dashboard")}>
                 <ArrowLeft size={16} aria-hidden="true" /> Dashboard
               </Button>

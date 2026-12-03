@@ -337,6 +337,20 @@ export default function ManagerDashboard() {
 
                   <button
                     type="button"
+                    className="manager-quick-action"
+                    onClick={() => navigate("/manager/progress")}
+                  >
+                    <span className="manager-quick-action__icon" aria-hidden="true">
+                      <Clock3 size={19} />
+                    </span>
+                    <span className="manager-quick-action__text">
+                      <strong>Grievance Progress Monitoring</strong>
+                      <small>Track department status &amp; updates</small>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     className="manager-quick-action manager-quick-action--limited"
                     onClick={() =>
                       setActionNotice(

@@ -100,6 +100,10 @@
   gap: 10px;
 }
 
+.manager-stats--five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .manager-stat-card {
   display: grid;
   justify-items: center;
