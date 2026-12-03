@@ -1,4 +1,5 @@
-import { request } from "./apiClient";
+import { BASE_URL, request } from "./apiClient";
+import { tokenStorage } from "./tokenStorage";
 
 const queryString = (params = {}) => {
   const search = new URLSearchParams();
@@ -17,4 +18,16 @@ export const managerService = {
     request(`/grievances/${encodeURIComponent(id)}/status`, { method: "PATCH", auth: true, body: payload }),
   updateGrievancePriority: (id, payload) =>
     request(`/grievances/${encodeURIComponent(id)}/priority`, { method: "PATCH", auth: true, body: payload }),
+  exportGrievances: async (params) => {
+    const token = tokenStorage.get();
+    const response = await fetch(`${BASE_URL}/grievances/export${queryString(params)}`, {
+      method: "GET",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.message || "Could not export department report.");
+    }
+    return response.blob();
+  },
 };

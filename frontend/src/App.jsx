@@ -10,6 +10,8 @@ import ManagerLogin from "./pages/ManagerLogin";
 import VerifyEmail from "./pages/VerifyEmail";
 import VerifyEmailChange from "./pages/VerifyEmailChange";
 import ManagerDashboard from "./pages/ManagerDashboard";
+import ManagerGrievances from "./pages/manager/ManagerGrievances";
+import ManagerGrievanceDetail from "./pages/manager/ManagerGrievanceDetail";
 import CitizenDashboard from "./pages/CitizenDashboard";
 import CitizenGrievanceHistory from "./pages/citizen/CitizenGrievanceHistory";
 import CitizenGrievanceDetail from "./pages/citizen/CitizenGrievanceDetail";
@@ -113,6 +115,22 @@ export default function App() {
         element={
           <ProtectedRoute roles={MANAGER_PORTAL_ROLES} loginPath={MANAGER_LOGIN_PATH}>
             <ManagerDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/manager/grievances"
+        element={
+          <ProtectedRoute roles={MANAGER_PORTAL_ROLES} loginPath={MANAGER_LOGIN_PATH}>
+            <ManagerGrievances />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/manager/grievances/:id"
+        element={
+          <ProtectedRoute roles={MANAGER_PORTAL_ROLES} loginPath={MANAGER_LOGIN_PATH}>
+            <ManagerGrievanceDetail />
           </ProtectedRoute>
         }
       />

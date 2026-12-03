@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowRight,
@@ -18,7 +19,6 @@ import Button from "../components/ui/Button";
 import { useAuth } from "../context/AuthContext";
 import { managerService } from "../services/managerService";
 import { statusLabel } from "../utils/grievanceRules";
-import ManagerGrievances from "./manager/ManagerGrievances";
 
 const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Department Manager Dashboard" }];
 
@@ -133,12 +133,10 @@ function PerformanceDonut({ resolved, inProgress, pending, loading }) {
 
 export default function ManagerDashboard() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
-  const [view, setView] = useState("overview"); // "overview" | "grievances"
-  const [grievanceFilters, setGrievanceFilters] = useState({});
-  const [selectedGrievanceId, setSelectedGrievanceId] = useState("");
   const [actionNotice, setActionNotice] = useState("");
 
   const loadDashboard = useCallback(async () => {
@@ -160,9 +158,16 @@ export default function ManagerDashboard() {
 
   function openGrievances(filters = {}, grievanceId = "") {
     setActionNotice("");
-    setGrievanceFilters(filters);
-    setSelectedGrievanceId(grievanceId);
-    setView("grievances");
+    if (grievanceId) {
+      navigate(`/manager/grievances/${encodeURIComponent(grievanceId)}`);
+      return;
+    }
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+    });
+    const qs = params.toString();
+    navigate(qs ? `/manager/grievances?${qs}` : "/manager/grievances");
   }
 
   const stats = dashboard?.stats || {
@@ -231,20 +236,7 @@ export default function ManagerDashboard() {
           </Alert>
         )}
 
-        {view === "grievances" ? (
-          <ManagerGrievances
-            key={`${JSON.stringify(grievanceFilters)}-${selectedGrievanceId}`}
-            initialFilters={grievanceFilters}
-            initialGrievanceId={selectedGrievanceId}
-            onBackToDashboard={() => {
-              setView("overview");
-              setSelectedGrievanceId("");
-              loadDashboard();
-            }}
-            onChanged={loadDashboard}
-          />
-        ) : (
-          <>
+        <>
             <section className="manager-stats" aria-label="Department grievance statistics" aria-busy={loading}>
               {STAT_CARDS.map(({ key, label, icon: Icon, variant, filter }) => (
                 <button
@@ -419,7 +411,6 @@ export default function ManagerDashboard() {
               )
             )}
           </>
-        )}
       </div>
     </PortalLayout>
   );

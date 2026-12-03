@@ -110,70 +110,127 @@ const createGrievance = async (req, res, next) => {
     }
 };
 
+const buildGrievanceListFilter = async (req) => {
+    const access = getGrievanceListScope(req.user);
+    if (!access.allowed) {
+        return { errorStatus: 403, errorMessage: "You are not authorized to view grievances." };
+    }
+    if (access.empty) {
+        return { empty: true };
+    }
+
+    const narrowing = {};
+    if (req.query.status) {
+        if (!STATUSES.includes(req.query.status)) {
+            return { errorStatus: 400, errorMessage: "Invalid grievance status filter." };
+        }
+        narrowing.status = req.query.status;
+    }
+    if (req.query.priority) {
+        if (!PRIORITIES.includes(req.query.priority)) {
+            return { errorStatus: 400, errorMessage: "Invalid grievance priority filter." };
+        }
+        narrowing.priority = req.query.priority;
+    }
+    if (typeof req.query.category === "string" && req.query.category.trim()) {
+        narrowing.category = req.query.category.trim();
+    }
+
+    const createdAtFilter = {};
+    if (req.query.overdue === "true") {
+        const overdueBefore = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
+        if (!narrowing.status) {
+            narrowing.status = { $in: OPEN_STATUSES };
+        }
+        createdAtFilter.$lt = overdueBefore;
+    }
+
+    const parseDateBound = (raw, endOfDay) => {
+        if (typeof raw !== "string" || !raw.trim()) return null;
+        const text = raw.trim();
+        const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+        const date = ymd
+            ? new Date(
+                  Number(ymd[1]),
+                  Number(ymd[2]) - 1,
+                  Number(ymd[3]),
+                  endOfDay ? 23 : 0,
+                  endOfDay ? 59 : 0,
+                  endOfDay ? 59 : 0,
+                  endOfDay ? 999 : 0
+              )
+            : new Date(text);
+        return Number.isNaN(date.getTime()) ? "INVALID" : date;
+    };
+
+    if (req.query.fromDate !== undefined && req.query.fromDate !== "") {
+        const from = parseDateBound(req.query.fromDate, false);
+        if (from === "INVALID") {
+            return { errorStatus: 400, errorMessage: "Invalid fromDate filter." };
+        }
+        if (from) createdAtFilter.$gte = from;
+    }
+    if (req.query.toDate !== undefined && req.query.toDate !== "") {
+        const to = parseDateBound(req.query.toDate, true);
+        if (to === "INVALID") {
+            return { errorStatus: 400, errorMessage: "Invalid toDate filter." };
+        }
+        if (to) createdAtFilter.$lte = to;
+    }
+    if (createdAtFilter.$gte && createdAtFilter.$lte && createdAtFilter.$gte > createdAtFilter.$lte) {
+        return { errorStatus: 400, errorMessage: "From date cannot be after To date." };
+    }
+    if (Object.keys(createdAtFilter).length > 0) {
+        narrowing.createdAt = createdAtFilter;
+    }
+
+    // Only an admin may choose a department to look at; for everyone else the scope below decides.
+    if (req.user.role === "admin" && req.query.departmentId !== undefined && req.query.departmentId !== "") {
+        if (typeof req.query.departmentId !== "string" || !OBJECT_ID_PATTERN.test(req.query.departmentId)) {
+            return { errorStatus: 400, errorMessage: "Invalid department filter." };
+        }
+        narrowing.departmentId = req.query.departmentId;
+    }
+    if (typeof req.query.search === "string" && req.query.search.trim()) {
+        const trimmedSearch = req.query.search.trim();
+        const escapedSearch = trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const orClauses = [
+            { referenceNumber: { $regex: escapedSearch, $options: "i" } },
+            { title: { $regex: escapedSearch, $options: "i" } },
+            { description: { $regex: escapedSearch, $options: "i" } },
+            { "citizenSnapshot.name": { $regex: escapedSearch, $options: "i" } },
+        ];
+        if (typeof User.find === "function") {
+            const matchingCitizens = await User.find({
+                role: "citizen",
+                name: { $regex: escapedSearch, $options: "i" },
+            })
+                .select("_id")
+                .lean();
+            if (matchingCitizens.length > 0) {
+                orClauses.push({ citizenId: { $in: matchingCitizens.map((c) => c._id) } });
+            }
+        }
+        narrowing.$and = [{ $or: orClauses }];
+    }
+
+    // The scope is applied LAST so that nothing in the query string can replace or widen it.
+    return { filter: { ...narrowing, ...access.scope } };
+};
+
 const listGrievances = async (req, res, next) => {
     try {
         const pagination = getPagination(req.query);
-
-        // 1. Scope: what this role is allowed to see at all. Every role is listed explicitly;
-        //    a role that is not listed (for example a legacy "officer") is refused.
-        const access = getGrievanceListScope(req.user);
-        if (!access.allowed) {
-            return res.status(403).json({ message: "You are not authorized to view grievances." });
+        const result = await buildGrievanceListFilter(req);
+        if (result.errorStatus) {
+            return res.status(result.errorStatus).json({ message: result.errorMessage });
         }
-        if (access.empty) {
-            // A manager without a department sees nothing (never "everything").
+        if (result.empty) {
             return res.json({ grievances: [], pagination: paginationMeta(pagination, 0) });
         }
 
-        // 2. Optional narrowing filters from the query string. These can only make the result smaller.
-        const narrowing = {};
-        if (req.query.status) {
-            if (!STATUSES.includes(req.query.status)) {
-                return res.status(400).json({ message: "Invalid grievance status filter." });
-            }
-            narrowing.status = req.query.status;
-        }
-        if (req.query.priority) {
-            if (!PRIORITIES.includes(req.query.priority)) {
-                return res.status(400).json({ message: "Invalid grievance priority filter." });
-            }
-            narrowing.priority = req.query.priority;
-        }
-        if (typeof req.query.category === "string" && req.query.category) {
-            narrowing.category = req.query.category;
-        }
-        if (req.query.overdue === "true") {
-            const overdueBefore = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
-            if (!narrowing.status) {
-                narrowing.status = { $in: OPEN_STATUSES };
-            }
-            narrowing.createdAt = { $lt: overdueBefore };
-        }
-        // Only an admin may choose a department to look at; for everyone else the scope below decides.
-        if (req.user.role === "admin" && req.query.departmentId !== undefined && req.query.departmentId !== "") {
-            if (typeof req.query.departmentId !== "string" || !OBJECT_ID_PATTERN.test(req.query.departmentId)) {
-                return res.status(400).json({ message: "Invalid department filter." });
-            }
-            narrowing.departmentId = req.query.departmentId;
-        }
-        if (typeof req.query.search === "string" && req.query.search) {
-            const escapedSearch = req.query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            narrowing.$and = [
-                {
-                    $or: [
-                        { referenceNumber: { $regex: escapedSearch, $options: "i" } },
-                        { title: { $regex: escapedSearch, $options: "i" } },
-                        { description: { $regex: escapedSearch, $options: "i" } },
-                    ],
-                },
-            ];
-        }
-
-        // 3. The scope is applied LAST so that nothing in the query string can replace or widen it.
-        const filter = { ...narrowing, ...access.scope };
-
-        const total = await Grievance.countDocuments(filter);
-        const grievances = await withRelations(Grievance.find(filter))
+        const total = await Grievance.countDocuments(result.filter);
+        const grievances = await withRelations(Grievance.find(result.filter))
             .sort({ createdAt: -1 })
             .skip(pagination.skip)
             .limit(pagination.limit);
@@ -181,6 +238,62 @@ const listGrievances = async (req, res, next) => {
             grievances,
             pagination: paginationMeta(pagination, total),
         });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const csvCell = (value) => {
+    const str = String(value ?? "");
+    const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+};
+
+const exportGrievances = async (req, res, next) => {
+    try {
+        const result = await buildGrievanceListFilter(req);
+        if (result.errorStatus) {
+            return res.status(result.errorStatus).json({ message: result.errorMessage });
+        }
+
+        const rows = result.empty
+            ? []
+            : await Grievance.find(result.filter)
+                  .populate("citizenId", "name")
+                  .populate("departmentId", "name")
+                  .sort({ createdAt: -1 })
+                  .limit(2000)
+                  .lean();
+
+        const header = [
+            "Reference Number",
+            "Grievance Title",
+            "Category",
+            "Citizen",
+            "Submission Date",
+            "Priority",
+            "Status",
+        ];
+        const lines = [
+            header.map(csvCell).join(","),
+            ...rows.map((item) =>
+                [
+                    item.referenceNumber,
+                    item.title,
+                    item.category,
+                    item.citizenId?.name || item.citizenSnapshot?.name || "—",
+                    item.createdAt ? new Date(item.createdAt).toISOString().slice(0, 10) : "",
+                    item.priority || "medium",
+                    item.status || "submitted",
+                ]
+                    .map(csvCell)
+                    .join(",")
+            ),
+        ];
+
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="department-grievances.csv"');
+        return res.send(lines.join("\r\n"));
     } catch (error) {
         return next(error);
     }
@@ -623,6 +736,7 @@ const updateGrievancePriority = async (req, res, next) => {
 module.exports = {
     createGrievance,
     listGrievances,
+    exportGrievances,
     getCitizenDashboard,
     getManagerDashboard,
     getGrievance,

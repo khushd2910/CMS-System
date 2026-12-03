@@ -4,6 +4,7 @@ const { grievanceCreateLimiter } = require("../middleware/rate-limit");
 const {
     createGrievance,
     listGrievances,
+    exportGrievances,
     getCitizenDashboard,
     getManagerDashboard,
     getGrievance,
@@ -18,6 +19,7 @@ const router = express.Router();
 router.post("/", authenticate, requireRole("citizen"), grievanceCreateLimiter, createGrievance);
 router.get("/dashboard", authenticate, requireRole("citizen"), getCitizenDashboard);
 router.get("/manager-dashboard", authenticate, requireRole("manager"), getManagerDashboard);
+router.get("/export", authenticate, requireRole("admin", "manager"), exportGrievances);
 // Only the roles that exist and have a list scope may call this; the controller applies the per-role scope as well.
 router.get("/", authenticate, requireRole("admin", "manager", "citizen"), listGrievances);
 router.get("/:id/history", authenticate, getGrievanceHistory);

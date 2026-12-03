@@ -31,7 +31,14 @@ const fakeRecentActivity = [
 ];
 
 const fakeQuery = (rows) => {
-    const q = { populate: () => q, sort: () => q, skip: () => q, limit: () => Promise.resolve(rows) };
+    const q = {
+        populate: () => q,
+        sort: () => q,
+        skip: () => q,
+        limit: () => q,
+        lean: () => Promise.resolve(rows),
+        then: (resolve, reject) => Promise.resolve(rows).then(resolve, reject),
+    };
     return q;
 };
 
@@ -66,7 +73,9 @@ const fakes = {
                 return { select: () => ({ lean: async () => fakeDeptDoc }) };
             },
         },
-        User: {},
+        User: {
+            find: () => ({ select: () => ({ lean: async () => [{ _id: "c99" }] }) }),
+        },
         Notification: {},
     },
     "../utils/email": {},
@@ -79,7 +88,7 @@ Module._load = function (request, ...rest) {
     return Object.prototype.hasOwnProperty.call(fakes, request) ? fakes[request] : realLoad.call(this, request, ...rest);
 };
 
-const { getManagerDashboard, listGrievances } = require("../controller/grievance.controller");
+const { getManagerDashboard, listGrievances, exportGrievances } = require("../controller/grievance.controller");
 const { requireRole } = require("../middleware/auth");
 
 const resetCaptures = () => {
@@ -183,6 +192,45 @@ const manager = { _id: "m1", role: "manager", departmentId: waterId };
         assert.equal(r.filter.departmentId, waterId);
         assert.ok(r.filter.createdAt.$lt instanceof Date);
         assert.deepEqual(r.filter.status.$in, ["submitted", "under_review", "assigned", "in_progress"]);
+    });
+
+    await check("listGrievances date range validates bounds and keeps manager departmentId scope", async () => {
+        const bad = await runList(manager, { fromDate: "not-a-date" });
+        assert.equal(bad.status, 400);
+
+        const reversed = await runList(manager, { fromDate: "2026-12-10", toDate: "2026-12-01" });
+        assert.equal(reversed.status, 400);
+
+        const ok = await runList(manager, { fromDate: "2026-12-01", toDate: "2026-12-03" });
+        assert.equal(ok.status, 200);
+        assert.equal(ok.filter.departmentId, waterId);
+        assert.ok(ok.filter.createdAt.$gte instanceof Date);
+        assert.ok(ok.filter.createdAt.$lte instanceof Date);
+    });
+
+    await check("listGrievances search includes citizen name and keeps departmentId scope", async () => {
+        const r = await runList(manager, { search: "  Rahul  " });
+        assert.equal(r.status, 200);
+        assert.equal(r.filter.departmentId, waterId);
+        const orClauses = r.filter.$and[0].$or;
+        assert.ok(orClauses.some((c) => "citizenSnapshot.name" in c));
+        assert.ok(orClauses.some((c) => "citizenId" in c));
+    });
+
+    await check("exportGrievances returns CSV scoped to manager department", async () => {
+        resetCaptures();
+        const out = { status: 200, headers: {}, body: "" };
+        const res = {
+            setHeader(k, v) { out.headers[k] = v; },
+            status(c) { out.status = c; return this; },
+            send(b) { out.body = b; return this; },
+            json(b) { out.body = b; return this; },
+        };
+        await exportGrievances({ user: manager, query: { departmentId: roadsId } }, res, () => {});
+        assert.equal(out.status, 200);
+        assert.equal(capturedListFilter.departmentId, waterId);
+        assert.match(out.headers["Content-Type"], /text\/csv/);
+        assert.match(out.body, /^"Reference Number","Grievance Title"/);
     });
 
     console.log(`\n${passed} checks passed`);
