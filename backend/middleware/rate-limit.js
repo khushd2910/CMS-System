@@ -27,5 +27,7 @@ module.exports = {
     grievanceCreateLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("grievance-create") }),
     // CSV exports of the audit trail are bulk reads: a few per quarter hour is plenty for a person.
     auditExportLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("audit-export") }),
+    // Report exports (CSV / PDF) read many grievances at once.
+    reportExportLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("report-export") }),
     attachmentUploadLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, key: requestKey("attachment-upload") }),
 };

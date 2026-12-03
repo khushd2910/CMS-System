@@ -1,0 +1,145 @@
+/* Admin Reports & Analytics. Uses the existing portal colours (see tokens.css). */
+.admin-rep__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-rep__title { color: var(--burgundy); }
+
+.admin-rep__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-rep__range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--navy);
+}
+
+.admin-rep__range input[type="date"] {
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+
+.admin-rep__range .btn { min-height: 38px; padding-block: 6px; }
+.admin-rep__exports { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-rep__exports .btn { min-height: 42px; }
+.admin-rep__range-error { margin: 0; }
+
+.admin-rep__retry {
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.admin-rep__cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-rep-card {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  text-align: center;
+}
+
+.admin-rep-card__icon { display: inline-flex; }
+.admin-rep-card--blue .admin-rep-card__icon { color: #1f4f8a; }
+.admin-rep-card--green .admin-rep-card__icon { color: #2b8a61; }
+.admin-rep-card--amber .admin-rep-card__icon { color: #b8730f; }
+.admin-rep-card--navy .admin-rep-card__icon { color: var(--navy); }
+.admin-rep-card__label { color: var(--text-muted); font-size: 0.86rem; font-weight: 500; }
+.admin-rep-card__value { color: var(--navy); font-size: 1.7rem; line-height: 1.2; }
+
+.admin-rep__note {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.admin-rep__charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.admin-rep__charts .admin-panel { min-width: 0; }
+.admin-rep__charts .admin-panel h2 { color: var(--navy); }
+
+/* Wide charts scroll inside their own box instead of squashing or breaking the page. */
+.admin-rep-chart-scroll { overflow-x: auto; }
+.admin-rep-svg { display: block; max-width: 760px; height: auto; margin-inline: auto; }
+
+.admin-rep-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.admin-rep-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 2px;
+}
+
+.admin-rep__table-wrap { margin-top: 12px; overflow-x: auto; }
+.admin-rep__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.admin-rep__table th,
+.admin-rep__table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.admin-rep__table thead th { background: #eef3f9; color: var(--navy); }
+.admin-rep__table tbody th { font-weight: 500; }
+
+.admin-rep__officer h2 { display: flex; align-items: center; gap: 8px; color: var(--navy); }
+
+@media (max-width: 1100px) {
+  .admin-rep__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .admin-rep__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-rep__actions, .admin-rep__range, .admin-rep__exports { width: 100%; }
+  .admin-rep__range input[type="date"] { flex: 1 1 130px; }
+  .admin-rep__exports .btn { flex: 1 1 140px; }
+}
+
+@media (max-width: 340px) {
+  .admin-rep__cards { grid-template-columns: 1fr; }
+}

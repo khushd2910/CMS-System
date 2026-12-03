@@ -21,6 +21,7 @@ import AdminAnnouncements from "./admin/AdminAnnouncements";
 import AdminDepartments from "./admin/AdminDepartments";
 import AdminGrievances from "./admin/AdminGrievances";
 import AdminManagers from "./admin/AdminManagers";
+import AdminReports from "./admin/AdminReports";
 import { useAuth } from "../context/AuthContext";
 import { adminService } from "../services/adminService";
 
@@ -187,47 +188,6 @@ function Overview({ summary, loading, onNavigate }) {
   );
 }
 
-function Reports({ summary }) {
-  const stats = summary?.stats || {};
-  const rows = [
-    ["Pending", stats.pendingGrievances],
-    ["In review", stats.inReviewGrievances],
-    ["In progress", stats.inProgressGrievances],
-    ["Resolved / closed", stats.resolvedGrievances],
-    ["Overdue", stats.overdueGrievances],
-  ];
-  return (
-    <section className="admin-module" aria-labelledby="admin-reports-title">
-      <header className="admin-module__header">
-        <div>
-          <p className="admin-eyebrow">Performance</p>
-          <h1 className="admin-module__title" id="admin-reports-title">Portal Reports</h1>
-          <p className="admin-module__subtitle">Live status totals and workload across active departments.</p>
-        </div>
-      </header>
-      <div className="admin-reports-grid">
-        <section className="admin-panel">
-          <h2>Grievance status totals</h2>
-          {rows.map(([label, count]) => (
-            <div className="admin-report-row" key={label}>
-              <span>{label}</span><strong>{count ?? "—"}</strong>
-            </div>
-          ))}
-        </section>
-        <section className="admin-panel">
-          <h2>Department workload</h2>
-          {(summary?.departmentSummary || []).map((department) => (
-            <div className="admin-report-row" key={department._id}>
-              <span>{department.name}</span><strong>{department.grievanceCount} grievances</strong>
-            </div>
-          ))}
-          {!summary?.departmentSummary?.length && <p className="admin-empty">No departments are configured.</p>}
-        </section>
-      </div>
-    </section>
-  );
-}
-
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
   const [activeSection, setActiveSection] = useState("overview");
@@ -285,7 +245,7 @@ export default function AdminDashboard() {
           )}
           {activeSection === "departments" && <AdminDepartments />}
           {activeSection === "managers" && <AdminManagers />}
-          {activeSection === "reports" && <Reports summary={summary} />}
+          {activeSection === "reports" && <AdminReports />}
           {activeSection === "announcements" && <AdminAnnouncements />}
           {activeSection === "activity" && <AdminActivityLogs />}
           <div className="admin-dashboard__footer-note">National Grievance Redressal Portal · Administrative workspace</div>

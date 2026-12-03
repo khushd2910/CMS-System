@@ -24,7 +24,8 @@ const {
     deleteAnnouncement,
     listAnnouncementHistory,
 } = require("../controller/announcement.controller");
-const { auditExportLimiter } = require("../middleware/rate-limit");
+const { getReport, exportReportCsv, exportReportPdf } = require("../controller/admin-report.controller");
+const { auditExportLimiter, reportExportLimiter } = require("../middleware/rate-limit");
 
 const router = express.Router();
 
@@ -42,6 +43,10 @@ router.get("/audit-logs", listAuditLogs);
 router.get("/audit-logs/summary", getAuditLogSummary);
 router.get("/audit-logs/export", auditExportLimiter, exportAuditLogsCsv);
 router.get("/audit-logs/:id", getAuditLog);
+// Reports & Analytics (admin only: the router-level guard above applies). Exports are rate limited.
+router.get("/reports", getReport);
+router.get("/reports/export", reportExportLimiter, exportReportCsv);
+router.get("/reports/export-pdf", reportExportLimiter, exportReportPdf);
 // Public announcements (Notifications & Announcements screen). "/history" comes before "/:id".
 router.get("/announcements/history", listAnnouncementHistory);
 router.get("/announcements", listAnnouncements);

@@ -12,6 +12,7 @@ import "./styles/login.css";
 import "./styles/register.css";
 import "./styles/admin.css";
 import "./styles/admin-dashboard.css";
+import "./styles/admin-reports.css";
 import "./styles/announcements.css";
 import "./styles/manager-dashboard.css";
 import "./styles/citizen-dashboard.css";
