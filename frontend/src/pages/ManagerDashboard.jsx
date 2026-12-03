@@ -16,6 +16,7 @@ import {
 import PortalLayout from "../components/layout/PortalLayout";
 import Alert from "../components/ui/Alert";
 import Button from "../components/ui/Button";
+import AnnouncementsPanel from "../components/public/AnnouncementsPanel";
 import { useAuth } from "../context/AuthContext";
 import { managerService } from "../services/managerService";
 import { statusLabel } from "../utils/grievanceRules";
@@ -235,6 +236,8 @@ export default function ManagerDashboard() {
             manager account with a department before reviewing grievances.
           </Alert>
         )}
+
+        <AnnouncementsPanel />
 
         <>
             <section className="manager-stats" aria-label="Department grievance statistics" aria-busy={loading}>

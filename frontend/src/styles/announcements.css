@@ -1,0 +1,121 @@
+/* Notifications & Announcements (admin screen) and the public "Public Announcements" panel.
+   Reuses the admin panel / table / button styles and the portal colour tokens. */
+
+/* Wireframe layout: form on the left, management table + history stacked on the right. */
+.ann-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.6fr);
+  align-items: start;
+  gap: 14px;
+}
+.ann-right { display: grid; gap: 14px; min-width: 0; }
+
+.ann .admin-panel { background: var(--panel); border: 1px solid var(--line); }
+.ann-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--burgundy);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.ann-heading svg { color: var(--navy); flex: 0 0 auto; }
+
+.ann-form { display: grid; gap: 12px; }
+.ann-form .field { margin: 0; }
+.ann-form .field__label,
+.ann-audience legend { color: var(--text); font-size: 0.85rem; font-weight: 600; }
+.ann-textarea { min-height: 120px; padding: 10px 12px; resize: vertical; font: inherit; line-height: 1.45; }
+.ann-counter { margin-top: 3px; text-align: right; }
+.ann-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ann-dates .field__input { min-width: 0; }
+.ann-editing {
+  padding: 8px 10px;
+  border: 1px solid var(--cream-line);
+  border-radius: var(--radius);
+  background: var(--cream);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+.ann-audience { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.ann-audience label { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; }
+.ann-audience input { width: 17px; height: 17px; accent-color: var(--navy); }
+.ann-actions { margin-top: 4px; }
+
+/* Table */
+.ann-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ann-filter-select { min-height: 38px; width: auto; min-width: 110px; padding-block: 6px; font-size: 0.82rem; }
+.ann-table th { background: #f3f6fb; }
+.ann-table td, .ann-table th { border-right: 1px solid #edf0f4; }
+.ann-table td:last-child, .ann-table th:last-child { border-right: 0; }
+.ann-title-cell { display: block; overflow-wrap: anywhere; }
+.ann-nowrap { white-space: nowrap; }
+.ann-row-actions { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ann-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ann-link:hover:not(:disabled) { text-decoration: underline; }
+.ann-link:disabled { opacity: 0.5; cursor: wait; }
+.ann-link--danger { color: var(--error); }
+
+.ann-state {
+  display: inline-flex;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.ann-state--draft { background: #eceff3; color: #4a5565; }
+.ann-state--scheduled { background: #fff1d2; color: #76520d; }
+.ann-state--active { background: #e7f5eb; color: #247449; }
+.ann-state--expired { background: #f6e6e8; color: #8a2b38; }
+
+/* View dialog */
+.ann-details { width: min(92vw, 560px); }
+.ann-details__text { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ann-details__list { display: grid; gap: 6px; margin-top: 14px; font-size: 0.85rem; }
+.ann-details__list > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; }
+.ann-details__list dt { color: var(--text-muted); font-weight: 600; }
+.ann-details__list dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Public panel on the citizen and manager dashboards */
+.ann-public {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--burgundy);
+  border-radius: var(--radius-lg);
+  background: var(--panel-soft);
+}
+.ann-public h2 { display: flex; align-items: center; gap: 8px; color: var(--burgundy); font-size: 1.05rem; }
+.ann-public ul { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.ann-public li { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.ann-public summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px; cursor: pointer; }
+.ann-public summary strong { color: var(--navy-deep); overflow-wrap: anywhere; }
+.ann-public summary small, .ann-public li small { color: var(--text-muted); font-size: 0.76rem; }
+.ann-public li p { padding: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.88rem; }
+.ann-public li > details > small { display: block; padding: 6px 12px 10px; }
+.ann-public__tag { padding: 1px 8px; border-radius: 999px; background: #dcecf9; color: var(--navy); font-size: 0.7rem; font-weight: 700; }
+.ann-public__empty { margin-top: 10px; color: var(--text-muted); font-size: 0.88rem; }
+
+@media (max-width: 1180px) {
+  .ann-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .ann-dates { grid-template-columns: 1fr; }
+  .ann-details__list > div { grid-template-columns: 1fr; gap: 2px; }
+  .ann-filters, .ann-filters .admin-search, .ann-filter-select { width: 100%; }
+}

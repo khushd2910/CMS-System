@@ -10,6 +10,7 @@ const grievanceRoutes = require("./routes/grievance.routes");
 const adminRoutes = require("./routes/admin.routes");
 const attachmentRoutes = require("./routes/attachment.routes");
 const notificationRoutes = require("./routes/notification.routes");
+const announcementRoutes = require("./routes/announcement.routes");
 const errorHandler = require("./middleware/error-handler");
 const { parseTrustProxy } = require("./config/trust-proxy");
 
@@ -45,6 +46,7 @@ app.use("/api/grievances", grievanceRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api", attachmentRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/announcements", announcementRoutes);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 3000;

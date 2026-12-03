@@ -2,7 +2,7 @@
 
 export const ROLE_LABELS = { admin: "Administrator", manager: "Department Manager", citizen: "Citizen" };
 export const OUTCOME_LABELS = { success: "Success", failure: "Failed", blocked: "Blocked" };
-export const TARGET_TYPE_LABELS = { Grievance: "Grievance", User: "User account", Department: "Department", AuditLog: "Activity log" };
+export const TARGET_TYPE_LABELS = { Grievance: "Grievance", User: "User account", Department: "Department", AuditLog: "Activity log", Announcement: "Announcement" };
 
 export const roleLabel = (role) => ROLE_LABELS[role] || (role ? String(role) : "—");
 export const outcomeLabel = (outcome) => OUTCOME_LABELS[outcome] || (outcome ? String(outcome) : "—");

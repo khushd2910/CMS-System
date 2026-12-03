@@ -8,5 +8,6 @@ module.exports = {
     StatusHistory: require("./status-history.model"),
     Attachment: require("./attachment.model"),
     Notification: require("./notification.model"),
+    Announcement: require("./announcement.model"),
     AuditLog: require("./audit-log.model"),
 };

@@ -16,6 +16,14 @@ const {
     getAuditLog,
     exportAuditLogsCsv,
 } = require("../controller/audit-log.controller");
+const {
+    listAnnouncements,
+    getAnnouncement,
+    createAnnouncement,
+    updateAnnouncement,
+    deleteAnnouncement,
+    listAnnouncementHistory,
+} = require("../controller/announcement.controller");
 const { auditExportLimiter } = require("../middleware/rate-limit");
 
 const router = express.Router();
@@ -34,5 +42,12 @@ router.get("/audit-logs", listAuditLogs);
 router.get("/audit-logs/summary", getAuditLogSummary);
 router.get("/audit-logs/export", auditExportLimiter, exportAuditLogsCsv);
 router.get("/audit-logs/:id", getAuditLog);
+// Public announcements (Notifications & Announcements screen). "/history" comes before "/:id".
+router.get("/announcements/history", listAnnouncementHistory);
+router.get("/announcements", listAnnouncements);
+router.post("/announcements", createAnnouncement);
+router.get("/announcements/:id", getAnnouncement);
+router.patch("/announcements/:id", updateAnnouncement);
+router.delete("/announcements/:id", deleteAnnouncement);
 
 module.exports = router;

@@ -33,6 +33,16 @@ export const adminService = {
       auth: true,
       body: payload,
     }),
+  // Notifications & Announcements. Departments for the audience drop-down come from the existing public list.
+  activeDepartments: () => request("/departments?active=true&limit=100", { auth: true }),
+  announcements: (params) => request(`/admin/announcements${queryString(params)}`, { auth: true }),
+  announcement: (id) => request(`/admin/announcements/${encodeURIComponent(id)}`, { auth: true }),
+  createAnnouncement: (payload) => request("/admin/announcements", { method: "POST", auth: true, body: payload }),
+  updateAnnouncement: (id, payload) =>
+    request(`/admin/announcements/${encodeURIComponent(id)}`, { method: "PATCH", auth: true, body: payload }),
+  deleteAnnouncement: (id) =>
+    request(`/admin/announcements/${encodeURIComponent(id)}`, { method: "DELETE", auth: true }),
+  announcementHistory: (params) => request(`/admin/announcements/history${queryString(params)}`, { auth: true }),
   // Activity Logs (read-only). The filters are validated by the server.
   auditLogs: (params) => request(`/admin/audit-logs${queryString(params)}`, { auth: true }),
   auditLogSummary: () => request("/admin/audit-logs/summary", { auth: true }),

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import PortalLayout from "../components/layout/PortalLayout";
 import Button from "../components/ui/Button";
+import AnnouncementsPanel from "../components/public/AnnouncementsPanel";
 import { useAuth } from "../context/AuthContext";
 import { citizenService } from "../services/citizenService";
 
@@ -186,6 +187,8 @@ export default function CitizenDashboard() {
             )}
           </section>
         </div>
+
+        <AnnouncementsPanel />
 
         <section className="citizen-quick-services" aria-labelledby="quick-services-title">
           <h2 id="quick-services-title">Quick Services</h2>
