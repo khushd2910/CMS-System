@@ -43,6 +43,8 @@ auditLogSchema.index({ createdAt: -1 });
 auditLogSchema.index({ event: 1, createdAt: -1 });
 auditLogSchema.index({ targetType: 1, targetId: 1, createdAt: -1 });
 auditLogSchema.index({ userId: 1, createdAt: -1 });
+// Outcome filter and the success / failed / blocked counts on the Activity Logs screen.
+auditLogSchema.index({ outcome: 1, createdAt: -1 });
 // Used by the login lock-out checks (utils/login-throttle.js).
 auditLogSchema.index({ event: 1, outcome: 1, reason: 1, identifier: 1, ip: 1, createdAt: -1 });
 

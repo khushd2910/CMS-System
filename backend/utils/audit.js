@@ -26,8 +26,40 @@ const EVENTS = [
     "department_updated",
     "attachment_uploaded",
     "attachment_deleted",
+    "audit_log_exported",
 ];
 const OUTCOMES = ["success", "failure", "blocked"];
+
+// Readable names for the Activity Logs screen and its CSV export (one list, so both always agree).
+const EVENT_LABELS = {
+    citizen_login: "Citizen sign-in",
+    citizen_registered: "Citizen registration",
+    user_status_changed: "Account activated / deactivated",
+    staff_login: "Staff sign-in",
+    staff_logout: "Staff sign-out",
+    password_reset: "Password reset",
+    citizen_email_changed: "Citizen email changed",
+    grievance_assigned: "Grievance assigned to department",
+    grievance_created: "Grievance submitted",
+    grievance_status_changed: "Grievance status changed",
+    grievance_priority_changed: "Grievance priority changed",
+    user_created: "User account created",
+    user_updated: "User account updated",
+    department_created: "Department created",
+    department_updated: "Department updated",
+    attachment_uploaded: "Attachment uploaded",
+    attachment_deleted: "Attachment deleted",
+    audit_log_exported: "Activity logs exported",
+};
+// The kinds of record the application writes into targetType today.
+const TARGET_TYPES = ["Grievance", "User", "Department", "AuditLog"];
+
+const eventLabel = (event) => EVENT_LABELS[event] || String(event || "").replace(/_/g, " ");
+// "invalid_credentials" -> "Invalid credentials"
+const reasonLabel = (reason) => {
+    const text = String(reason || "").replace(/_/g, " ").trim();
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+};
 
 // Last line of defence: even if a caller passes something sensitive by mistake, it never reaches the log.
 // Removes JWT-looking strings, long hex/base64 secrets (reset tokens, hashes), and "password=..." style pairs.
@@ -67,4 +99,4 @@ const recordAudit = async (req, entry) => {
     }
 };
 
-module.exports = { EVENTS, OUTCOMES, recordAudit, normalizeIdentifier, clientIp, scrubSensitive };
+module.exports = { EVENTS, OUTCOMES, EVENT_LABELS, TARGET_TYPES, eventLabel, reasonLabel, recordAudit, normalizeIdentifier, clientIp, scrubSensitive };

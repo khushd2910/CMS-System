@@ -1,4 +1,5 @@
-import { request } from "./apiClient";
+import { BASE_URL, ApiError, request } from "./apiClient";
+import { tokenStorage } from "./tokenStorage";
 
 const queryString = (params = {}) => {
   const search = new URLSearchParams();
@@ -32,4 +33,34 @@ export const adminService = {
       auth: true,
       body: payload,
     }),
+  // Activity Logs (read-only). The filters are validated by the server.
+  auditLogs: (params) => request(`/admin/audit-logs${queryString(params)}`, { auth: true }),
+  auditLogSummary: () => request("/admin/audit-logs/summary", { auth: true }),
+  auditLog: (id) => request(`/admin/audit-logs/${encodeURIComponent(id)}`, { auth: true }),
+  // CSV download of the filtered logs. Not JSON, so it uses fetch directly (still with the login token).
+  // Resolves { blob, rowCount, truncated }.
+  exportAuditLogs: async (params) => {
+    let response;
+    try {
+      response = await fetch(`${BASE_URL}/admin/audit-logs/export${queryString(params)}`, {
+        headers: { Authorization: `Bearer ${tokenStorage.get() || ""}`, Accept: "text/csv" },
+      });
+    } catch {
+      throw new ApiError({ status: 0, code: "NETWORK", message: "Could not reach the server." });
+    }
+    if (!response.ok) {
+      let message = `Export failed with status ${response.status}.`;
+      try {
+        message = (await response.json()).message || message;
+      } catch {
+        // not JSON: keep the generic message
+      }
+      throw new ApiError({ status: response.status, message });
+    }
+    return {
+      blob: await response.blob(),
+      rowCount: Number(response.headers.get("X-Export-Row-Count")) || 0,
+      truncated: response.headers.get("X-Export-Truncated") === "true",
+    };
+  },
 };

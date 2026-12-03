@@ -1078,3 +1078,62 @@ p.admin-detail__missing { margin-top: 6px; font-size: 0.85rem; }
 @media (max-width: 820px) {
   .confirm-dialog .admin-confirm-details > div { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* ---------- Admin Activity Logs ---------- */
+.admin-metric-grid--five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .admin-metric-grid--five { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .admin-metric-grid--five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.admin-log-filters__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.admin-log-field--wide { grid-column: span 2; }
+.admin-log-field label {
+  display: block;
+  margin-bottom: 4px;
+  color: #536174;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.admin-log-field .admin-filter,
+.admin-log-field .admin-search { width: 100%; min-width: 0; }
+.admin-log-filters__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.admin-log-filters__error {
+  margin-top: 10px;
+  color: #9e3029;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.admin-log-table { min-width: 860px; }
+.admin-log-table td { vertical-align: top; }
+.admin-log-table__user { overflow-wrap: anywhere; }
+
+.admin-outcome {
+  display: inline-flex;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.admin-outcome--success { background: #e7f5eb; color: #247449; }
+.admin-outcome--failure { background: #fde9e8; color: #9e3029; }
+.admin-outcome--blocked { background: #fff1d2; color: #76520d; }
+.admin-outcome--unknown { background: #f1f2f4; color: #5b6470; }
+
+@media (max-width: 1100px) {
+  .admin-log-filters__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .admin-log-filters__grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-log-field--wide { grid-column: auto; }
+  .admin-log-filters__actions .btn { flex: 1 1 100%; }
+}

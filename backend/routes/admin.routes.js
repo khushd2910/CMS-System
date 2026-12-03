@@ -9,8 +9,14 @@ const {
     updateManager,
     listAdminDepartments,
     getDashboard,
-    listAuditLogs,
 } = require("../controller/admin.controller");
+const {
+    listAuditLogs,
+    getAuditLogSummary,
+    getAuditLog,
+    exportAuditLogsCsv,
+} = require("../controller/audit-log.controller");
+const { auditExportLimiter } = require("../middleware/rate-limit");
 
 const router = express.Router();
 
@@ -23,6 +29,10 @@ router.patch("/managers/:id", updateManager);
 router.get("/users", listUsers);
 router.post("/users", createUser);
 router.patch("/users/:id", updateUser);
+// Activity Logs: read-only. Fixed paths come before "/:id". There is no POST / PATCH / PUT / DELETE here on purpose.
 router.get("/audit-logs", listAuditLogs);
+router.get("/audit-logs/summary", getAuditLogSummary);
+router.get("/audit-logs/export", auditExportLimiter, exportAuditLogsCsv);
+router.get("/audit-logs/:id", getAuditLog);
 
 module.exports = router;

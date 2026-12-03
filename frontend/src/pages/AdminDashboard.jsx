@@ -10,10 +10,12 @@ import {
   FileText,
   LayoutDashboard,
   LogOut,
+  ScrollText,
   Users,
 } from "lucide-react";
 import PortalLayout from "../components/layout/PortalLayout";
 import Alert from "../components/ui/Alert";
+import AdminActivityLogs from "./admin/AdminActivityLogs";
 import AdminDepartments from "./admin/AdminDepartments";
 import AdminGrievances from "./admin/AdminGrievances";
 import AdminManagers from "./admin/AdminManagers";
@@ -26,6 +28,7 @@ const SECTIONS = [
   { id: "departments", label: "Issue Departments", icon: Building2 },
   { id: "managers", label: "Department Managers", icon: Users },
   { id: "reports", label: "Reports", icon: BarChart3 },
+  { id: "activity", label: "Activity Logs", icon: ScrollText },
 ];
 
 const NAV_ITEMS = [
@@ -280,6 +283,7 @@ export default function AdminDashboard() {
           {activeSection === "departments" && <AdminDepartments />}
           {activeSection === "managers" && <AdminManagers />}
           {activeSection === "reports" && <Reports summary={summary} />}
+          {activeSection === "activity" && <AdminActivityLogs />}
           <div className="admin-dashboard__footer-note">National Grievance Redressal Portal · Administrative workspace</div>
         </main>
       </div>

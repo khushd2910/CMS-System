@@ -1,7 +1,7 @@
 const bcrypt = require("bcryptjs");
-const { User, Department, Grievance, StatusHistory, AuditLog } = require("../models");
+const { User, Department, Grievance, StatusHistory } = require("../models");
 const { getPagination, paginationMeta } = require("../utils/pagination");
-const { EVENTS, OUTCOMES, recordAudit } = require("../utils/audit");
+const { recordAudit } = require("../utils/audit");
 const { passwordPolicyError } = require("../utils/password");
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -477,52 +477,6 @@ const updateManager = async (req, res, next) => {
     }
 };
 
-// GET /api/admin/audit-logs?event=&outcome=&role=&userId=&targetType=&targetId=&identifier=&from=&to=&page=&limit=
-// Newest first. "from" / "to" are dates (for example 2026-11-01); "identifier" is a partial match.
-const listAuditLogs = async (req, res, next) => {
-    try {
-        const filter = {};
-        if (req.query.event) {
-            if (!EVENTS.includes(req.query.event)) return res.status(400).json({ message: "Invalid audit event." });
-            filter.event = req.query.event;
-        }
-        if (req.query.outcome) {
-            if (!OUTCOMES.includes(req.query.outcome)) return res.status(400).json({ message: "Invalid audit outcome." });
-            filter.outcome = req.query.outcome;
-        }
-        if (typeof req.query.role === "string" && req.query.role) filter.role = req.query.role;
-        // Everything that happened to one record, e.g. targetType=Grievance&targetId=<id>.
-        if (typeof req.query.targetType === "string" && req.query.targetType) filter.targetType = req.query.targetType;
-        if (typeof req.query.targetId === "string" && req.query.targetId) filter.targetId = req.query.targetId;
-        if (typeof req.query.userId === "string" && req.query.userId) filter.userId = req.query.userId;
-        if (typeof req.query.identifier === "string" && req.query.identifier) {
-            const escaped = req.query.identifier.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            filter.identifier = { $regex: escaped };
-        }
-        const range = {};
-        for (const [key, operator] of [["from", "$gte"], ["to", "$lte"]]) {
-            if (typeof req.query[key] !== "string" || !req.query[key]) continue;
-            const date = new Date(req.query[key]);
-            if (Number.isNaN(date.getTime())) return res.status(400).json({ message: `"${key}" is not a valid date.` });
-            // A bare date for "to" means the whole day.
-            if (key === "to" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) date.setUTCHours(23, 59, 59, 999);
-            range[operator] = date;
-        }
-        if (Object.keys(range).length) filter.createdAt = range;
-
-        const pagination = getPagination(req.query);
-        const total = await AuditLog.countDocuments(filter);
-        const logs = await AuditLog.find(filter)
-            .populate("userId", "name email role")
-            .sort({ createdAt: -1 })
-            .skip(pagination.skip)
-            .limit(pagination.limit);
-        return res.json({ logs, pagination: paginationMeta(pagination, total) });
-    } catch (error) {
-        return next(error);
-    }
-};
-
 module.exports = {
     listUsers,
     createUser,
@@ -532,5 +486,4 @@ module.exports = {
     updateManager,
     listAdminDepartments,
     getDashboard,
-    listAuditLogs,
 };
