@@ -16,6 +16,12 @@ export const canAttachFiles = (status) => ATTACHMENT_MUTABLE_STATUSES.includes(s
 // Statuses in which the priority can still be changed.
 export const PRIORITY_EDITABLE_STATUSES = ["submitted", "under_review", "assigned", "in_progress", "resolved"];
 
+// One display label per stored priority value. The stored values (low/medium/high/urgent) are NOT renamed.
+// The wireframe says "Critical" for the top level; it is shown as "Urgent" until the project manager decides
+// whether to rename it (see REVIEW_REPORT.md, Issue 3).
+const PRIORITY_LABELS = { low: "Low", medium: "Medium", high: "High", urgent: "Urgent" };
+export const priorityLabel = (priority) => PRIORITY_LABELS[priority] || String(priority || "");
+
 export const statusLabel = (status) => String(status || "").replaceAll("_", " ");
 export const statusSlug = (status) => String(status || "").replaceAll("_", "-");
 

@@ -1,0 +1,88 @@
+/* Public portal pages: About Us, Services, Policies, Contact Us. Uses the shared design tokens only. */
+.info-page { display: grid; gap: 20px; padding-bottom: 8px; }
+
+.info-hero {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--navy);
+  border-radius: var(--radius-lg);
+  padding: 24px 28px;
+  box-shadow: 0 2px 8px rgba(17, 60, 105, 0.07);
+}
+.info-hero__title { font-size: 1.75rem; line-height: 1.2; font-weight: 700; color: var(--burgundy); }
+.info-hero__lead { margin-top: 8px; color: var(--text-muted); max-width: 70ch; }
+
+.info-section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 22px 28px 26px;
+  scroll-margin-top: 16px;
+}
+.info-section__title {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 1.25rem; font-weight: 700; color: var(--navy);
+  margin-bottom: 12px;
+}
+.info-section__title svg { flex: none; color: var(--burgundy); }
+.info-section h3 { font-size: 1.05rem; font-weight: 700; color: var(--text); margin: 16px 0 6px; }
+.info-section p { margin-top: 8px; max-width: 75ch; }
+.info-section p:first-of-type { margin-top: 0; }
+
+.info-list { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; max-width: 75ch; }
+.info-steps { margin: 6px 0 0; padding-left: 24px; display: grid; gap: 8px; max-width: 75ch; }
+.info-meta { margin-top: 14px; color: var(--text-muted); }
+.info-actions { margin-top: 14px; }
+.info-inline-icon { vertical-align: -3px; margin-right: 4px; color: var(--navy); }
+
+.info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 8px; }
+.info-card {
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px 18px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.info-card h3 { margin: 0; font-size: 1.05rem; color: var(--navy); }
+.info-card p { margin: 0; color: var(--text-muted); }
+.info-card__icon {
+  display: inline-grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; background: var(--info); color: var(--navy);
+}
+.info-card__link {
+  margin-top: auto; padding-top: 8px; font-weight: 500; color: var(--link);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+
+.info-chips { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.info-chips li { background: var(--cream); border: 1px solid var(--cream-line); border-radius: 999px; padding: 4px 12px; font-size: 0.9rem; }
+
+.info-toc { background: var(--info); border-radius: var(--radius-lg); padding: 14px 20px; }
+.info-toc__title { font-weight: 700; color: var(--navy); }
+.info-toc ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.info-toc a { color: var(--link); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+
+.info-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 0; }
+.info-details > div { background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px 16px; }
+.info-details dt { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--navy); }
+.info-details dd { margin: 6px 0 0; overflow-wrap: anywhere; }
+
+/* Placeholder for information only the organisation can supply. Dashed so it never looks like real content. */
+.org-placeholder {
+  display: inline-flex; align-items: flex-start; gap: 6px;
+  border: 1px dashed var(--burgundy); background: #fff8f0; color: var(--text);
+  border-radius: var(--radius); padding: 4px 10px; font-size: 0.9rem;
+}
+.org-placeholder svg { flex: none; margin-top: 3px; color: var(--burgundy); }
+.org-placeholder--block { display: flex; margin-top: 14px; padding: 12px 14px; max-width: 75ch; }
+.org-placeholder--block p { margin-top: 4px; color: var(--text-muted); }
+
+.info-notice { display: flex; gap: 10px; align-items: flex-start; background: var(--info); border-radius: var(--radius); padding: 12px 16px; }
+.info-notice svg { flex: none; margin-top: 2px; color: var(--navy); }
+.info-notice p { margin: 0; }
+
+@media (max-width: 600px) {
+  .info-hero, .info-section { padding: 18px 16px 20px; }
+  .info-hero__title { font-size: 1.5rem; }
+  .info-toc ul { flex-direction: column; }
+}

@@ -5,6 +5,7 @@ const {
     createGrievance,
     listGrievances,
     getCitizenDashboard,
+    getManagerDashboard,
     getGrievance,
     getGrievanceHistory,
     updateGrievanceStatus,
@@ -16,6 +17,7 @@ const router = express.Router();
 
 router.post("/", authenticate, requireRole("citizen"), grievanceCreateLimiter, createGrievance);
 router.get("/dashboard", authenticate, requireRole("citizen"), getCitizenDashboard);
+router.get("/manager-dashboard", authenticate, requireRole("manager"), getManagerDashboard);
 // Only the roles that exist and have a list scope may call this; the controller applies the per-role scope as well.
 router.get("/", authenticate, requireRole("admin", "manager", "citizen"), listGrievances);
 router.get("/:id/history", authenticate, getGrievanceHistory);

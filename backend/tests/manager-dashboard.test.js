@@ -1,0 +1,189 @@
+// Offline checks (no database, no network) for GET /api/grievances/manager-dashboard and overdue filtering.
+// Run with:  node tests/manager-dashboard.test.js
+process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret";
+
+const assert = require("node:assert/strict");
+const Module = require("node:module");
+
+let capturedAggregates = [];
+let capturedCountFilters = [];
+let capturedDeptFindId = null;
+let capturedListFilter = null;
+
+const fakeDeptDoc = { _id: "64b000000000000000000001", name: "Water Supply", code: "WTR", isActive: true };
+const fakeStatusCounts = [
+    { _id: "assigned", count: 4 },
+    { _id: "under_review", count: 2 },
+    { _id: "in_progress", count: 3 },
+    { _id: "resolved", count: 5 },
+    { _id: "closed", count: 1 },
+];
+const fakeRecentActivity = [
+    {
+        _id: "h1",
+        action: "status_changed",
+        oldStatus: "assigned",
+        newStatus: "in_progress",
+        createdAt: new Date("2026-12-03T09:00:00Z"),
+        grievanceId: { _id: "g1", referenceNumber: "GRV-20261203-AAAAAA", title: "Pipe leak", status: "in_progress", priority: "urgent" },
+        changedBy: { _id: "m1", name: "Mohan Manager", role: "manager" },
+    },
+];
+
+const fakeQuery = (rows) => {
+    const q = { populate: () => q, sort: () => q, skip: () => q, limit: () => Promise.resolve(rows) };
+    return q;
+};
+
+const fakes = {
+    "../models": {
+        Grievance: {
+            aggregate: async (pipeline) => {
+                capturedAggregates.push(pipeline);
+                return fakeStatusCounts;
+            },
+            countDocuments: async (filter) => {
+                capturedCountFilters.push(filter);
+                capturedListFilter = filter;
+                if (filter.priority === "urgent") return 2;
+                if (filter.createdAt) return 1;
+                return 0;
+            },
+            find: (filter) => {
+                capturedListFilter = filter;
+                return fakeQuery([]);
+            },
+        },
+        StatusHistory: {
+            aggregate: async (pipeline) => {
+                capturedAggregates.push(pipeline);
+                return fakeRecentActivity;
+            },
+        },
+        Department: {
+            findById: (id) => {
+                capturedDeptFindId = id;
+                return { select: () => ({ lean: async () => fakeDeptDoc }) };
+            },
+        },
+        User: {},
+        Notification: {},
+    },
+    "../utils/email": {},
+    "../utils/audit": { recordAudit: async () => {} },
+    jsonwebtoken: {},
+};
+
+const realLoad = Module._load;
+Module._load = function (request, ...rest) {
+    return Object.prototype.hasOwnProperty.call(fakes, request) ? fakes[request] : realLoad.call(this, request, ...rest);
+};
+
+const { getManagerDashboard, listGrievances } = require("../controller/grievance.controller");
+const { requireRole } = require("../middleware/auth");
+
+const resetCaptures = () => {
+    capturedAggregates = [];
+    capturedCountFilters = [];
+    capturedDeptFindId = null;
+    capturedListFilter = null;
+};
+
+const runDashboard = async (user, query = {}) => {
+    resetCaptures();
+    const out = { status: 200, body: null };
+    const res = { status(code) { out.status = code; return this; }, json(body) { out.body = body; return this; } };
+    let error = null;
+    await getManagerDashboard({ user, query }, res, (e) => { error = e; });
+    assert.equal(error, null, error && error.message);
+    return out;
+};
+
+const runList = async (user, query = {}) => {
+    resetCaptures();
+    const out = { status: 200, body: null };
+    const res = { status(code) { out.status = code; return this; }, json(body) { out.body = body; return this; } };
+    let error = null;
+    await listGrievances({ user, query }, res, (e) => { error = e; });
+    assert.equal(error, null, error && error.message);
+    return { ...out, filter: capturedListFilter };
+};
+
+let passed = 0;
+const check = async (name, fn) => {
+    try { await fn(); passed += 1; console.log(`  ok   ${name}`); }
+    catch (e) { console.log(`  FAIL ${name}\n       ${e.message}`); process.exitCode = 1; }
+};
+
+const waterId = "64b000000000000000000001";
+const roadsId = "64b000000000000000000002";
+const manager = { _id: "m1", role: "manager", departmentId: waterId };
+
+(async () => {
+    console.log("GET /api/grievances/manager-dashboard");
+
+    await check("route guard allows only manager", () => {
+        const gate = requireRole("manager");
+        const statusFor = (user) => {
+            let status = 200;
+            gate({ user }, { status(c) { status = c; return this; }, json() {} }, () => {});
+            return status;
+        };
+        assert.equal(statusFor(manager), 200);
+        assert.equal(statusFor({ role: "admin" }), 403);
+        assert.equal(statusFor({ role: "citizen" }), 403);
+        assert.equal(statusFor({ role: "officer" }), 403);
+        assert.equal(statusFor(undefined), 403);
+    });
+
+    await check("manager without a department returns safe zeroed payload with no DB query", async () => {
+        const r = await runDashboard({ _id: "m2", role: "manager" });
+        assert.equal(r.status, 200);
+        assert.equal(r.body.hasDepartment, false);
+        assert.equal(r.body.department, null);
+        assert.deepEqual(r.body.stats, {
+            totalAssigned: 0,
+            pending: 0,
+            underReview: 0,
+            inProgress: 0,
+            resolved: 0,
+            overdue: 0,
+            urgent: 0,
+        });
+        assert.deepEqual(r.body.recentActivity, []);
+        assert.equal(capturedDeptFindId, null);
+        assert.equal(capturedAggregates.length, 0);
+    });
+
+    await check("manager with department receives scoped stats, department info and recent activity", async () => {
+        const r = await runDashboard(manager, { departmentId: roadsId });
+        assert.equal(r.status, 200);
+        assert.equal(r.body.hasDepartment, true);
+        assert.equal(capturedDeptFindId, waterId);
+        assert.equal(r.body.department.name, "Water Supply");
+        assert.deepEqual(r.body.stats, {
+            totalAssigned: 15,
+            pending: 4,
+            underReview: 2,
+            inProgress: 3,
+            resolved: 6,
+            overdue: 1,
+            urgent: 2,
+        });
+        assert.equal(r.body.overdueThresholdDays, 7);
+        assert.equal(r.body.recentActivity.length, 1);
+        assert.equal(capturedAggregates[0][0].$match.departmentId, waterId);
+        assert.equal(capturedCountFilters[0].departmentId, waterId);
+        assert.equal(capturedCountFilters[1].departmentId, waterId);
+    });
+
+    await check("listGrievances overdue=true keeps manager departmentId scope", async () => {
+        const r = await runList(manager, { overdue: "true", departmentId: roadsId });
+        assert.equal(r.status, 200);
+        assert.equal(r.filter.departmentId, waterId);
+        assert.ok(r.filter.createdAt.$lt instanceof Date);
+        assert.deepEqual(r.filter.status.$in, ["submitted", "under_review", "assigned", "in_progress"]);
+    });
+
+    console.log(`\n${passed} checks passed`);
+})();

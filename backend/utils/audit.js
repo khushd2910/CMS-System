@@ -9,6 +9,9 @@
 
 // Single list shared by the model, the filters on GET /api/admin/audit-logs and the code below.
 const EVENTS = [
+    "citizen_login",
+    "citizen_registered",
+    "user_status_changed",
     "staff_login",
     "staff_logout",
     "password_reset",
@@ -26,7 +29,15 @@ const EVENTS = [
 ];
 const OUTCOMES = ["success", "failure", "blocked"];
 
-const clip = (value, max) => (typeof value === "string" && value ? value.slice(0, max) : undefined);
+// Last line of defence: even if a caller passes something sensitive by mistake, it never reaches the log.
+// Removes JWT-looking strings, long hex/base64 secrets (reset tokens, hashes), and "password=..." style pairs.
+const scrubSensitive = (text) =>
+    text
+        .replace(/eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, "[removed]")
+        .replace(/\b[a-f0-9]{40,}\b/gi, "[removed]")
+        .replace(/\b(password|passwd|otp|token|secret|captcha\w*)\s*[:=]\s*\S+/gi, "$1=[removed]");
+
+const clip = (value, max) => (typeof value === "string" && value ? scrubSensitive(value).slice(0, max) : undefined);
 
 // The e-mail (or ID) typed on a login form, in one canonical form so counting works.
 const normalizeIdentifier = (value) => (typeof value === "string" ? value.trim().toLowerCase().slice(0, 254) : "");
@@ -56,4 +67,4 @@ const recordAudit = async (req, entry) => {
     }
 };
 
-module.exports = { EVENTS, OUTCOMES, recordAudit, normalizeIdentifier, clientIp };
+module.exports = { EVENTS, OUTCOMES, recordAudit, normalizeIdentifier, clientIp, scrubSensitive };

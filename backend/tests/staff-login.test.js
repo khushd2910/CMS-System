@@ -74,7 +74,8 @@ const check = async (name, fn) => {
     try { await fn(); passed += 1; console.log(`  ok   ${name}`); }
     catch (e) { console.log(`  FAIL ${name}\n       ${e.message}`); process.exitCode = 1; }
 };
-const reset = async () => { await AuditLog.deleteMany({}); };
+// The model refuses deletes on purpose (append-only); tests clear their own test database through the native driver.
+const reset = async () => { await AuditLog.collection.deleteMany({}); };
 
 (async () => {
     await connectDB();

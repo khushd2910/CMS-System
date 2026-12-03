@@ -55,6 +55,7 @@ function Overview({ summary, loading, onNavigate }) {
   const maxDepartmentCount = Math.max(1, ...departments.map((department) => department.grievanceCount || 0));
   const activity = summary?.recentActivity || [];
   const alerts = summary?.escalationAlerts || [];
+  const overdueCases = summary?.overdueCases || [];
 
   return (
     <>
@@ -159,6 +160,18 @@ function Overview({ summary, loading, onNavigate }) {
                 <strong>{item.referenceNumber}</strong>
                 <span>{item.title}</span>
                 <small>{item.departmentId?.name || "Unassigned"} · {item.status.replaceAll("_", " ")}</small>
+              </button>
+            ))}
+          </section>
+        )}
+        {overdueCases.length > 0 && (
+          <section className="admin-panel admin-alert-list" aria-labelledby="overdue-list-title">
+            <h2 id="overdue-list-title">Overdue open cases</h2>
+            {overdueCases.map((item) => (
+              <button type="button" key={item._id} onClick={() => onNavigate("grievances")}>
+                <strong>{item.referenceNumber}</strong>
+                <span>{item.title}</span>
+                <small>{item.departmentId?.name || "Unassigned"} · {item.status.replaceAll("_", " ")} · open since {new Date(item.createdAt).toLocaleDateString()}</small>
               </button>
             ))}
           </section>

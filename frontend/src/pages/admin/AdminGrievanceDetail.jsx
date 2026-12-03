@@ -11,6 +11,7 @@ import {
   PRIORITIES,
   canAttachFiles,
   PRIORITY_EDITABLE_STATUSES,
+  priorityLabel,
   remarksRequired,
   statusLabel,
   statusSlug,
@@ -223,12 +224,12 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
       message: "Are you sure you want to change the priority of this grievance?",
       confirmLabel: "Yes, change priority",
       details: [
-        ["Current priority", titleCase(grievance.priority)],
-        ["New priority", titleCase(newPriority)],
+        ["Current priority", priorityLabel(grievance.priority)],
+        ["New priority", priorityLabel(newPriority)],
         ["Reason", remarks || "No reason entered"],
       ],
       run: () => adminService.updateGrievancePriority(id, { priority: newPriority, ...(remarks ? { remarks } : {}) }),
-      successMessage: `Priority changed to ${newPriority}.`,
+      successMessage: `Priority changed to ${priorityLabel(newPriority)}.`,
       reset: () => {
         setPriorityChoice("");
         setPriorityRemarks("");
@@ -322,7 +323,7 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
           <h1 className="admin-module__title" id="admin-detail-title">{grievance.title}</h1>
           <div className="admin-detail__badges">
             <span className={`admin-status admin-status--${statusSlug(grievance.status)}`}>{statusLabel(grievance.status)}</span>
-            <span className={`admin-priority admin-priority--${grievance.priority}`}>{grievance.priority} priority</span>
+            <span className={`admin-priority admin-priority--${grievance.priority}`}>{priorityLabel(grievance.priority)} priority</span>
           </div>
         </div>
         {backButton}
@@ -356,7 +357,7 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
               <Field label="Suggested department" value={grievance.requestedDepartmentId?.name} />
               <Field label="Assigned department" value={grievance.departmentId?.name || "Not assigned yet"} />
               <Field label="Current status" value={titleCase(statusLabel(grievance.status))} />
-              <Field label="Priority" value={titleCase(grievance.priority)} />
+              <Field label="Priority" value={priorityLabel(grievance.priority)} />
               <Field label="Submission date" value={formatDate(grievance.createdAt)} />
               <Field label="Last updated" value={formatDate(grievance.updatedAt)} />
               {grievance.resolvedAt && <Field label="Resolved on" value={formatDate(grievance.resolvedAt)} />}
@@ -486,7 +487,7 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
                 <label className="admin-native-field" htmlFor="priority-select">
                   <span>Priority level</span>
                   <select id="priority-select" value={selectedPriority} onChange={(event) => setPriorityChoice(event.target.value)}>
-                    {PRIORITIES.map((value) => <option key={value} value={value}>{value}</option>)}
+                    {PRIORITIES.map((value) => <option key={value} value={value}>{priorityLabel(value)}</option>)}
                   </select>
                 </label>
                 <label className="admin-native-field" htmlFor="priority-remarks">

@@ -22,6 +22,10 @@ import CitizenNotifications from "./pages/citizen/CitizenNotifications";
 import CitizenProfile from "./pages/citizen/CitizenProfile";
 import CitizenTrackGrievance from "./pages/citizen/CitizenTrackGrievance";
 import ComingSoon from "./pages/ComingSoon";
+import AboutUs from "./pages/public/AboutUs";
+import Services from "./pages/public/Services";
+import Policies from "./pages/public/Policies";
+import ContactUs from "./pages/public/ContactUs";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuth } from "./context/AuthContext";
 import { ADMIN_LOGIN_PATH, ADMIN_PORTAL_ROLES, MANAGER_LOGIN_PATH, MANAGER_PORTAL_ROLES } from "./config/auth.config";
@@ -113,14 +117,14 @@ export default function App() {
         }
       />
 
-      {/* Later modules: kept as placeholders so every link works. */}
+      {/* Public pages (no sign-in needed). */}
       <Route path="/register" element={<CitizenRegister />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password/:token" element={<ResetPassword />} />
-      <Route path="/about" element={<ComingSoon title="About Us" />} />
-      <Route path="/services" element={<ComingSoon title="Services" />} />
-      <Route path="/policies" element={<ComingSoon title="Policies" />} />
-      <Route path="/contact" element={<ComingSoon title="Contact Us" />} />
+      <Route path="/about" element={<AboutUs />} />
+      <Route path="/services" element={<Services />} />
+      <Route path="/policies" element={<Policies />} />
+      <Route path="/contact" element={<ContactUs />} />
       <Route path="*" element={<ComingSoon title="Page Not Found" />} />
     </Routes>
   );

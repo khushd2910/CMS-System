@@ -28,6 +28,10 @@ app.use((req, res, next) => {
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    // Only when the request really arrived over HTTPS (needs TRUST_PROXY behind a proxy), so local http development is unaffected.
+    if (process.env.NODE_ENV === "production" && req.secure) {
+        res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+    }
     next();
 });
 app.use(express.json());
@@ -48,6 +52,12 @@ const PORT = process.env.PORT || 3000;
 async function startServer() {
     if (process.env.NODE_ENV === "production" && trustProxy === undefined) {
         console.warn("[security] TRUST_PROXY is not set. If this server runs behind a proxy or load balancer, set TRUST_PROXY=1 (number of proxies) so IP-based lock-outs and the audit trail see the real visitor.");
+    }
+    if (process.env.NODE_ENV === "production") {
+        const secret = process.env.JWT_SECRET || "";
+        if (secret.length < 32 || /replace-with|changeme|secret$/i.test(secret)) {
+            console.warn("[security] JWT_SECRET is short or looks like a placeholder. Use a random value of at least 32 characters in production.");
+        }
     }
     await connectDB();
     app.listen(PORT, () => {

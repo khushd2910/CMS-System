@@ -23,7 +23,25 @@ const auditLogSchema = new mongoose.Schema(
     { timestamps: { createdAt: true, updatedAt: false } }
 );
 
+// ---- Append-only protection ------------------------------------------------------------------------------
+// The application only ever CREATES audit documents. These hooks make Mongoose refuse every update and delete
+// path, so a future code change cannot edit or erase history by accident.
+// Limit: this guards the application, not the database. Someone with direct database access (or the raw
+// driver, e.g. AuditLog.collection) can still change data; production should also use a database user
+// without update/delete rights on this collection (see AUDIT_RETENTION_RECOMMENDATION.md).
+const IMMUTABLE_MESSAGE = "Audit log records cannot be modified or deleted.";
+const refuse = function () { throw new Error(IMMUTABLE_MESSAGE); };
+auditLogSchema.pre(
+    ["updateOne", "updateMany", "replaceOne", "findOneAndUpdate", "findOneAndReplace", "findOneAndDelete", "deleteOne", "deleteMany", "bulkWrite"],
+    refuse
+);
+auditLogSchema.pre("deleteOne", { document: true, query: false }, refuse);
+auditLogSchema.pre("save", function () { if (!this.isNew) throw new Error(IMMUTABLE_MESSAGE); });
+
 auditLogSchema.index({ createdAt: -1 });
+// Event-type filter on the admin audit screen, and the record-history lookup (what happened to this grievance / user).
+auditLogSchema.index({ event: 1, createdAt: -1 });
+auditLogSchema.index({ targetType: 1, targetId: 1, createdAt: -1 });
 auditLogSchema.index({ userId: 1, createdAt: -1 });
 // Used by the login lock-out checks (utils/login-throttle.js).
 auditLogSchema.index({ event: 1, outcome: 1, reason: 1, identifier: 1, ip: 1, createdAt: -1 });

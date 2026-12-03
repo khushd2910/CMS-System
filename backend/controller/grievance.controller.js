@@ -30,6 +30,8 @@ const makeReferenceNumber = () => {
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
+const OVERDUE_DAYS = 7;
+const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 
 // Only the admin screen needs the citizen's phone number and saved address; everyone else keeps name + email.
 const CITIZEN_FIELDS_FOR_ADMIN = "name email contactNumber address";
@@ -140,6 +142,13 @@ const listGrievances = async (req, res, next) => {
         if (typeof req.query.category === "string" && req.query.category) {
             narrowing.category = req.query.category;
         }
+        if (req.query.overdue === "true") {
+            const overdueBefore = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
+            if (!narrowing.status) {
+                narrowing.status = { $in: OPEN_STATUSES };
+            }
+            narrowing.createdAt = { $lt: overdueBefore };
+        }
         // Only an admin may choose a department to look at; for everyone else the scope below decides.
         if (req.user.role === "admin" && req.query.departmentId !== undefined && req.query.departmentId !== "") {
             if (typeof req.query.departmentId !== "string" || !OBJECT_ID_PATTERN.test(req.query.departmentId)) {
@@ -206,6 +215,121 @@ const getCitizenDashboard = async (req, res, next) => {
             recentGrievances,
             recentNotifications,
             unreadCount,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const getManagerDashboard = async (req, res, next) => {
+    try {
+        const departmentId = req.user.departmentId;
+        if (!departmentId) {
+            return res.json({
+                hasDepartment: false,
+                department: null,
+                stats: {
+                    totalAssigned: 0,
+                    pending: 0,
+                    underReview: 0,
+                    inProgress: 0,
+                    resolved: 0,
+                    overdue: 0,
+                    urgent: 0,
+                },
+                overdueThresholdDays: OVERDUE_DAYS,
+                recentActivity: [],
+                generatedAt: new Date().toISOString(),
+            });
+        }
+
+        const overdueBefore = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
+        const [department, statusCounts, overdue, urgent, recentActivity] = await Promise.all([
+            Department.findById(departmentId).select("name code description isActive").lean(),
+            Grievance.aggregate([
+                { $match: { departmentId } },
+                { $group: { _id: "$status", count: { $sum: 1 } } },
+            ]),
+            Grievance.countDocuments({
+                departmentId,
+                status: { $in: OPEN_STATUSES },
+                createdAt: { $lt: overdueBefore },
+            }),
+            Grievance.countDocuments({
+                departmentId,
+                status: { $in: OPEN_STATUSES },
+                priority: "urgent",
+            }),
+            StatusHistory.aggregate([
+                { $sort: { createdAt: -1 } },
+                {
+                    $lookup: {
+                        from: "grievances",
+                        localField: "grievanceId",
+                        foreignField: "_id",
+                        as: "grievance",
+                    },
+                },
+                { $unwind: "$grievance" },
+                { $match: { "grievance.departmentId": departmentId } },
+                { $limit: 5 },
+                {
+                    $lookup: {
+                        from: "users",
+                        localField: "changedBy",
+                        foreignField: "_id",
+                        as: "actor",
+                    },
+                },
+                { $unwind: { path: "$actor", preserveNullAndEmptyArrays: true } },
+                {
+                    $project: {
+                        _id: 1,
+                        action: 1,
+                        oldStatus: 1,
+                        newStatus: 1,
+                        details: 1,
+                        remarks: 1,
+                        createdAt: 1,
+                        grievanceId: {
+                            _id: "$grievance._id",
+                            referenceNumber: "$grievance.referenceNumber",
+                            title: "$grievance.title",
+                            status: "$grievance.status",
+                            priority: "$grievance.priority",
+                        },
+                        changedBy: {
+                            _id: "$actor._id",
+                            name: "$actor.name",
+                            role: "$actor.role",
+                        },
+                    },
+                },
+            ]),
+        ]);
+
+        const counts = Object.fromEntries(statusCounts.map(({ _id, count }) => [_id, count]));
+        const totalAssigned = Object.values(counts).reduce((sum, count) => sum + count, 0);
+        const pending = (counts.submitted || 0) + (counts.assigned || 0);
+        const underReview = counts.under_review || 0;
+        const inProgress = counts.in_progress || 0;
+        const resolved = (counts.resolved || 0) + (counts.closed || 0);
+
+        return res.json({
+            hasDepartment: true,
+            department: department || null,
+            stats: {
+                totalAssigned,
+                pending,
+                underReview,
+                inProgress,
+                resolved,
+                overdue,
+                urgent,
+            },
+            overdueThresholdDays: OVERDUE_DAYS,
+            recentActivity,
+            generatedAt: new Date().toISOString(),
         });
     } catch (error) {
         return next(error);
@@ -500,6 +624,7 @@ module.exports = {
     createGrievance,
     listGrievances,
     getCitizenDashboard,
+    getManagerDashboard,
     getGrievance,
     getGrievanceHistory,
     updateGrievanceStatus,

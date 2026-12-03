@@ -80,6 +80,7 @@ const getDashboard = async (req, res, next) => {
             departmentSummary,
             recentActivity,
             escalationAlerts,
+            overdueCases,
         ] = await Promise.all([
             Grievance.countDocuments(),
             Grievance.countDocuments({ status: { $in: ["submitted", "assigned"] } }),
@@ -99,6 +100,13 @@ const getDashboard = async (req, res, next) => {
                 .lean(),
             Grievance.find({ status: { $in: OPEN_STATUSES }, priority: "urgent" })
                 .select("referenceNumber title status createdAt")
+                .populate("departmentId", "name")
+                .sort({ createdAt: 1 })
+                .limit(5)
+                .lean(),
+            // The oldest open grievances past the overdue threshold (the count above had no list behind it).
+            Grievance.find({ status: { $in: OPEN_STATUSES }, createdAt: { $lt: overdueBefore } })
+                .select("referenceNumber title status priority createdAt")
                 .populate("departmentId", "name")
                 .sort({ createdAt: 1 })
                 .limit(5)
@@ -125,6 +133,7 @@ const getDashboard = async (req, res, next) => {
             departmentSummary,
             recentActivity,
             escalationAlerts,
+            overdueCases,
         });
     } catch (error) {
         return next(error);
@@ -255,6 +264,7 @@ const updateUser = async (req, res, next) => {
         }
         const updates = req.body || {};
         let invalidateSessions = false;
+        let accountStatusChange = null; // "activated" | "deactivated" when isActive really changes
         if (updates.role !== undefined) {
             if (!["citizen", "manager", "admin"].includes(updates.role)) {
                 return res.status(400).json({ message: "Invalid user role." });
@@ -277,7 +287,10 @@ const updateUser = async (req, res, next) => {
             if (typeof updates.isActive !== "boolean") {
                 return res.status(400).json({ message: "Account status must be active or inactive." });
             }
-            if ((user.isActive !== false) !== updates.isActive) invalidateSessions = true;
+            if ((user.isActive !== false) !== updates.isActive) {
+                invalidateSessions = true;
+                accountStatusChange = updates.isActive ? "activated" : "deactivated";
+            }
             user.isActive = updates.isActive;
         }
         if (updates.departmentId !== undefined) {
@@ -300,6 +313,14 @@ const updateUser = async (req, res, next) => {
             targetId: user._id,
             details: `Updated ${user.email}: ${changed.join(", ") || "no fields"}`,
         });
+        if (accountStatusChange) {
+            await recordAudit(req, {
+                event: "user_status_changed",
+                targetType: "User",
+                targetId: user._id,
+                details: `Account ${accountStatusChange}: ${user.email} (${user.role})`,
+            });
+        }
         return res.json({ user: publicUser(user) });
     } catch (error) {
         return next(error);
@@ -361,6 +382,7 @@ const updateManager = async (req, res, next) => {
         if (!manager) return res.status(404).json({ message: "Department manager not found." });
         const updates = req.body || {};
         let invalidateSessions = false;
+        let accountStatusChange = null; // "activated" | "deactivated" when isActive really changes
         const allowed = ["name", "email", "contactNumber", "departmentId", "isActive", "password"];
         if (!allowed.some((field) => updates[field] !== undefined)) {
             return res.status(400).json({ message: "Provide at least one manager field to update." });
@@ -412,7 +434,10 @@ const updateManager = async (req, res, next) => {
             if (typeof updates.isActive !== "boolean") {
                 return res.status(400).json({ message: "Account status must be active or inactive." });
             }
-            if ((manager.isActive !== false) !== updates.isActive) invalidateSessions = true;
+            if ((manager.isActive !== false) !== updates.isActive) {
+                invalidateSessions = true;
+                accountStatusChange = updates.isActive ? "activated" : "deactivated";
+            }
             manager.isActive = updates.isActive;
         }
         if (updates.password !== undefined) {
@@ -435,6 +460,14 @@ const updateManager = async (req, res, next) => {
             targetId: manager._id,
             details: `Updated manager ${manager.email}: ${changed.join(", ")}`,
         });
+        if (accountStatusChange) {
+            await recordAudit(req, {
+                event: "user_status_changed",
+                targetType: "User",
+                targetId: manager._id,
+                details: `Account ${accountStatusChange}: ${manager.email} (manager)`,
+            });
+        }
         return res.json({ manager: publicUser(manager) });
     } catch (error) {
         if (error.code === 11000) {
@@ -444,7 +477,7 @@ const updateManager = async (req, res, next) => {
     }
 };
 
-// GET /api/admin/audit-logs?event=&outcome=&role=&userId=&identifier=&from=&to=&page=&limit=
+// GET /api/admin/audit-logs?event=&outcome=&role=&userId=&targetType=&targetId=&identifier=&from=&to=&page=&limit=
 // Newest first. "from" / "to" are dates (for example 2026-11-01); "identifier" is a partial match.
 const listAuditLogs = async (req, res, next) => {
     try {
@@ -458,6 +491,9 @@ const listAuditLogs = async (req, res, next) => {
             filter.outcome = req.query.outcome;
         }
         if (typeof req.query.role === "string" && req.query.role) filter.role = req.query.role;
+        // Everything that happened to one record, e.g. targetType=Grievance&targetId=<id>.
+        if (typeof req.query.targetType === "string" && req.query.targetType) filter.targetType = req.query.targetType;
+        if (typeof req.query.targetId === "string" && req.query.targetId) filter.targetId = req.query.targetId;
         if (typeof req.query.userId === "string" && req.query.userId) filter.userId = req.query.userId;
         if (typeof req.query.identifier === "string" && req.query.identifier) {
             const escaped = req.query.identifier.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

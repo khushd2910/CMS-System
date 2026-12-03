@@ -75,6 +75,18 @@ const authResponse = (user) => ({
     expiresIn: process.env.JWT_EXPIRES_IN || "1d",
 });
 
+// Citizen sign-in audit trail (event "citizen_login"). Failed attempts are already limited by the login lock-out,
+// and "blocked" rows are written at most once a minute per IP + account so a locked account cannot flood the log.
+const auditCitizenLogin = (req, outcome, reason, identifier, user) =>
+    recordAudit(req, { event: "citizen_login", outcome, reason, role: "citizen", identifier, user });
+const auditCitizenBlocked = async (req, identifier) => {
+    const recent = await AuditLog.exists({
+        event: "citizen_login", outcome: "blocked", identifier: normalizeIdentifier(identifier), ip: clientIp(req),
+        createdAt: { $gt: new Date(Date.now() - 60 * 1000) },
+    });
+    if (!recent) await auditCitizenLogin(req, "blocked", "locked", identifier);
+};
+
 // At most 5 registration/resend requests per IP + email every 15 minutes.
 const RESEND_WINDOW_MS = 15 * 60 * 1000;
 const RESEND_MAX = 5;
@@ -263,6 +275,7 @@ const login = async (req, res, next) => {
         const lock = await getCitizenLockStatus({ ip, identifier });
         if (lock.locked) {
             await recordCitizenBlocked({ ip, identifier });
+            await auditCitizenBlocked(req, identifier);
             res.set("Retry-After", String(lock.retryAfterSeconds));
             return res.status(429).json({
                 message: "Too many failed sign-in attempts. Please try again later.",
@@ -272,6 +285,7 @@ const login = async (req, res, next) => {
         }
         if (!verifyCaptcha(captchaId, captchaAnswer)) {
             await recordCitizenLoginAttempt({ ip, identifier, reason: "captcha_failed" });
+            await auditCitizenLogin(req, "failure", "captcha_failed", identifier);
             return res.status(400).json({ message: "CAPTCHA verification failed.", code: "CAPTCHA_INVALID" });
         }
 
@@ -287,6 +301,7 @@ const login = async (req, res, next) => {
         // exists or what role it has.
         if (pending && passwordOk) {
             await clearCitizenPairFailures({ ip, identifier });
+            await auditCitizenLogin(req, "failure", "email_not_verified", identifier);
             return res.status(403).json({
                 message: "Please verify your email address to finish creating your account.",
                 code: "EMAIL_NOT_VERIFIED",
@@ -294,18 +309,27 @@ const login = async (req, res, next) => {
         }
         if (!user || !passwordOk || user.role !== "citizen") {
             await recordCitizenLoginAttempt({ ip, identifier, reason: "invalid_credentials" });
+            await auditCitizenLogin(req, "failure", "invalid_credentials", identifier);
+            return res.status(401).json({ message: "Invalid email or password.", code: "INVALID_CREDENTIALS" });
+        }
+        // A deactivated account must not receive a session (the auth middleware would reject every request anyway).
+        // Same answer as a wrong password, like the staff sign-in, so it does not reveal that the account exists.
+        if (user.isActive === false) {
+            await auditCitizenLogin(req, "failure", "account_inactive", identifier, user);
             return res.status(401).json({ message: "Invalid email or password.", code: "INVALID_CREDENTIALS" });
         }
 
         // Only said AFTER the correct password, so it does not reveal accounts to a stranger.
         if (user.emailVerified === false) {
             await clearCitizenPairFailures({ ip, identifier });
+            await auditCitizenLogin(req, "failure", "email_not_verified", identifier, user);
             return res.status(403).json({
                 message: "Please verify your email address before signing in.",
                 code: "EMAIL_NOT_VERIFIED",
             });
         }
         await clearCitizenPairFailures({ ip, identifier });
+        await auditCitizenLogin(req, "success", undefined, identifier, user);
         return res.json(authResponse(user));
     } catch (error) {
         return next(error);
@@ -393,6 +417,13 @@ const verifyEmailCode = async (req, res, next) => {
                 throw error;
             }
             await PendingRegistration.deleteOne({ _id: pending._id });
+            await recordAudit(req, {
+                event: "citizen_registered",
+                user,
+                targetType: "User",
+                targetId: user._id,
+                details: "Citizen account created after email verification.",
+            });
             return res.json(authResponse(user));
         }
 

@@ -128,6 +128,8 @@ const grievanceSchema = new mongoose.Schema(
 
 grievanceSchema.index({ citizenId: 1, createdAt: -1 });
 grievanceSchema.index({ departmentId: 1, status: 1 });
+// Admin dashboard: open / overdue counts and lists filter on status and sort by age.
+grievanceSchema.index({ status: 1, createdAt: 1 });
 // A sparse compound index would still index documents because citizenId is always present. Use a partial index so
 // legacy/admin submissions without an idempotency key remain valid while keyed wizard submissions are unique.
 grievanceSchema.index(

@@ -150,3 +150,15 @@ The backend lifecycle source of truth is `utils/grievance-rules.js`: `submitted`
 - **Return-to-previous-page.** Citizen, admin and manager login all use `utils/redirect.js`. Before, the automatic redirect (fires the moment login succeeds) always went to the dashboard and raced the "go back" navigation.
 - **No more "ID" login promise.** Placeholders and messages say "Admin Email" / "Registered Email" while `SUPPORTS_*_ID_LOGIN` is false in `config/auth.config.js`; flip the flag when ID login exists and the old wording returns.
 - Tests: `npm test` in `frontend/`.
+
+
+## Review round: audit hardening, citizen sign-in events, dashboard overdue list
+- **Audit events added** (`utils/audit.js`): `citizen_login` (success / failure / blocked; failure reasons `captcha_failed`, `invalid_credentials`, `email_not_verified`, `account_inactive`), `citizen_registered`, `user_status_changed` (account activated / deactivated). This **replaces** the earlier note that citizen sign-ins are not logged; forgot-password requests and read actions are still not logged. Blocked citizen attempts are written at most once a minute per IP + account.
+- **Append-only audit model.** `models/audit-log.model.js` refuses update, replace, delete and re-save of existing rows. This guards the application only; use a database user without update/delete rights on `auditlogs` in production. Tests clear their own test database through `AuditLog.collection`.
+- **Defensive scrubbing:** JWT-like strings, long hex secrets and `password=` / `token:` / `otp=` pairs are removed from log text.
+- **Audit search:** `GET /api/admin/audit-logs` also accepts `targetType` and `targetId`. New indexes `{event, createdAt}` and `{targetType, targetId, createdAt}`; grievance index `{status, createdAt}`.
+- **Citizen login:** a deactivated citizen account now gets the generic 401 instead of a token that the auth middleware would reject on every call.
+- **Admin dashboard API:** `GET /api/admin/dashboard` additionally returns `overdueCases` (five oldest open grievances older than the overdue threshold).
+- **Headers / start-up:** `Strict-Transport-Security` in production for HTTPS requests; warning for a short/placeholder `JWT_SECRET` in production.
+- **No retention or deletion was added.** Retention, escalation, priority rename and Officer role are documented in `../docs/REVIEW_REPORT.md` and await approval.
+- Tests: `npm run test:audit`; `npm run test:all` now also runs `test:scope`.

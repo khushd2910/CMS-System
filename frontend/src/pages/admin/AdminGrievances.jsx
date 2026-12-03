@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import { adminService } from "../../services/adminService";
-import { ASSIGNABLE_STATUSES, PRIORITIES, STATUSES, statusLabel, statusSlug } from "../../utils/grievanceRules";
+import { ASSIGNABLE_STATUSES, PRIORITIES, STATUSES, priorityLabel, statusLabel, statusSlug } from "../../utils/grievanceRules";
 import AdminGrievanceDetail from "./AdminGrievanceDetail";
 
 const PAGE_SIZE = 20;
@@ -142,7 +142,7 @@ export default function AdminGrievances({ departments, onChanged }) {
         <select id="grievance-priority-filter" className="admin-filter" value={priority}
           onChange={(event) => { setPriority(event.target.value); setPage(1); }}>
           <option value="">All priorities</option>
-          {PRIORITIES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {PRIORITIES.map((value) => <option key={value} value={value}>{priorityLabel(value)}</option>)}
         </select>
         {hasFilters && (
           <button type="button" className="admin-text-button" onClick={() => {
@@ -188,7 +188,7 @@ export default function AdminGrievances({ departments, onChanged }) {
                           View details
                         </button>
                       </td>
-                      <td><span className={`admin-priority admin-priority--${grievance.priority}`}>{grievance.priority}</span></td>
+                      <td><span className={`admin-priority admin-priority--${grievance.priority}`}>{priorityLabel(grievance.priority)}</span></td>
                       <td><span className={`admin-status admin-status--${statusSlug(grievance.status)}`}>{statusLabel(grievance.status)}</span></td>
                       <td>{grievance.departmentId?.name || "Unassigned"}</td>
                       <td>
