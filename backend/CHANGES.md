@@ -182,3 +182,7 @@ Screen: Admin dashboard -> **Activity Logs** (`frontend/src/pages/admin/AdminAct
 - Activating / deactivating a department also writes `department_activated` / `department_deactivated` to the activity log. Nothing is deleted and managers and grievances are untouched.
 - No schema change. "Department head" is derived from the manager accounts linked by `User.departmentId`; there is no separate head field (awaiting project manager decision).
 - Test: `npm run test:departments` (uses a database whose name contains "test").
+
+# Officer Management (staff directory)
+Admin-only CRUD for officer **records** (not accounts). See `docs/OFFICER_MANAGEMENT_MODULE.md`.
+New collections `officers` and `counters`. The `officer` login role is still gone; `User.role` enum unchanged.

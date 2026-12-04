@@ -21,6 +21,14 @@ export const adminService = {
   createManager: (payload) => request("/admin/managers", { method: "POST", auth: true, body: payload }),
   updateManager: (id, payload) =>
     request(`/admin/managers/${encodeURIComponent(id)}`, { method: "PATCH", auth: true, body: payload }),
+  // Officer Management (staff directory; officers are records, not login accounts).
+  officers: (params) => request(`/admin/officers${queryString(params)}`, { auth: true }),
+  officer: (id) => request(`/admin/officers/${encodeURIComponent(id)}`, { auth: true }),
+  createOfficer: (payload) => request("/admin/officers", { method: "POST", auth: true, body: payload }),
+  updateOfficer: (id, payload) =>
+    request(`/admin/officers/${encodeURIComponent(id)}`, { method: "PATCH", auth: true, body: payload }),
+  updateOfficerStatus: (id, status) =>
+    request(`/admin/officers/${encodeURIComponent(id)}/status`, { method: "PATCH", auth: true, body: { status } }),
   grievances: (params) => request(`/grievances${queryString(params)}`, { auth: true }),
   // One grievance with its full history and the status changes this admin may make right now.
   grievance: (id) => request(`/grievances/${encodeURIComponent(id)}`, { auth: true }),

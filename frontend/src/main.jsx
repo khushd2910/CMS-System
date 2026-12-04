@@ -14,6 +14,7 @@ import "./styles/admin.css";
 import "./styles/admin-dashboard.css";
 import "./styles/admin-reports.css";
 import "./styles/admin-departments.css";
+import "./styles/admin-officers.css";
 import "./styles/announcements.css";
 import "./styles/manager-dashboard.css";
 import "./styles/citizen-dashboard.css";

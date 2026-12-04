@@ -10,4 +10,6 @@ module.exports = {
     Notification: require("./notification.model"),
     Announcement: require("./announcement.model"),
     AuditLog: require("./audit-log.model"),
+    Officer: require("./officer.model"),
+    Counter: require("./counter.model"),
 };

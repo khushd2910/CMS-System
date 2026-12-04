@@ -33,6 +33,9 @@ const EVENTS = [
     "announcement_updated",
     "announcement_published",
     "announcement_deleted",
+    "officer_created",
+    "officer_updated",
+    "officer_status_changed",
 ];
 const OUTCOMES = ["success", "failure", "blocked"];
 
@@ -62,9 +65,12 @@ const EVENT_LABELS = {
     announcement_updated: "Announcement updated",
     announcement_published: "Announcement published",
     announcement_deleted: "Announcement deleted",
+    officer_created: "Officer record created",
+    officer_updated: "Officer record updated",
+    officer_status_changed: "Officer activated / deactivated",
 };
 // The kinds of record the application writes into targetType today.
-const TARGET_TYPES = ["Grievance", "User", "Department", "AuditLog", "Announcement"];
+const TARGET_TYPES = ["Grievance", "User", "Department", "AuditLog", "Announcement", "Officer"];
 
 const eventLabel = (event) => EVENT_LABELS[event] || String(event || "").replace(/_/g, " ");
 // "invalid_credentials" -> "Invalid credentials"

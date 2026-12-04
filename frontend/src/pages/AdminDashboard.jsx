@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  UserCheck,
   ScrollText,
   Users,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import AdminAnnouncements from "./admin/AdminAnnouncements";
 import AdminDepartments from "./admin/AdminDepartments";
 import AdminGrievances from "./admin/AdminGrievances";
 import AdminManagers from "./admin/AdminManagers";
+import AdminOfficers from "./admin/AdminOfficers";
 import AdminReports from "./admin/AdminReports";
 import { useAuth } from "../context/AuthContext";
 import { adminService } from "../services/adminService";
@@ -30,6 +32,7 @@ const SECTIONS = [
   { id: "grievances", label: "Grievances", icon: ClipboardList },
   { id: "departments", label: "Department Management", icon: Building2 },
   { id: "managers", label: "Department Managers", icon: Users },
+  { id: "officers", label: "Officer Management", icon: UserCheck },
   { id: "reports", label: "Reports", icon: BarChart3 },
   { id: "announcements", label: "Announcements", icon: Megaphone },
   { id: "activity", label: "Activity Logs", icon: ScrollText },
@@ -245,6 +248,7 @@ export default function AdminDashboard() {
           )}
           {activeSection === "departments" && <AdminDepartments />}
           {activeSection === "managers" && <AdminManagers />}
+          {activeSection === "officers" && <AdminOfficers />}
           {activeSection === "reports" && <AdminReports />}
           {activeSection === "announcements" && <AdminAnnouncements />}
           {activeSection === "activity" && <AdminActivityLogs />}
