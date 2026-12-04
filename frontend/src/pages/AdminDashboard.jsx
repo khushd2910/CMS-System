@@ -28,7 +28,7 @@ import { adminService } from "../services/adminService";
 const SECTIONS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "grievances", label: "Grievances", icon: ClipboardList },
-  { id: "departments", label: "Issue Departments", icon: Building2 },
+  { id: "departments", label: "Department Management", icon: Building2 },
   { id: "managers", label: "Department Managers", icon: Users },
   { id: "reports", label: "Reports", icon: BarChart3 },
   { id: "announcements", label: "Announcements", icon: Megaphone },

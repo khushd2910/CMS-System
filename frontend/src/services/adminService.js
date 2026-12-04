@@ -13,6 +13,7 @@ const queryString = (params = {}) => {
 export const adminService = {
   dashboard: () => request("/admin/dashboard", { auth: true }),
   departments: (params) => request(`/admin/departments${queryString(params)}`, { auth: true }),
+  department: (id) => request(`/admin/departments/${encodeURIComponent(id)}`, { auth: true }),
   createDepartment: (payload) => request("/departments", { method: "POST", auth: true, body: payload }),
   updateDepartment: (id, payload) =>
     request(`/departments/${encodeURIComponent(id)}`, { method: "PATCH", auth: true, body: payload }),

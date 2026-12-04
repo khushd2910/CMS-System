@@ -172,3 +172,13 @@ Screen: Admin dashboard -> **Activity Logs** (`frontend/src/pages/admin/AdminAct
 - **Safe output:** stored free text is run through the secret scrubber again on the way out (older rows). IP address and browser are shown to admins only, in the detail view and (IP) in the CSV; the wireframe's "IP / Session Info" column is the policy basis.
 - **Database changes:** new index `{ outcome, createdAt }` on `auditlogs`; new enum value `audit_log_exported`. No data is changed, nothing is deleted or archived, and no retention rule was added.
 - Tests: `npm run test:activity` (offline, simulated database) and `node tests/audit-logs.test.js` in `frontend/`. The existing `test:staff` and `test:audit` suites (real MongoDB, test database only) cover the same routes end to end and should be run before release.
+
+## Department Management (admin) - repair of the existing module
+- `GET /api/admin/departments` now uses two MongoDB aggregations (grievances per department, managers per department) instead of two queries per department. It also returns `summary` (`totalDepartments`, `activeDepartments`, `inactiveDepartments`, always over ALL records) and, per department, `managers`, `head` and `grievanceCount`.
+- `grievanceCount` counts grievances whose assigned `departmentId` is the department. `requestedDepartmentId` is never counted.
+- New `GET /api/admin/departments/:id` (admin only): one department with the same figures, used by the Edit and View boxes.
+- `POST /api/departments`: `code` is optional. When blank the server generates the next readable ID (`DPT-001`, `DPT-002` ...), retrying if two admins register at once.
+- `PATCH /api/departments/:id`: an empty `code` is refused (it used to clear the existing ID); a bad id returns 404; name is limited to 100 characters.
+- Activating / deactivating a department also writes `department_activated` / `department_deactivated` to the activity log. Nothing is deleted and managers and grievances are untouched.
+- No schema change. "Department head" is derived from the manager accounts linked by `User.departmentId`; there is no separate head field (awaiting project manager decision).
+- Test: `npm run test:departments` (uses a database whose name contains "test").

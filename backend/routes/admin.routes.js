@@ -8,6 +8,7 @@ const {
     createManager,
     updateManager,
     listAdminDepartments,
+    getAdminDepartment,
     getDashboard,
 } = require("../controller/admin.controller");
 const {
@@ -32,6 +33,7 @@ const router = express.Router();
 router.use(authenticate, requireRole("admin"));
 router.get("/dashboard", getDashboard);
 router.get("/departments", listAdminDepartments);
+router.get("/departments/:id", getAdminDepartment);
 router.get("/managers", listManagers);
 router.post("/managers", createManager);
 router.patch("/managers/:id", updateManager);

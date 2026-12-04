@@ -1,0 +1,199 @@
+/* Admin > Department Management (wireframe page 5): summary + table on the left, register form on the right. */
+/* The form sits beside the table only when the content area is wide enough for all seven columns.
+   Otherwise it stacks under the table, so Status and Action are never pushed off screen. */
+.dept-container {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.dept-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+@container (min-width: 1000px) {
+  .dept-layout {
+    grid-template-columns: minmax(0, 1.9fr) minmax(270px, 0.95fr);
+  }
+  .dept-register {
+    position: sticky;
+    top: 12px;
+  }
+}
+
+.dept-main {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.dept-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.dept-summary__icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--info);
+  color: var(--navy);
+}
+
+.dept-summary__count {
+  display: grid;
+  min-width: 190px;
+  margin-top: 6px;
+  padding: 8px 18px;
+  border-radius: var(--radius);
+  background: var(--info);
+  color: var(--navy-deep);
+  text-align: center;
+}
+
+.dept-summary__count strong {
+  font-size: 1.9rem;
+  line-height: 1.15;
+}
+
+.dept-summary__count span {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.dept-summary__split {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.dept-table th,
+.dept-table td {
+  vertical-align: top;
+}
+
+.dept-table th {
+  white-space: normal;
+}
+
+.dept-table__id {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dept-table__line {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.dept-actions {
+  flex-wrap: wrap;
+}
+
+.dept-actions .admin-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dept-actions .admin-text-button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.dept-error {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-bottom: 10px;
+}
+
+.dept-register {
+  background: var(--panel-soft, #fff);
+}
+
+.dept-contact {
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.dept-contact legend {
+  padding: 0;
+  color: var(--navy-deep);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.dept-dialog {
+  width: min(94vw, 520px);
+}
+
+.dept-dialog__id {
+  margin: 4px 0 10px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.dept-detail {
+  display: grid;
+  gap: 0;
+  margin: 12px 0 0;
+}
+
+.dept-detail__row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #edf0f4;
+  font-size: 0.88rem;
+}
+
+.dept-detail__row dt {
+  color: #536174;
+  font-weight: 700;
+}
+
+.dept-detail__row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.dept-detail__line {
+  display: block;
+}
+
+.dept-confirm-list {
+  list-style: disc;
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.dept-dialog .admin-management-form {
+  display: block;
+}
+
+@media (max-width: 560px) {
+  .dept-summary {
+    align-items: flex-start;
+  }
+  .dept-summary__count {
+    min-width: 0;
+  }
+  .dept-detail__row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

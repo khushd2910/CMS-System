@@ -338,7 +338,7 @@ export default function AdminAnnouncements() {
                   <button type="button" className="admin-text-button" onClick={loadDepartments}>Try again</button></p>
               )}
               {!departmentsLoading && !departmentsError && departmentOptions.length === 0 && (
-                <p className="field__hint">No active departments exist yet. Create one under Issue Departments first.</p>
+                <p className="field__hint">No active departments exist yet. Create one under Department Management first.</p>
               )}
             </>
           )}

@@ -14,15 +14,18 @@ const normalizeDepartmentInput = (body, partial = false) => {
         if (typeof body.name !== "string" || body.name.trim().length < 2) {
             return { error: "Department name must be at least 2 characters." };
         }
+        if (body.name.trim().length > 100) return { error: "Department name must be 100 characters or fewer." };
         values.name = body.name.trim();
     }
     if (!partial || body.code !== undefined) {
         const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
-        if (!partial && !code) return { error: "Department code is required." };
+        // On create a blank code is allowed: the server generates the next readable ID (DPT-001, DPT-002, ...).
+        // On update a blank code is refused so an existing Department ID can never be wiped by mistake.
+        if (partial && !code) return { error: "Department ID cannot be empty." };
         if (code && !/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(code)) {
-            return { error: "Department code must be 2–20 letters, numbers, hyphens, or underscores." };
+            return { error: "Department ID must be 2–20 letters, numbers, hyphens, or underscores." };
         }
-        values.code = code || undefined;
+        if (code) values.code = code;
     }
     for (const field of ["description", "contactEmail", "contactNumber"]) {
         if (!partial || body[field] !== undefined) {
@@ -63,6 +66,13 @@ const hasDuplicateDepartment = async (values, excludedId) => {
     }));
 };
 
+// Next readable ID: DPT-001, DPT-002 ... (one above the highest DPT-number already used).
+const nextDepartmentCode = async () => {
+    const used = await Department.find({ code: /^DPT-\d+$/ }).select("code").lean();
+    const highest = used.reduce((max, item) => Math.max(max, Number.parseInt(item.code.slice(4), 10) || 0), 0);
+    return `DPT-${String(highest + 1).padStart(3, "0")}`;
+};
+
 const listDepartments = async (req, res, next) => {
     try {
         const filter = {};
@@ -94,12 +104,24 @@ const createDepartment = async (req, res, next) => {
         if (await hasDuplicateDepartment(values)) {
             return res.status(409).json({ message: "A department with this name or code already exists.", code: "DEPARTMENT_EXISTS" });
         }
-        const department = await Department.create(values);
+        const generated = !values.code;
+        let department;
+        // A generated ID can collide if two admins register at the same moment; retry with the next number.
+        for (let attempt = 0; attempt < 5 && !department; attempt += 1) {
+            if (generated) values.code = await nextDepartmentCode();
+            try {
+                department = await Department.create(values);
+            } catch (error) {
+                const codeClash = error.code === 11000 && error.keyPattern && error.keyPattern.code;
+                if (!(generated && codeClash)) throw error;
+            }
+        }
+        if (!department) return res.status(503).json({ message: "Could not generate a department ID. Please try again." });
         await recordAudit(req, {
             event: "department_created",
             targetType: "Department",
             targetId: department._id,
-            details: `Created department ${department.name}`,
+            details: `Created department ${department.name} (${department.code})`,
         });
         return res.status(201).json({ department });
     } catch (error) {
@@ -112,6 +134,7 @@ const createDepartment = async (req, res, next) => {
 
 const updateDepartment = async (req, res, next) => {
     try {
+        if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(404).json({ message: "Department not found." });
         const department = await Department.findById(req.params.id);
         if (!department) {
             return res.status(404).json({ message: "Department not found." });
@@ -121,14 +144,24 @@ const updateDepartment = async (req, res, next) => {
         if (await hasDuplicateDepartment(values, department._id)) {
             return res.status(409).json({ message: "A department with this name or code already exists.", code: "DEPARTMENT_EXISTS" });
         }
+        const wasActive = department.isActive !== false;
         Object.assign(department, values);
         await department.save();
+        const statusChanged = values.isActive !== undefined && values.isActive !== wasActive;
         await recordAudit(req, {
             event: "department_updated",
             targetType: "Department",
             targetId: department._id,
-            details: `Updated ${department.name}: ${Object.keys(req.body || {}).join(", ") || "no fields"}`,
+            details: `Updated ${department.name}: ${Object.keys(values).join(", ") || "no fields"}`,
         });
+        if (statusChanged) {
+            await recordAudit(req, {
+                event: values.isActive ? "department_activated" : "department_deactivated",
+                targetType: "Department",
+                targetId: department._id,
+                details: `${values.isActive ? "Activated" : "Deactivated"} department ${department.name}`,
+            });
+        }
         return res.json({ department });
     } catch (error) {
         if (error.code === 11000) {

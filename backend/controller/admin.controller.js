@@ -140,36 +140,89 @@ const getDashboard = async (req, res, next) => {
     }
 };
 
+// Adds manager and grievance figures to a page of departments using two aggregations (no per-department queries).
+// - grievanceCount: grievances whose assigned departmentId is this department (requestedDepartmentId is NOT counted).
+// - managers / head: manager accounts linked to the department through User.departmentId (the existing relationship).
+const attachDepartmentFigures = async (departments) => {
+    if (!departments.length) return [];
+    const ids = departments.map((department) => department._id);
+    const [grievanceRows, managerRows] = await Promise.all([
+        Grievance.aggregate([
+            { $match: { departmentId: { $in: ids } } },
+            { $group: { _id: "$departmentId", count: { $sum: 1 } } },
+        ]),
+        User.aggregate([
+            { $match: { role: "manager", departmentId: { $in: ids } } },
+            { $sort: { name: 1 } },
+            {
+                $group: {
+                    _id: "$departmentId",
+                    managers: { $push: { id: "$_id", name: "$name", email: "$email", isActive: { $ne: ["$isActive", false] } } },
+                },
+            },
+        ]),
+    ]);
+    const grievanceCounts = new Map(grievanceRows.map((row) => [String(row._id), row.count]));
+    const managersByDepartment = new Map(managerRows.map((row) => [String(row._id), row.managers]));
+    return departments.map((department) => {
+        const managers = managersByDepartment.get(String(department._id)) || [];
+        const activeManagers = managers.filter((manager) => manager.isActive);
+        return {
+            ...department,
+            id: String(department._id),
+            managerCount: managers.length,
+            managers,
+            // The department head is shown from the manager accounts already linked to the department.
+            // The system has no separate "head" field; see the report for the approval question.
+            head: activeManagers.length ? activeManagers.map((manager) => manager.name).join(", ") : "",
+            grievanceCount: grievanceCounts.get(String(department._id)) || 0,
+        };
+    });
+};
+
 const listAdminDepartments = async (req, res, next) => {
     try {
         const filter = {};
         if (typeof req.query.search === "string" && req.query.search.trim()) {
             const expression = new RegExp(safeSearch(req.query.search.trim()), "i");
-            filter.$or = [{ name: expression }, { code: expression }];
+            filter.$or = [{ name: expression }, { code: expression }, { contactEmail: expression }];
         }
-        if (req.query.active === "true") filter.isActive = true;
+        if (req.query.active === "true") filter.isActive = { $ne: false };
         if (req.query.active === "false") filter.isActive = false;
 
         const pagination = getPagination(req.query);
-        const [total, departments] = await Promise.all([
+        const [total, departments, totalDepartments, activeDepartments] = await Promise.all([
             Department.countDocuments(filter),
             Department.find(filter)
-                .sort({ name: 1 })
+                .sort({ code: 1, name: 1 })
                 .skip(pagination.skip)
                 .limit(pagination.limit)
                 .lean(),
+            // Summary: every department record, active and inactive, whatever the search or page.
+            Department.countDocuments({}),
+            Department.countDocuments({ isActive: { $ne: false } }),
         ]);
-        const withCounts = await Promise.all(departments.map(async (department) => {
-            const [managerCount, grievanceCount] = await Promise.all([
-                User.countDocuments({ role: "manager", departmentId: department._id }),
-                Grievance.countDocuments({ departmentId: department._id }),
-            ]);
-            return { ...department, managerCount, grievanceCount };
-        }));
         return res.json({
-            departments: withCounts,
+            departments: await attachDepartmentFigures(departments),
+            summary: {
+                totalDepartments,
+                activeDepartments,
+                inactiveDepartments: totalDepartments - activeDepartments,
+            },
             pagination: paginationMeta(pagination, total),
         });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const getAdminDepartment = async (req, res, next) => {
+    try {
+        if (!OBJECT_ID_PATTERN.test(req.params.id)) return res.status(404).json({ message: "Department not found." });
+        const department = await Department.findById(req.params.id).lean();
+        if (!department) return res.status(404).json({ message: "Department not found." });
+        const [withFigures] = await attachDepartmentFigures([department]);
+        return res.json({ department: withFigures });
     } catch (error) {
         return next(error);
     }
@@ -485,5 +538,6 @@ module.exports = {
     createManager,
     updateManager,
     listAdminDepartments,
+    getAdminDepartment,
     getDashboard,
 };
