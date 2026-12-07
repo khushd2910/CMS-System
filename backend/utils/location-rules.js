@@ -1,13 +1,4 @@
 // Canonical server-side jurisdiction data. The browser list is a convenience; API callers must be checked here too.
-const PIN_PREFIXES = {
-    Ahmedabad: ["380", "382", "383"], Amreli: ["364", "365"], Anand: ["388"], Aravalli: ["383"], Banaskantha: ["385"],
-    Bharuch: ["392", "393"], Bhavnagar: ["364"], Botad: ["364"], "Chhota Udepur": ["391"], Dahod: ["389"], Dang: ["394"],
-    "Devbhumi Dwarka": ["361"], Gandhinagar: ["382"], "Gir Somnath": ["362"], Jamnagar: ["361"], Junagadh: ["362"], Kachchh: ["370"],
-    Kheda: ["387"], Mahisagar: ["389"], Mehsana: ["384"], Morbi: ["363"], Narmada: ["393"], Navsari: ["396"], Panchmahal: ["389"],
-    Patan: ["384"], Porbandar: ["360"], Rajkot: ["360"], Sabarkantha: ["383"], Surat: ["394", "395"], Surendranagar: ["363"],
-    Tapi: ["394"], Vadodara: ["390", "391"], Valsad: ["396"], "Vav-Tharad": ["385"],
-};
-
 const LOCATIONS = {
     Gujarat: {
         Ahmedabad: ["Ahmedabad City", "Bavla", "Daskroi", "Detroj-Rampura", "Dhandhuka", "Dholera", "Dholka", "Mandal", "Sanand", "Viramgam"],
@@ -47,4 +38,4 @@ const LOCATIONS = {
     },
 };
 
-module.exports = { LOCATIONS, PIN_PREFIXES };
+module.exports = { LOCATIONS };

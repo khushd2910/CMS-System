@@ -20,6 +20,12 @@ const pad = (number) => String(number).padStart(2, "0");
 // "YYYY-MM-DD" for a date, in the browser's own time zone (what <input type="date"> uses).
 export const toDateInputValue = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
+export function isValidDateInput(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export function incidentDateLimits(now = new Date()) {
   const oldest = new Date(now.getFullYear() - INCIDENT_MAX_AGE_YEARS, now.getMonth(), now.getDate());
   return { min: toDateInputValue(oldest), max: toDateInputValue(now) };
@@ -76,7 +82,7 @@ export function validateCategoryDepartment(form, { departments, candidates }) {
 
   if (form.incidentDate) {
     const { min, max } = incidentDateLimits();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.incidentDate) || Number.isNaN(Date.parse(form.incidentDate))) found.incidentDate = "Enter a valid date.";
+    if (!isValidDateInput(form.incidentDate)) found.incidentDate = "Enter a valid date.";
     else if (form.incidentDate > max) found.incidentDate = "The date of incident cannot be in the future.";
     else if (form.incidentDate < min) found.incidentDate = `The date of incident cannot be more than ${INCIDENT_MAX_AGE_YEARS} years ago.`;
   }

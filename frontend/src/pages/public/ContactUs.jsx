@@ -1,8 +1,13 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock, Info, LifeBuoy, Mail, MapPin, Phone, UserCheck } from "lucide-react";
+import { Clock, LifeBuoy, Mail, MapPin, Phone, UserCheck } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { InfoSection, OrgValue } from "../../components/public/InfoBlocks";
+import Alert from "../../components/ui/Alert";
+import Button from "../../components/ui/Button";
+import TextField from "../../components/ui/TextField";
 import { PORTAL_INFO } from "../../config/portalInfo";
+import { publicService } from "../../services/publicService";
 
 const HELP_TOPICS = [
   { title: "I cannot sign in", text: "Check that you are using the registered email address. If you forgot your password, use the reset link.", to: "/forgot-password", action: "Reset password" },
@@ -12,6 +17,34 @@ const HELP_TOPICS = [
 ];
 
 export default function ContactUs() {
+  const [form, setForm] = useState({ name: "", email: "", mobileNumber: "", subject: "", message: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  function updateField(event) {
+    setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+    setError("");
+    setNotice("");
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await publicService.submitContactMessage(form);
+      setForm({ name: "", email: "", mobileNumber: "", subject: "", message: "" });
+      setNotice(result.message || "Your message has been received.");
+    } catch (requestError) {
+      setError(requestError.message || "Could not send your message. Please try again later.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <PortalLayout title="Contact Us" breadcrumb={[{ label: "Home", to: "/" }, { label: "Contact Us" }]}>
       <div className="info-page">
@@ -24,7 +57,7 @@ export default function ContactUs() {
           <dl className="info-details">
             <div>
               <dt><Phone size={16} aria-hidden="true" /> Helpline</dt>
-              <dd>{PORTAL_INFO.helpline}</dd>
+              <dd><OrgValue value={PORTAL_INFO.helpline} field="helpline" /></dd>
             </div>
             <div>
               <dt><Phone size={16} aria-hidden="true" /> Support telephone</dt>
@@ -67,12 +100,25 @@ export default function ContactUs() {
         </InfoSection>
 
         <InfoSection id="message" title="Send a message" icon={Mail}>
-          <div className="info-notice" role="note">
-            <Info size={20} aria-hidden="true" />
-            <p>
-              An online contact form is not available yet because the portal has no service for receiving contact messages. Please use the helpline or the contact details above once they are published.
-            </p>
-          </div>
+          <p>Use this form for questions about the portal. Do not include passwords, verification codes, or sensitive personal information.</p>
+          {error && <Alert title="Message not sent">{error}</Alert>}
+          {notice && <p className="contact-form__notice" role="status">{notice}</p>}
+          <form className="contact-form" onSubmit={submit}>
+            <TextField id="contact-name" name="name" label="Full name" required maxLength={100}
+              autoComplete="name" value={form.name} onChange={updateField} readOnly={busy} />
+            <TextField id="contact-email" name="email" label="Email address" required type="email" maxLength={254}
+              autoComplete="email" value={form.email} onChange={updateField} readOnly={busy} />
+            <TextField id="contact-mobile" name="mobileNumber" label="Phone number (optional)" type="tel" maxLength={20}
+              autoComplete="tel" value={form.mobileNumber} onChange={updateField} readOnly={busy} />
+            <TextField id="contact-subject" name="subject" label="Subject" required maxLength={150}
+              value={form.subject} onChange={updateField} readOnly={busy} />
+            <label className="contact-form__message" htmlFor="contact-message">
+              <span className="field__label">Message <span className="field__required" aria-hidden="true">*</span></span>
+              <textarea id="contact-message" className="field__input" name="message" required maxLength={5000} rows={6}
+                value={form.message} onChange={updateField} readOnly={busy} />
+            </label>
+            <Button type="submit" loading={busy} loadingText="Sending…" disabled={busy}>Send message</Button>
+          </form>
         </InfoSection>
       </div>
     </PortalLayout>

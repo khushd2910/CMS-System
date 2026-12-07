@@ -34,12 +34,15 @@ const {
     updateOfficerStatus,
 } = require("../controller/officer.controller");
 const { getReport, exportReportCsv, exportReportPdf } = require("../controller/admin-report.controller");
+const { listContactMessages, getContactMessage, updateContactMessage } = require("../controller/contact.controller");
 const { auditExportLimiter, reportExportLimiter } = require("../middleware/rate-limit");
+const { getAuditRetentionPolicy } = require("../utils/audit-retention");
 
 const router = express.Router();
 
 router.use(authenticate, requireRole("admin"));
 router.get("/dashboard", getDashboard);
+router.get("/audit-retention", (req, res) => res.json(getAuditRetentionPolicy()));
 router.get("/departments", listAdminDepartments);
 router.get("/departments/:id", getAdminDepartment);
 router.get("/managers", listManagers);
@@ -71,5 +74,9 @@ router.post("/announcements", createAnnouncement);
 router.get("/announcements/:id", getAnnouncement);
 router.patch("/announcements/:id", updateAnnouncement);
 router.delete("/announcements/:id", deleteAnnouncement);
+// Contact inbox is private to administrators; message bodies are fetched only when a row is opened.
+router.get("/contact-messages", listContactMessages);
+router.get("/contact-messages/:id", getContactMessage);
+router.patch("/contact-messages/:id", updateContactMessage);
 
 module.exports = router;

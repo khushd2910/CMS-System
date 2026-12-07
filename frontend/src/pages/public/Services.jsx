@@ -3,6 +3,15 @@ import { Bell, FilePlus2, History, ListChecks, Search, UserRound } from "lucide-
 import PortalLayout from "../../components/layout/PortalLayout";
 import { InfoSection } from "../../components/public/InfoBlocks";
 import { CATEGORIES } from "../../config/grievanceCategories";
+import { DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, TITLE_MIN } from "../../config/descriptionMedia";
+import { ALLOWED_TYPES, MAX_FILES_ON_NEW_GRIEVANCE, MAX_BYTES } from "../../utils/attachmentRules";
+
+const FILE_TYPE_NAMES = {
+  "image/jpeg": "JPG",
+  "image/png": "PNG",
+  "image/webp": "WEBP",
+  "application/pdf": "PDF",
+};
 
 // Every service below exists in the portal today; the links go to the real pages.
 // Pages for signed-in citizens send visitors to the sign-in page first and then bring them back.
@@ -73,6 +82,17 @@ export default function Services() {
           <ul className="info-chips">
             {CATEGORIES.map((category) => <li key={category}>{category}</li>)}
           </ul>
+        </InfoSection>
+
+        <InfoSection id="submission-guidelines" title="Grievance submission guidelines" icon={FilePlus2}>
+          <ul className="info-list">
+            <li>Use a clear title of {TITLE_MIN}–{TITLE_MAX} characters and describe the issue in {DESCRIPTION_MIN}–{DESCRIPTION_MAX} characters.</li>
+            <li>Select the district and city or taluka where the incident occurred, not your home location unless they are the same.</li>
+            <li>Attach up to {MAX_FILES_ON_NEW_GRIEVANCE} {ALLOWED_TYPES.map((type) => FILE_TYPE_NAMES[type]).join(", ")} files, no larger than {Math.round(MAX_BYTES / (1024 * 1024))} MB each.</li>
+            <li>Include only supporting material relevant to the grievance and avoid uploading unrelated personal information.</li>
+            <li>Review the entered details before accepting both declarations and submitting.</li>
+          </ul>
+          <p className="info-meta">The portal does not promise a specific resolution timeframe. You can follow status changes from your account.</p>
         </InfoSection>
 
         <InfoSection id="getting-started" title="Getting started" icon={UserRound}>

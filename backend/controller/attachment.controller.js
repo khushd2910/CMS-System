@@ -73,9 +73,34 @@ const uploadToCloudinary = (file) =>
         stream.end(file.buffer);
     });
 
+// Route preflight intentionally runs before Multer, so unauthorized clients never cause
+// file buffers to be allocated. The upload handler reuses this trusted record.
+const authorizeAttachmentUpload = async (req, res, next) => {
+    try {
+        if (!/^[a-f\d]{24}$/i.test(String(req.params.id || ""))) {
+            return res.status(400).json({ message: "Invalid grievance id." });
+        }
+        const grievance = await Grievance.findById(req.params.id);
+        if (!grievance) return res.status(404).json({ message: "Grievance not found." });
+        if (!canAccessGrievance(grievance, req.user)) {
+            return res.status(403).json({ message: "You are not authorized to upload attachments." });
+        }
+        if (!ATTACHMENT_MUTABLE_STATUSES.includes(grievance.status)) {
+            return res.status(409).json({ message: "Attachments cannot be added after this grievance is closed or rejected." });
+        }
+        if (await Attachment.countDocuments({ grievanceId: grievance._id }) >= 5) {
+            return res.status(400).json({ message: "A grievance can have at most 5 attachments." });
+        }
+        req.attachmentGrievance = grievance;
+        return next();
+    } catch (error) {
+        return next(error);
+    }
+};
+
 const listAttachments = async (req, res, next) => {
     try {
-        const grievance = await Grievance.findById(req.params.id);
+        const grievance = req.attachmentGrievance || await Grievance.findById(req.params.id);
         if (!grievance) return res.status(404).json({ message: "Grievance not found." });
         if (!canAccessGrievance(grievance, req.user)) {
             return res.status(403).json({ message: "You are not authorized to view these attachments." });
@@ -177,4 +202,4 @@ const deleteAttachment = async (req, res, next) => {
     }
 };
 
-module.exports = { upload, listAttachments, uploadAttachment, deleteAttachment };
+module.exports = { upload, listAttachments, uploadAttachment, deleteAttachment, authorizeAttachmentUpload };

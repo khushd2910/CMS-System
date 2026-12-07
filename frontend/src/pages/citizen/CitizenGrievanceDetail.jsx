@@ -5,6 +5,8 @@ import AttachmentsPanel from "../../components/AttachmentsPanel";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { useAuth } from "../../context/AuthContext";
 import { citizenService } from "../../services/citizenService";
+import { formatLocationSummary } from "../../utils/locationDetails";
+import { canAttachFiles } from "../../utils/grievanceRules";
 
 const formatDate = (value) => value
   ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
@@ -39,6 +41,16 @@ export default function CitizenGrievanceDetail() {
   }, [id]);
 
   const grievance = result?.grievance;
+  const incidentLocation = grievance?.incidentLocation || {};
+  const locationSummary = formatLocationSummary({
+    address: grievance?.location?.address,
+    locality: incidentLocation.locality,
+    villageOrWard: incidentLocation.villageOrWard,
+    cityOrTaluka: incidentLocation.cityOrTaluka || grievance?.location?.city,
+    district: incidentLocation.district,
+    landmark: incidentLocation.landmark,
+    pinCode: grievance?.location?.postalCode,
+  }, grievance?.location?.state);
 
   return (
     <PortalLayout title="Grievance Details" breadcrumb={[
@@ -81,12 +93,7 @@ export default function CitizenGrievanceDetail() {
                 <dl className="citizen-detail-list">
                   <div><dt>Category</dt><dd>{grievance.category}</dd></div>
                   <div><dt>Department</dt><dd>{grievance.departmentId?.name || "Awaiting assignment"}</dd></div>
-                  <div><dt>Location</dt><dd>{[
-                    grievance.location?.address,
-                    grievance.location?.city,
-                    grievance.location?.state,
-                    grievance.location?.postalCode,
-                  ].filter(Boolean).join(", ") || "Not provided"}</dd></div>
+                  <div><dt>Incident location</dt><dd>{locationSummary || "Not provided"}</dd></div>
                   <div><dt>Last updated</dt><dd>{formatDate(grievance.updatedAt)}</dd></div>
                 </dl>
                 <h3>Description</h3>
@@ -116,7 +123,7 @@ export default function CitizenGrievanceDetail() {
             </div>
             <AttachmentsPanel
               grievanceId={grievance._id}
-              canUpload={!["closed", "rejected"].includes(grievance.status)}
+              canUpload={canAttachFiles(grievance.status)}
               currentUserId={user?.id}
             />
             <div className="citizen-page__actions">

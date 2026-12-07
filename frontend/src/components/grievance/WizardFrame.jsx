@@ -25,7 +25,9 @@ export default function WizardFrame({ currentStep, intro = DEFAULT_INTRO, childr
         <header className="gw-intro">
           <h1 id="gw-title" ref={headingRef} tabIndex={-1}>Submit New Grievance</h1>
           <p>{intro}</p>
-          <p className="visually-hidden" role="status" aria-live="polite">Step {currentStep} of 5</p>
+          <p className="visually-hidden" role="status" aria-live="polite">
+            {currentStep > 5 ? "Submission complete" : `Step ${currentStep} of 5`}
+          </p>
         </header>
 
         <p className="gw-security">

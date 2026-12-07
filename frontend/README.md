@@ -1,6 +1,6 @@
 # Grievance Redressal Portal – Frontend
 
-React (Vite) frontend for the CMS project. Current modules include **Citizen Login, Registration and Dashboard**, **Admin Login and Dashboard**, and **Department Manager Login**.
+React (Vite) frontend for the CMS project. Current modules include citizen registration/login, submission, tracking and notifications; admin grievance, department, manager, officer, reports, announcements, contact-inbox and activity-log modules; and department-manager grievance, officer-assignment, escalation and report modules.
 
 ## Run it
 
@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 (it opens the Citizen Login page).
+Open http://localhost:5173 (public portal home page).
 In development, requests to `/api/...` are forwarded to the backend by Vite (see `vite.config.js`),
 so no backend URL is hard-coded and CORS is not an issue.
 
@@ -30,7 +30,7 @@ src/
   components/ui/           TextField, PasswordField, Button, Alert
   components/layout/       PortalHeader, NavBar, Breadcrumb, PortalFooter, PortalLayout, PortalEmblem
   components/ProtectedRoute.jsx
-  pages/                   Citizen and staff pages, AdminDashboard, admin department/manager/grievance modules
+  pages/                   Citizen and staff pages, AdminDashboard, admin and manager modules, public information pages
   data/locations.js        State/District/Taluka choices; Gujarat includes all 34 districts and 265 talukas
   styles/                  tokens.css (colours/fonts), base, layout, form, login
 ```
@@ -53,7 +53,8 @@ src/
 - The pending OTP challenge ID and its safe navigation metadata are kept in tab-scoped `sessionStorage`, so refreshing the verification page does not lose the challenge.
 - Admins sign in with their **email**. The User model has no separate Admin ID field (`SUPPORTS_ADMIN_ID_LOGIN` in `config/auth.config.js`).
 - The dashboard provides grievance totals, department workload, recent activity, urgent alerts, reports, grievance assignment,
-  and department/manager management. Manager password changes invalidate existing manager sessions.
+  department/manager/officer management, announcements, contact-message inbox and activity logs. The age indicator is not an
+  approved SLA. Manager password changes invalidate existing manager sessions.
 - "Forgot Password?" links to `/forgot-password`. The backend awaits reset-email delivery, removes a newly issued token if delivery fails, and keeps responses generic to prevent account enumeration.
 
 ## Citizen Login notes
@@ -70,7 +71,8 @@ src/
 
 ## Department Manager Login notes
 
-- Routes: `/manager/login` and `/manager/dashboard` (temporary placeholder, `roles={["manager"]}`).
+- Routes: `/manager/login`, `/manager/dashboard`, department grievance management, progress monitoring, officer work distribution,
+  escalation records and department reports (`roles={["manager"]}`).
 - `components/auth/StaffLoginPage.jsx` is the shared page behind both staff logins; `pages/AdminLogin.jsx` and
   `pages/ManagerLogin.jsx` are thin wrappers that pass wording, role and endpoint.
 - Calls `POST /api/auth/manager-login` (CAPTCHA from `GET /api/auth/captcha`). Managers sign in with their email
@@ -78,6 +80,11 @@ src/
 
 ## Citizen login / verification notes
 
-- Citizen login sends `{ identifier, password }` (email only). Staff accounts are refused by the backend with the generic wrong-password answer.
+- Citizen login sends `{ identifier, password }` (registered email address). Staff accounts are refused by the backend with the generic wrong-password answer.
 - A signed-in person who opens `/login` or `/register` is sent to their own role's landing page (`homePathForRole`).
 - `/verify-email` verifies the email code and signs the citizen in after the account is created. `/verify-email/:token` remains for older email verification links.
+
+## Public contact
+
+- `/contact` presents organisation-supplied contact details as placeholders when the organisation has not supplied official values.
+- The contact form submits to `POST /api/contact`, limited to five messages per visitor per 15 minutes. Administrators review and update submissions from the Contact Messages section of the admin dashboard.

@@ -29,7 +29,7 @@ const STAT_CARDS = [
   { key: "underReview", label: "Under Review", icon: Search, variant: "navy", filter: { status: "under_review" } },
   { key: "inProgress", label: "In Progress", icon: Play, variant: "teal", filter: { status: "in_progress" } },
   { key: "resolved", label: "Resolved", icon: CheckCircle2, variant: "green", filter: { status: "resolved" } },
-  { key: "overdue", label: "Overdue", icon: AlertTriangle, variant: "red", filter: { overdue: true } },
+  { key: "overdue", label: "Open 7+ Days", icon: AlertTriangle, variant: "red", filter: { overdue: true } },
 ];
 
 function formatRelativeTime(value) {
@@ -257,7 +257,7 @@ export default function ManagerDashboard() {
                   </strong>
                   <span className="manager-stat-card__label">
                     {label}
-                    {key === "overdue" ? ` (${dashboard?.overdueThresholdDays ?? 7}+ days)` : ""}
+                    {key === "overdue" ? ` (${dashboard?.overdueThresholdDays ?? 7}+ days; age indicator only)` : ""}
                   </span>
                 </button>
               ))}

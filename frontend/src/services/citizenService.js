@@ -1,5 +1,13 @@
 import { request } from "./apiClient";
 
+export const NOTIFICATIONS_UPDATED_EVENT = "cms:citizen-notifications-updated";
+
+export function notifyNotificationsUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+  }
+}
+
 const queryString = (params = {}) => {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {

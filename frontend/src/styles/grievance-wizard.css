@@ -13,6 +13,7 @@
 
 /* Progress indicator */
 .grievance-stepper { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.grievance-stepper__current { display: none; }
 .grievance-stepper__list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .grievance-stepper__item { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; }
 .grievance-stepper__item::before {
@@ -51,6 +52,10 @@
 .gw-field [aria-invalid="true"] { border-color: var(--error); }
 .gw-error { color: var(--error); font-size: 0.78rem; }
 .gw-note { color: var(--text-muted); font-size: 0.75rem; }
+.gw-postal-action { justify-self: start; padding: 5px 0; border: 0; background: none; color: var(--link); font: inherit; font-size: 0.8rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.gw-postal-action:disabled { color: var(--text-muted); cursor: not-allowed; }
+.gw-postal-status { grid-column: 1 / -1; color: var(--navy-deep); font-size: 0.8rem; }
+.gw-postal-status--error { color: var(--error); }
 .gw-status { color: var(--text-muted); font-size: 0.9rem; }
 .gw-load-error { display: grid; justify-items: start; gap: 10px; }
 .gw-actions { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -98,9 +103,29 @@
 @media (max-width: 600px) {
   .gw-grid { grid-template-columns: minmax(0, 1fr); }
   .gw-actions .btn { flex: 1 1 100%; }
-  .grievance-stepper { overflow-x: auto; }
-  .grievance-stepper__list { display: flex; min-width: 520px; gap: 0; }
-  .grievance-stepper__item { flex: 1 0 104px; }
+  .grievance-stepper { padding: 12px; }
+  .grievance-stepper__current { display: grid; gap: 2px; margin-bottom: 8px; color: var(--navy-deep); }
+  .grievance-stepper__current strong { font-size: 0.88rem; }
+  .grievance-stepper__current span { color: var(--text-muted); font-size: 0.8rem; }
+  .grievance-stepper__list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-width: 0; }
+  .grievance-stepper__item {
+    display: grid;
+    min-height: 44px;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: 9px;
+    text-align: left;
+  }
+  .grievance-stepper__item::before {
+    top: -4px;
+    right: auto;
+    left: 15px;
+    width: 2px;
+    height: calc(100% + 4px);
+  }
+  .grievance-stepper__circle { width: 30px; height: 30px; }
+  .grievance-stepper__label { padding: 0; font-size: 0.82rem; }
 }
 
 /* Step 2: Category & Department - grouped sections, identified department, counters */

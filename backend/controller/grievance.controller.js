@@ -619,7 +619,7 @@ const getGrievanceHistory = async (req, res, next) => {
             return res.status(403).json({ message: "You are not authorized to view this grievance audit." });
         }
         const history = await StatusHistory.find({ grievanceId: grievance._id })
-            .populate("changedBy", "name role email")
+            .populate("changedBy", "name role")
             .sort({ createdAt: -1 });
         return res.json({
             referenceNumber: grievance.referenceNumber,

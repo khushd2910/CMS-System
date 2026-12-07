@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  MessageSquareText,
   UserCheck,
   ScrollText,
   Users,
@@ -19,6 +20,7 @@ import PortalLayout from "../components/layout/PortalLayout";
 import Alert from "../components/ui/Alert";
 import AdminActivityLogs from "./admin/AdminActivityLogs";
 import AdminAnnouncements from "./admin/AdminAnnouncements";
+import AdminContactMessages from "./admin/AdminContactMessages";
 import AdminDepartments from "./admin/AdminDepartments";
 import AdminGrievances from "./admin/AdminGrievances";
 import AdminManagers from "./admin/AdminManagers";
@@ -35,6 +37,7 @@ const SECTIONS = [
   { id: "officers", label: "Officer Management", icon: UserCheck },
   { id: "reports", label: "Reports", icon: BarChart3 },
   { id: "announcements", label: "Announcements", icon: Megaphone },
+  { id: "contact-messages", label: "Contact Messages", icon: MessageSquareText },
   { id: "activity", label: "Activity Logs", icon: ScrollText },
 ];
 
@@ -44,7 +47,7 @@ const NAV_ITEMS = [
   { key: "inReviewGrievances", label: "In Review", icon: Activity, variant: "navy" },
   { key: "inProgressGrievances", label: "In Progress", icon: ClipboardList, variant: "teal" },
   { key: "resolvedGrievances", label: "Resolved", icon: CheckCircle2, variant: "green" },
-  { key: "overdueGrievances", label: "Overdue", icon: AlertTriangle, variant: "red" },
+  { key: "overdueGrievances", label: "Open 7+ Days", icon: AlertTriangle, variant: "red" },
 ];
 
 const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Admin Dashboard" }];
@@ -94,7 +97,7 @@ function Overview({ summary, loading, onNavigate }) {
         <div><Users size={18} aria-hidden="true" /><strong>{stats?.citizens ?? "—"}</strong><span>Citizens</span></div>
         <div><Building2 size={18} aria-hidden="true" /><strong>{stats?.departments ?? "—"}</strong><span>Departments</span></div>
         <div><Users size={18} aria-hidden="true" /><strong>{stats?.managers ?? "—"}</strong><span>Department Managers</span></div>
-        <div><Clock3 size={18} aria-hidden="true" /><span>Overdue means open for {summary?.overdueThresholdDays ?? 7}+ days</span></div>
+        <div><Clock3 size={18} aria-hidden="true" /><span>Age indicator only; no approved SLA is configured ({summary?.overdueThresholdDays ?? 7}+ days)</span></div>
       </section>
 
       <div className="admin-overview-grid">
@@ -176,7 +179,7 @@ function Overview({ summary, loading, onNavigate }) {
         )}
         {overdueCases.length > 0 && (
           <section className="admin-panel admin-alert-list" aria-labelledby="overdue-list-title">
-            <h2 id="overdue-list-title">Overdue open cases</h2>
+            <h2 id="overdue-list-title">Open {summary?.overdueThresholdDays ?? 7}+ days (attention list)</h2>
             {overdueCases.map((item) => (
               <button type="button" key={item._id} onClick={() => onNavigate("grievances")}>
                 <strong>{item.referenceNumber}</strong>
@@ -251,6 +254,7 @@ export default function AdminDashboard() {
           {activeSection === "officers" && <AdminOfficers />}
           {activeSection === "reports" && <AdminReports />}
           {activeSection === "announcements" && <AdminAnnouncements />}
+          {activeSection === "contact-messages" && <AdminContactMessages />}
           {activeSection === "activity" && <AdminActivityLogs />}
           <div className="admin-dashboard__footer-note">National Grievance Redressal Portal · Administrative workspace</div>
         </main>

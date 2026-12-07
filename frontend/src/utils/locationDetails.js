@@ -1,5 +1,5 @@
 // Helpers for Step 3 (Location Details): checking the answers and building a short summary.
-import { LOCATION_LIMITS, LOCATION_TYPES, PIN_PREFIXES } from "../config/locationDetails";
+import { LOCATION_LIMITS, LOCATION_TYPES } from "../config/locationDetails";
 
 const PIN_PATTERN = /^[1-9]\d{5}$/; // Indian PIN codes are six digits and never start with 0
 
@@ -26,10 +26,6 @@ export function validateLocationDetails(form, locations) {
 
   const pinCode = clean(form.pinCode);
   if (pinCode && !PIN_PATTERN.test(pinCode)) found.pinCode = "Enter a valid 6-digit PIN code.";
-  if (pinCode && PIN_PATTERN.test(pinCode) && PIN_PREFIXES[form.district] && !PIN_PREFIXES[form.district].some((prefix) => pinCode.startsWith(prefix))) {
-    found.pinCode = "Enter a PIN code that belongs to the selected district.";
-  }
-
   if (clean(form.landmark).length > LOCATION_LIMITS.landmarkMax) found.landmark = `Use ${LOCATION_LIMITS.landmarkMax} characters or fewer.`;
   if (clean(form.additionalDetails).length > LOCATION_LIMITS.additionalDetailsMax) {
     found.additionalDetails = `Use ${LOCATION_LIMITS.additionalDetailsMax} characters or fewer.`;
@@ -38,17 +34,22 @@ export function validateLocationDetails(form, locations) {
   return found;
 }
 
-// One readable line of the location, without repeating a word (a city and its district are often the same).
+const normalizeSummaryText = (value) => String(value || "")
+  .normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ")
+  .trim();
+
 export function formatLocationSummary(form, state) {
-  const seen = new Set();
   const parts = [form.address, form.landmark && `Near ${form.landmark.trim()}`, form.locality, form.villageOrWard, form.cityOrTaluka, form.district, state]
     .map((part) => String(part || "").trim())
-    .filter((part) => {
-      const key = part.toLowerCase();
-      if (!part || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    .reduce((collected, part) => {
+      const key = normalizeSummaryText(part);
+      if (!key || collected.some((existing) => ` ${normalizeSummaryText(existing)} `.includes(` ${key} `))) return collected;
+      collected.push(part);
+      return collected;
+    }, []);
   const text = parts.join(", ");
   return form.pinCode?.trim() ? `${text} - ${form.pinCode.trim()}` : text;
 }

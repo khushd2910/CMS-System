@@ -5,6 +5,7 @@ const {
     listAttachments,
     uploadAttachment,
     deleteAttachment,
+    authorizeAttachmentUpload,
     upload,
 } = require("../controller/attachment.controller");
 
@@ -14,6 +15,7 @@ router.get("/grievances/:id/attachments", authenticate, listAttachments);
 router.post(
     "/grievances/:id/attachments",
     authenticate,
+    authorizeAttachmentUpload,
     attachmentUploadLimiter,
     upload.single("file"),
     uploadAttachment

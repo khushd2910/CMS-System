@@ -41,7 +41,7 @@
 .home-card span:last-child { color: var(--text-muted); font-size: 0.92rem; line-height: 1.45; }
 .home-card__icon { display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border-radius: 50%; background: var(--cream); color: var(--navy); }
 
-.home-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.home-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .home-step { display: grid; gap: 6px; align-content: start; padding: 16px 16px 18px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .home-step strong { color: var(--navy); }
 .home-step span:last-child { color: var(--text-muted); font-size: 0.92rem; line-height: 1.45; }
@@ -57,9 +57,6 @@
 .home-about__block { padding: 16px 18px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .home-about__block h3 { display: flex; align-items: center; gap: 8px; color: var(--burgundy); font-size: 1.05rem; margin-bottom: 8px; }
 .home-about__block p { line-height: 1.55; }
-
-.home-helpline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; background: var(--cream); border: 1px solid var(--cream-line); border-radius: var(--radius-lg); color: var(--navy-deep); }
-.home-helpline svg { flex: 0 0 auto; }
 
 @media (max-width: 900px) {
   .home-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

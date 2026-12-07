@@ -18,9 +18,7 @@ export default function PortalFooter() {
             </li>
           ))}
         </ul>
-        <p className="portal-footer__legal">
-          © {new Date().getFullYear()} Grievance Redressal Portal. For help, call the helpline: 1947.
-        </p>
+        <p className="portal-footer__legal">© {new Date().getFullYear()} Grievance Redressal Portal.</p>
       </div>
     </footer>
   );

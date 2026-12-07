@@ -36,6 +36,7 @@ const login = async (email) => {
 };
 
 let passed = 0;
+const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const check = async (name, fn) => {
     try { await fn(); passed++; console.log(`  ok   ${name}`); }
     catch (e) { console.log(`  FAIL ${name}\n       ${e.message}`); process.exitCode = 1; }
@@ -75,7 +76,18 @@ const check = async (name, fn) => {
     console.log("Creating grievances (priority fix)");
     let g1;
     await check("citizen-supplied priority is ignored; department request is only a hint", async () => {
-        const r = await call("POST", "/api/grievances", T.a, { title: "Water pipe leak", description: "A water pipe has burst near the main road and is causing flooding for nearby residents", category: "Water Supply", priority: "urgent", requestedDepartmentId: String(water._id), departmentId: String(water._id) });
+        const r = await call("POST", "/api/grievances", T.a, {
+            title: "Water pipe leak",
+            description: "A water pipe has burst near the main road and is causing flooding for nearby residents",
+            category: "Water Supply",
+            priority: "urgent",
+            requestedDepartmentId: String(water._id),
+            departmentId: String(water._id),
+            declarations: { truth: true, review: true },
+            categoryDetails: { subcategory: "Water Leakage", incidentDate: yesterday },
+            incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
+            location: { address: "10 Main Road", state: "Gujarat", city: "Bavla", postalCode: "382220" },
+        });
         assert.equal(r.status, 201);
         g1 = r.body.grievance;
         assert.equal(g1.priority, "medium");
@@ -91,13 +103,22 @@ const check = async (name, fn) => {
         assert.equal(r.status, 403);
     });
     await check("the server rejects bad grievance input (browser checks are not enough)", async () => {
-        const good = { title: "Broken streetlight", description: "The streetlight on my road has not worked for a week", category: "Electricity" };
+        const good = {
+            title: "Broken streetlight",
+            description: "The streetlight on my road has not worked for a week",
+            category: "Electricity",
+            declarations: { truth: true, review: true },
+            incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
+            location: { address: "10 Main Road", city: "Bavla", state: "Gujarat", postalCode: "382220" },
+        };
         const bad = async (change) => (await call("POST", "/api/grievances", T.a, { ...good, ...change })).status;
         assert.equal(await bad({ title: "Hi" }), 400, "title too short");
         assert.equal(await bad({ title: "x".repeat(121) }), 400, "title too long");
         assert.equal(await bad({ description: "too short" }), 400, "description too short");
         assert.equal(await bad({ description: "d".repeat(5001) }), 400, "description too long");
+        assert.equal(await bad({ description: "d".repeat(2001) }), 400, "description exceeds the citizen form limit");
         assert.equal(await bad({ category: "Made up" }), 400, "unknown category");
+        assert.equal(await bad({ declarations: undefined }), 400, "submission declarations are required");
         assert.equal(await bad({ title: { $gt: "" } }), 400, "title must be text");
         assert.equal(await bad({ requestedDepartmentId: "not-an-id" }), 400, "department id format");
         assert.equal(await bad({ location: "Ahmedabad" }), 400, "location must be an object");
@@ -207,12 +228,22 @@ const check = async (name, fn) => {
         const h = (await call("GET", `/api/grievances/${g1._id}/history`, T.mw)).body.history;
         assert.deepEqual(h.map((x) => x.newStatus).reverse(), ["submitted", "assigned", "in_progress", "resolved", "closed"]);
         assert.ok(h.every((x) => x.changedBy?.role));
+        const citizenHistory = (await call("GET", `/api/grievances/${g1._id}/history`, T.a)).body.history;
+        assert.ok(citizenHistory.every((x) => x.changedBy?.email === undefined), "citizens do not receive staff email addresses");
     });
 
     console.log("Admin review, rejection, reassignment, priority");
     let g2;
     await check("admin: submitted -> under_review -> rejected (remarks required)", async () => {
-        g2 = (await call("POST", "/api/grievances", T.b, { title: "Noise complaint", description: "Loud noise every night from a factory is disturbing nearby residents and families", category: "Other" })).body.grievance;
+        g2 = (await call("POST", "/api/grievances", T.b, {
+            title: "Noise complaint",
+            description: "Loud noise every night from a factory is disturbing nearby residents and families",
+            category: "Other",
+            declarations: { truth: true, review: true },
+            categoryDetails: { subcategory: "Unlisted Issue", otherDetails: "Industrial noise after hours" },
+            incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
+            location: { address: "10 Main Road", city: "Bavla", state: "Gujarat" },
+        })).body.grievance;
         const s = (to, r) => call("PATCH", `/api/grievances/${g2._id}/status`, T.admin, { status: to, remarks: r });
         assert.equal((await s("under_review")).status, 200);
         assert.equal((await s("rejected")).status, 400);
@@ -220,7 +251,14 @@ const check = async (name, fn) => {
         assert.equal((await s("under_review")).status, 400);
     });
     await check("reassignment needs remarks, resets to assigned, old manager loses access", async () => {
-        const g3 = (await call("POST", "/api/grievances", T.b, { title: "Road repair", description: "Large potholes on the road near the school are creating a serious safety risk", category: "Roads and Infrastructure" })).body.grievance;
+        const g3 = (await call("POST", "/api/grievances", T.b, {
+            title: "Road repair",
+            description: "Large potholes on the road near the school are creating a serious safety risk",
+            category: "Roads and Infrastructure",
+            declarations: { truth: true, review: true },
+            incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
+            location: { address: "10 Main Road", city: "Bavla", state: "Gujarat" },
+        })).body.grievance;
         const assign = (dep, remarks) => call("PATCH", `/api/grievances/${g3._id}/assign-department`, T.admin, { departmentId: String(dep._id), remarks });
         assert.equal((await assign(water)).status, 200);
         assert.equal((await call("PATCH", `/api/grievances/${g3._id}/status`, T.mw, { status: "in_progress" })).status, 200);
@@ -234,7 +272,15 @@ const check = async (name, fn) => {
         assert.match(last.details, /from Water Supply to Public Works/);
     });
     await check("priority: admin and own-department manager can change it, logged in history", async () => {
-        const g4 = (await call("POST", "/api/grievances", T.a, { title: "Priority test", description: "A grievance used to test priority changes through the staff workflow", category: "Other" })).body.grievance;
+        const g4 = (await call("POST", "/api/grievances", T.a, {
+            title: "Priority test",
+            description: "A grievance used to test priority changes through the staff workflow",
+            category: "Other",
+            declarations: { truth: true, review: true },
+            categoryDetails: { subcategory: "Unlisted Issue", otherDetails: "A priority change test" },
+            incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
+            location: { address: "10 Main Road", city: "Bavla", state: "Gujarat" },
+        })).body.grievance;
         assert.equal((await call("PATCH", `/api/grievances/${g4._id}/priority`, T.admin, { priority: "urgent" })).status, 200);
         assert.equal((await call("PATCH", `/api/grievances/${g4._id}/priority`, T.admin, { priority: "urgent" })).status, 400);
         assert.equal((await call("PATCH", `/api/grievances/${g4._id}/priority`, T.admin, { priority: "critical" })).status, 400);

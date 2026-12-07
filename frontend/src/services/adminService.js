@@ -52,6 +52,10 @@ export const adminService = {
   deleteAnnouncement: (id) =>
     request(`/admin/announcements/${encodeURIComponent(id)}`, { method: "DELETE", auth: true }),
   announcementHistory: (params) => request(`/admin/announcements/history${queryString(params)}`, { auth: true }),
+  contactMessages: (params) => request(`/admin/contact-messages${queryString(params)}`, { auth: true }),
+  contactMessage: (id) => request(`/admin/contact-messages/${encodeURIComponent(id)}`, { auth: true }),
+  updateContactMessage: (id, payload) =>
+    request(`/admin/contact-messages/${encodeURIComponent(id)}`, { method: "PATCH", auth: true, body: payload }),
   // Reports & Analytics (admin only). Dates are YYYY-MM-DD; the server validates them again.
   report: (params) => request(`/admin/reports${queryString(params)}`, { auth: true }),
   // CSV / PDF downloads are not JSON, so they use fetch directly (still with the login token). Resolves a Blob.

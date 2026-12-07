@@ -15,7 +15,7 @@ import PortalLayout from "../components/layout/PortalLayout";
 import Button from "../components/ui/Button";
 import AnnouncementsPanel from "../components/public/AnnouncementsPanel";
 import { useAuth } from "../context/AuthContext";
-import { citizenService } from "../services/citizenService";
+import { citizenService, notifyNotificationsUpdated } from "../services/citizenService";
 
 const BREADCRUMB = [{ label: "Home", to: "/citizen/dashboard" }, { label: "Citizen Dashboard" }];
 const METRICS = [
@@ -79,6 +79,7 @@ export default function CitizenDashboard() {
     if (!notification.isRead) {
       try {
         await citizenService.markNotificationRead(notification._id);
+        notifyNotificationsUpdated();
         setDashboard((current) => current && ({
           ...current,
           unreadCount: Math.max(0, current.unreadCount - 1),

@@ -5,13 +5,13 @@ import {
   CATEGORIES, DEPARTMENT_REQUIRED, INCIDENT_MAX_AGE_YEARS, NATURE_OF_GRIEVANCE, OTHER_CATEGORY, OTHER_DETAILS_MIN,
   OTHER_SUBCATEGORIES, SUBCATEGORIES,
 } from "../config/grievanceCategories";
-import { incidentDateLimits } from "./categoryDepartment";
+import { incidentDateLimits, isValidDateInput } from "./categoryDepartment";
 import { JURISDICTION_STATE, LOCATION_TYPES } from "../config/locationDetails";
 import { LOCATIONS } from "../data/locations";
-import { validateDescriptionMedia, formatIncidentDate } from "./descriptionMedia";
+import { validateDescriptionMedia } from "./descriptionMedia";
 import { validateLocationDetails } from "./locationDetails";
 
-export const BACKEND_DESCRIPTION_MAX = 5000; // backend/utils/grievance-input.js LIMITS.descriptionMax
+export const BACKEND_DESCRIPTION_MAX = 2000; // backend/utils/grievance-input.js LIMITS.descriptionMax
 
 export function composeDescription(draft) {
   return String(draft.categoryDepartment?.description || "").trim();
@@ -48,7 +48,7 @@ export function buildSubmission(draft, files) {
   }
   if (category.incidentDate) {
     const { min, max } = incidentDateLimits();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(category.incidentDate) || Number.isNaN(Date.parse(category.incidentDate))) {
+    if (!isValidDateInput(category.incidentDate)) {
       problems.push({ step: 2, message: "Enter a valid incident date." });
     } else if (category.incidentDate > max) {
       problems.push({ step: 2, message: "The date of incident cannot be in the future." });
@@ -97,7 +97,7 @@ export function buildSubmission(draft, files) {
       subcategory: category.subcategory,
       otherDetails: category.otherDetails,
       natureOfGrievance: category.natureOfGrievance,
-      incidentDate: category.incidentDate ? formatIncidentDate(category.incidentDate) : undefined,
+      incidentDate: category.incidentDate || undefined,
     },
     incidentLocation: {
       district: location.district,

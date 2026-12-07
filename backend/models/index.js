@@ -14,4 +14,5 @@ module.exports = {
     OfficerAssignment: require("./officer-assignment.model"),
     Escalation: require("./escalation.model"),
     Counter: require("./counter.model"),
+    ContactMessage: require("./contact-message.model"),
 };

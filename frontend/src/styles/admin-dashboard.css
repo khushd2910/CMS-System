@@ -803,6 +803,76 @@
   margin-top: 17px;
 }
 
+.contact-inbox__filter,
+.contact-inbox__detail > label {
+  display: grid;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.contact-inbox__filter select,
+.contact-inbox__detail select {
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+.contact-inbox__grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
+  gap: 18px;
+}
+.contact-inbox__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact-inbox__list button {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.contact-inbox__list button.is-selected { border-color: var(--navy); background: #edf3fa; }
+.contact-inbox__list span,
+.contact-inbox__list small { color: var(--text-muted); font-size: 0.75rem; }
+.contact-inbox__list small { text-transform: capitalize; }
+.contact-inbox__detail {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+}
+.contact-inbox__detail h3 { color: var(--navy); font-size: 1rem; }
+.contact-inbox__detail dl { display: grid; gap: 6px; margin: 0; font-size: 0.82rem; }
+.contact-inbox__detail dl > div { display: grid; grid-template-columns: 72px 1fr; gap: 8px; }
+.contact-inbox__detail dt { color: var(--text-muted); }
+.contact-inbox__detail dd { overflow-wrap: anywhere; }
+.contact-inbox__message {
+  padding: 12px;
+  border-radius: var(--radius);
+  background: #fff;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.contact-inbox__detail textarea { min-height: 110px; resize: vertical; }
+.contact-inbox__empty { align-self: center; }
+.contact-inbox__notice { padding: 9px 12px; border-radius: var(--radius); background: #eef9f1; color: #24633d; }
+
 @media (max-width: 1100px) {
   .admin-dashboard {
     grid-template-columns: 190px minmax(0, 1fr);
@@ -1136,4 +1206,9 @@ p.admin-detail__missing { margin-top: 6px; font-size: 0.85rem; }
   .admin-log-filters__grid { grid-template-columns: minmax(0, 1fr); }
   .admin-log-field--wide { grid-column: auto; }
   .admin-log-filters__actions .btn { flex: 1 1 100%; }
+}
+
+@media (max-width: 600px) {
+  .contact-inbox__grid { grid-template-columns: 1fr; }
+  .contact-inbox__filter { width: 100%; }
 }

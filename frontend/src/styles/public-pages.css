@@ -81,8 +81,29 @@
 .info-notice svg { flex: none; margin-top: 2px; color: var(--navy); }
 .info-notice p { margin: 0; }
 
+.contact-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  max-width: 760px;
+  margin-top: 16px;
+}
+.contact-form__message { grid-column: 1 / -1; display: grid; gap: 6px; }
+.contact-form__message textarea { min-height: 140px; resize: vertical; }
+.contact-form > .btn { justify-self: start; }
+.contact-form__notice {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #a8d7b6;
+  border-radius: var(--radius);
+  background: #edf8f0;
+  color: #155d2d;
+}
+
 @media (max-width: 600px) {
   .info-hero, .info-section { padding: 18px 16px 20px; }
   .info-hero__title { font-size: 1.5rem; }
   .info-toc ul { flex-direction: column; }
+  .contact-form { grid-template-columns: 1fr; }
+  .contact-form__message { grid-column: auto; }
 }

@@ -90,8 +90,7 @@ export const NATURE_OF_GRIEVANCE = [
   "Other",
 ];
 
-// Field limits. The title and description maximums must stay within the backend limits
-// (backend/utils/grievance-input.js: title 5-120, description 20-5000); the server checks them again.
+// Field limits mirror backend/utils/grievance-input.js; the server checks them again.
 export const TITLE_MIN = 5;
 export const TITLE_MAX = 120;
 export const DESCRIPTION_MIN = 50;

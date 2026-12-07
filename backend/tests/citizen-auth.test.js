@@ -58,7 +58,7 @@ const registration = (overrides = {}) => ({
         district: "Ahmedabad",
         cityOrTaluka: "Bavla",
         line: "10 Main Road",
-        pinCode: "380001",
+        pinCode: "382220",
     },
     termsAccepted: true,
     ...overrides,
@@ -134,7 +134,7 @@ const check = async (name, fn) => {
                 district: "Ahmedabad",
                 cityOrTaluka: "Bavla",
                 line: "12 Updated Road",
-                pinCode: "380001",
+                pinCode: "382220",
             },
         }, undefined, citizenToken);
         assert.equal(response.status, 200);
@@ -150,6 +150,10 @@ const check = async (name, fn) => {
             address: { state: "Gujarat", district: "Ahmedabad", cityOrTaluka: "Bavla", line: "Road", pinCode: "bad" },
         }, undefined, citizenToken);
         assert.equal(invalid.status, 400);
+        const invalidDistrict = await call("PATCH", "/api/auth/me", {
+            address: { state: "Gujarat", district: "Unknown District", cityOrTaluka: "Bavla", line: "12 Updated Road", pinCode: "382220" },
+        }, undefined, citizenToken);
+        assert.equal(invalidDistrict.status, 400);
     });
     await check("staff accounts are refused on the citizen login endpoint", async () => {
         const wrong = await citizenLogin({ identifier: "citizen@t.in", password: "incorrect" });
@@ -186,6 +190,8 @@ const check = async (name, fn) => {
             registration({ email: "bad-email" }),
             registration({ address: undefined }),
             registration({ address: { state: "Gujarat", district: "Ahmedabad", cityOrTaluka: "Bavla", line: "Road" } }),
+            registration({ address: { state: "Gujarat", district: "Unknown District", cityOrTaluka: "Bavla", line: "10 Main Road", pinCode: "382220" } }),
+            registration({ address: { state: "Gujarat", district: "Ahmedabad", cityOrTaluka: "Unknown City", line: "10 Main Road", pinCode: "382220" } }),
             registration({ termsAccepted: false }),
             registration({ password: "weak" }),
         ]) {

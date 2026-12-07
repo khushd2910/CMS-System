@@ -1,5 +1,5 @@
-// Government of India's Local Government Directory: Gujarat's 34 districts and 265 talukas.
-// Other states remain limited sample data.
+// Dropdown choices for the currently configured jurisdiction. The Gujarat entries must be kept in sync
+// with backend/utils/location-rules.js; other state entries are registration-form samples, not India-wide coverage.
 // The registration form uses this as { State: { District: ["City / Taluka", ...] } }.
 export const LOCATIONS = {
   Gujarat: {

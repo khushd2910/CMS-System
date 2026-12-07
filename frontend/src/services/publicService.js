@@ -4,4 +4,5 @@ import { request } from "./apiClient";
 export const publicService = {
   // { totalGrievances, resolvedGrievances, pendingGrievances, departments, generatedAt } - counts only.
   stats: () => request("/public/stats"),
+  submitContactMessage: (payload) => request("/contact", { method: "POST", body: payload }),
 };

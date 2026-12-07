@@ -11,17 +11,16 @@ import {
   History,
   LifeBuoy,
   Megaphone,
-  Phone,
   Search,
   Target,
   Eye,
+  ListChecks,
 } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import AnnouncementsPanel from "../../components/public/AnnouncementsPanel";
 import { OrgPlaceholderBlock } from "../../components/public/InfoBlocks";
 import { useAuth } from "../../context/AuthContext";
 import { homePathForRole } from "../../config/auth.config";
-import { PORTAL_INFO } from "../../config/portalInfo";
 import { BENEFITS, OBJECTIVES, PURPOSE_TEXT } from "../../config/aboutContent";
 import { publicService } from "../../services/publicService";
 
@@ -34,15 +33,17 @@ const SERVICES = [
   { icon: Search, title: "Track Grievance", text: "Check the status of a grievance with its reference number.", to: "/citizen/track" },
   { icon: History, title: "My Grievances", text: "See every grievance you have submitted and its history.", to: "/citizen/grievances" },
   { icon: Bell, title: "Notifications", text: "Read updates about your grievances.", to: "/citizen/notifications" },
-  { icon: Megaphone, title: "Public Announcements", text: "Read the latest notices published by the portal.", to: "/#announcements", anchor: true },
-  { icon: LifeBuoy, title: "Citizen Support", text: "Helpline and help with using the portal.", to: "/contact" },
+  { icon: Megaphone, title: "Public Announcements", text: "Read notices published by the portal.", to: "/announcements" },
+  { icon: ListChecks, title: "Grievance Guidelines", text: "Review what to include and how to attach supporting documents.", to: "/services#submission-guidelines" },
+  { icon: LifeBuoy, title: "Help and Support", text: "Contact the portal team for assistance.", to: "/contact" },
 ];
 
 const STEPS = [
   { title: "Register or Login", text: "Create a citizen account with a verified email address, or sign in." },
   { title: "Submit Grievance", text: "Describe the problem, choose the category and location, and attach documents if you have any." },
-  { title: "Grievance Reviewed by Department", text: "The grievance is assigned to the concerned department and handled by its manager." },
-  { title: "Track Progress and Receive Resolution", text: "Follow every status change in your account until the grievance is resolved." },
+  { title: "Department Review and Assignment", text: "A portal administrator reviews the submission and assigns it to a department." },
+  { title: "Grievance Processing", text: "The department manager reviews the grievance and records progress updates." },
+  { title: "Resolution and Tracking", text: "Follow status changes and the resolution from your account." },
 ];
 
 const STAT_ITEMS = [
@@ -92,6 +93,7 @@ function PortalStatistics() {
 export default function Home() {
   const { status, user } = useAuth();
   const signedInStaff = status === "authenticated" && user?.role && user.role !== "citizen";
+  const signedInCitizen = status === "authenticated" && user?.role === "citizen";
 
   return (
     <PortalLayout title="Home" breadcrumb={[{ label: "Home" }]}>
@@ -106,6 +108,11 @@ export default function Home() {
           <div className="home-hero__actions">
             {signedInStaff ? (
               <Link className="btn btn--primary home-btn-light" to={homePathForRole(user.role)}>Go to your dashboard</Link>
+            ) : signedInCitizen ? (
+              <>
+                <Link className="btn btn--primary home-btn-light" to="/citizen/dashboard">Open Dashboard</Link>
+                <Link className="btn btn--secondary home-btn-outline" to="/citizen/grievances/new/personal-details">Submit a Grievance</Link>
+              </>
             ) : (
               <>
                 <Link className="btn btn--primary home-btn-light" to="/citizen/grievances/new">Submit a Grievance</Link>
@@ -126,21 +133,13 @@ export default function Home() {
         <section className="home-section" aria-labelledby="home-services-title">
           <h2 className="home-section__title" id="home-services-title">Important Services</h2>
           <ul className="home-cards">
-            {SERVICES.map(({ icon: Icon, title, text, to, anchor }) => (
+            {SERVICES.map(({ icon: Icon, title, text, to }) => (
               <li key={title}>
-                {anchor ? (
-                  <a className="home-card" href="#announcements">
-                    <span className="home-card__icon" aria-hidden="true"><Icon size={24} /></span>
-                    <strong>{title}</strong>
-                    <span>{text}</span>
-                  </a>
-                ) : (
-                  <Link className="home-card" to={to}>
-                    <span className="home-card__icon" aria-hidden="true"><Icon size={24} /></span>
-                    <strong>{title}</strong>
-                    <span>{text}</span>
-                  </Link>
-                )}
+                <Link className="home-card" to={to}>
+                  <span className="home-card__icon" aria-hidden="true"><Icon size={24} /></span>
+                  <strong>{title}</strong>
+                  <span>{text}</span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -198,12 +197,6 @@ export default function Home() {
           </p>
         </section>
 
-        {/* G. Helpline (the footer below carries About Us / Services / Policies / Contact Us) */}
-        <section className="home-helpline" aria-label="Helpline">
-          <Phone size={20} aria-hidden="true" />
-          <span>Need help? Call the helpline: <a href={`tel:${PORTAL_INFO.helpline}`}><strong>{PORTAL_INFO.helpline}</strong></a>.
-            {" "}Other contact details are on the <Link to="/contact">Contact Us</Link> page.</span>
-        </section>
       </div>
     </PortalLayout>
   );

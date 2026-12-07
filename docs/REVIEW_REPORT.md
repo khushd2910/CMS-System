@@ -9,19 +9,21 @@ Test environment: MongoDB 7.0 started locally and used only through a database n
 
 | # | Area | Finding | Category |
 |---|------|---------|----------|
-| 1 | Roles | Three-role model is consistent in backend and frontend route guards. **The Department Manager dashboard is still a placeholder page** (`ManagerDashboard.jsx`), so managers cannot yet do their work in the UI although the backend supports it. | Gap (next step) |
-| 2 | Escalation | Overdue (7 days, open statuses) and urgent grievances are detected and counted. The dashboard showed only counts, with **no list of overdue cases**. No escalation action exists (by design). | A fixed (list) / B (escalation) |
-| 3 | Priority | Stored values `low/medium/high/urgent`. Wireframe says "Critical". Labels were shown raw (`urgent`) in selects and some badges. | A fixed (labels) / B (rename) |
-| 4 | Public pages | About, Services, Policies, Contact used the `ComingSoon` placeholder. | A fixed / C (official text) |
-| 5 | Audit | Citizen sign-in/registration not recorded; activation vs deactivation not distinguishable; audit model could be updated/deleted by application code; no record-level search; no retention policy. | A fixed / B (retention) |
-| 6 | Security | A deactivated **citizen** could still receive a token at sign-in (every later request then failed with 401). No HSTS header. No warning for a weak production `JWT_SECRET`. | A fixed |
+| 1 | Roles | Three login roles remain consistent. The Department Manager dashboard and grievance, officer-work, escalation-record and reporting screens are implemented. Officer records can be assigned work but Officers do not log in. | Implemented; separate Officer login remains policy-dependent |
+| 2 | Escalation | The system records manager escalations and shows oldest open cases at the 7-day age threshold. This is an attention indicator, not an approved SLA. Escalations still have no recipient or response workflow. | A fixed (list / wording) / B (recipient and escalation policy) |
+| 3 | Priority | Stored values are `low/medium/high/urgent`; labels now render consistently. The wireframe's "Critical" wording still needs product approval. | A fixed / B (rename) |
+| 4 | Public pages | About, Services, Policies and Contact are implemented. The contact form is now connected to a rate-limited endpoint and administrator inbox. Official organisation details and policy text are still placeholders. | A fixed / C (official text) |
+| 5 | Audit | Citizen sign-in/registration, account activation changes, append-only protection and record-level search are implemented. Retention remains indefinite unless an approved period is configured; no automatic deletion is performed. | A fixed / B (retention duration) |
+| 6 | Security | Deactivated citizens cannot receive a token. Production HTTPS HSTS and weak production `JWT_SECRET` warnings are implemented. | A fixed |
 | 7 | Security (open) | See section 10. |  |
 
 ## 2. Issues fixed (Category A)
 
 * Public pages built (About, Services, Policies, Contact) with real, existing links and facts taken from the code (upload rules, limits, security measures). No invented official data.
+* Public contact messages now have server-side field validation, a per-visitor rate limit, administrator-only list/detail/update routes, an administrator inbox and audit logging when a message is updated.
+* Demo helpline, support email and postal address values were removed; public pages now clearly indicate that official details must be supplied.
 * Consistent priority display label (`priorityLabel`) used in the admin list, filter, detail badge, selector and confirmation dialogs. Stored values unchanged.
-* Admin dashboard now lists the oldest overdue open grievances (previously only a count).
+* Admin dashboard now lists older open grievances. The seven-day indicator is labelled as attention/age, not as an approved SLA.
 * Audit trail: new events `citizen_login` (success / failure / blocked), `citizen_registered`, `user_status_changed` (activated / deactivated); append-only guard on the model; extra indexes; filters `targetType` and `targetId`; defensive scrubbing of secrets in log text.
 * Deactivated citizens no longer receive a session token at sign-in (same generic "Invalid email or password." answer as staff).
 * HSTS header (production + HTTPS requests only) and a start-up warning for a short or placeholder `JWT_SECRET` in production.
@@ -45,19 +47,18 @@ Checks performed (code + **Verified** by `npm test` (33) and `test:scope` (27)):
 
 **What Department Managers do today (backend):** accept a case (`assigned → in_progress`), resolve with remarks, close, send a resolved case back to `in_progress`, change priority, add/remove evidence while the case is open, receive assignment notifications. **Admins** triage (`submitted → under_review`, reject with remarks) and assign/reassign departments.
 
-**Separate Officer role?** Not supported by the current design. The `officer` role, the officer-assignment field and officer routes were removed on purpose (`CHANGES.md`). The three-role implementation is internally consistent (enum in `user.model.js`, rules in `grievance-rules.js`, routes, frontend config). I did **not** reintroduce Officers.
+**Separate Officer login?** Not supported by the current login design. Officer directory records, assignments, work distribution and manager performance reporting are implemented, but Officer is not a login role. I did **not** add an Officer sign-in or dashboard.
 
-**If Officers are approved, expect to change:**
+**If Officer logins are approved, expected changes:**
 
-* `models/user.model.js` (role enum + officer belongs to a department), `models/grievance.model.js` (`assignedOfficerId` + index `{assignedOfficerId, status}`).
-* `utils/grievance-rules.js` (`TRANSITIONS`, `canAccessGrievance`, `getGrievanceListScope`), `controller/grievance.controller.js` (assign-officer endpoint, history action `officer_assigned`), `controller/auth.controller.js` (officer login), `routes/*`, `controller/admin.controller.js` (officer management), `utils/audit.js` (new events), `scripts/seed.js`.
-* Frontend: `config/auth.config.js`, `App.jsx`, an officer login page and dashboard, admin screens for assigning officers.
-* Database: role enum change, new grievance field, migration for existing data; update tests.
+* Add an Officer login role and account provisioning, then define department/grievance access boundaries and allowed actions.
+* Add the corresponding authentication routes, protected UI and migration; reuse existing Officer directory and assignment records where possible.
+* Update authorization, audit coverage and tests before exposing Officer work screens.
 
 ## 4. Issue 2 – Escalation
 
-**Exists today:** open grievances ≥ 7 days old count as **overdue** (`OVERDUE_DAYS`, based on `createdAt`); urgent open grievances are counted as "Escalation Alerts" and the five oldest are listed; overdue count shown on the dashboard. **Added now:** list of the five oldest overdue cases.
-**Missing:** any way to escalate, escalation levels, notifications, history. There is no `escalated` status and status rules were not changed.
+**Exists today:** managers can create append-only escalation records for eligible grievances; records include remarks and snapshots, and are listed in the manager escalation screens. The admin/manager dashboards show open cases at the seven-day age threshold, explicitly as an attention indicator rather than an approved SLA.
+**Missing:** recipient/authority, escalation levels, notifications to a receiving authority, and an admin response/return workflow. Escalation records do not change grievance status, and there is no `escalated` status.
 
 **Recommended design (needs approval – nothing implemented):**
 
@@ -82,7 +83,7 @@ Checks performed (code + **Verified** by `npm test` (33) and `test:scope` (27)):
 | Citizen submission form | no priority field (backend ignores it, defaults to `medium`) |
 | Admin list / filter / detail / selector | previously raw lowercase value; now `Low, Medium, High, Urgent` |
 | Dashboard | "Escalation Alerts" / "Urgent open cases" use `urgent` |
-| Manager dashboard | not built yet |
+| Manager dashboard | implemented: department grievances, progress monitoring, officer work distribution, escalation records and department reports |
 | Reports | no priority breakdown |
 | Wireframe | "Critical" |
 
@@ -92,7 +93,7 @@ Checks performed (code + **Verified** by `npm test` (33) and `test:scope` (27)):
 
 New files: `pages/public/AboutUs.jsx`, `Services.jsx`, `Policies.jsx`, `ContactUs.jsx`, `components/public/InfoBlocks.jsx`, `config/portalInfo.js`, `styles/public-pages.css`; routes updated in `App.jsx`.
 Responsive (auto-fit grids, single column ≤ 600 px), same navy/cream theme, skip-link/headings/landmarks via the shared layout.
-**Contact form:** not built. The backend has no contact-message endpoint, and a fake submission was explicitly forbidden. Proposed API for approval: `POST /api/contact` (public, CAPTCHA + rate limit, fields name, email, subject, message ≤ 2000 chars), new `ContactMessage` collection, email to the support mailbox, audit event, admin list view.
+**Contact form:** implemented as `POST /api/contact`, limited to five submissions per visitor per 15 minutes. Administrators can list, open and update contact messages in the Contact Messages dashboard section. No email response is sent because an official support mailbox has not been supplied.
 
 ## 7. Issue 5 – Audit log
 
@@ -108,9 +109,10 @@ Checked (code + tests):
 | Not editable by the app | **now enforced** at model level (update/delete/replace/save-existing throw); no API route exists |
 | Not logged (unchanged, deliberate in `CHANGES.md`) | forgot-password requests, reads/searches, citizen grievance views |
 
-**Retention recommendation (no deletion implemented – approval needed):**
+**Retention state (duration/deletion approval still needed):**
 
-* Retention: commonly 1–3 years online, then archive; the real period must come from the organisation's legal/records policy.
+* `GET /api/admin/audit-retention` reports whether retention is indefinite or a positive `AUDIT_LOG_RETENTION_DAYS` value is configured. The default is indefinite.
+* Automatic deletion is disabled; the duration must come from the organisation's legal/records policy.
 * Archiving: scheduled export of rows older than the online period to compressed, hashed files in write-once storage; delete from the live collection only after export is verified. Alternatively a MongoDB TTL index on `createdAt` once the period is approved (deletes without archive – only if the policy allows).
 * Access: admins read-only (existing); consider a distinct "auditor" capability later; no role can edit.
 * Search: filters by event, outcome, role, user, identifier, target type/id, date range (all available).
@@ -137,11 +139,13 @@ All run against a local MongoDB 7.0 and database `cms_test`; nothing touched any
 | `npm run test:staff` | 25 checks passed |
 | `npm run test:session` | 9 checks passed |
 | `npm run test:audit` (new) | 18 checks passed |
-| `frontend: npm test` | 9 + 5 + 3 checks passed |
-| `frontend: vite build` | built successfully |
+| `npm run test:contacts` | passed (contact validation, response rules and rate limit) |
+| `backend: npm run test:all` | passed, including database-backed suites |
+| `frontend: npm test` | 67 checks passed |
+| `frontend: vite build` | built successfully; reports a 714 kB JS chunk and an ineffective dynamic import |
 | frontend ESLint | **not run** (dependencies missing) |
 
-Changes to existing tests: `staff-login.test.js` now clears its test database through the native driver (the model refuses deletes by design); `test:all` now also runs `test:scope` and `test:audit`. No browser/E2E tests exist.
+`test:all` includes the contact-message checks. No browser/E2E tests exist.
 
 ## 10. Remaining security and reliability risks
 
@@ -152,19 +156,18 @@ Changes to existing tests: `staff-login.test.js` now clears its test database th
 5. The audit guard is application-level only (section 7).
 6. No backup/restore procedure or scripts in the repository; MongoDB connection has no retry/reconnect handling at start-up (server exits if the first connection fails).
 7. Forgot-password requests and citizen read actions are not audited (deliberate, unchanged).
-8. No automated browser tests; manager UI missing.
+8. No automated browser tests. SMTP and Cloudinary integrations still need deployment-environment checks.
 9. Email-change does not sign out existing sessions.
 
 ## 11. Approval needed / missing information
 
-**Category B (approval required):** reintroducing Department Officer; `escalated` status or escalation levels; automatic escalation and SLA length; renaming `urgent` to `critical` (or showing "Critical"); audit retention period and deletion/archiving; contact-message API; session revocation on logout.
+**Category B (approval required):** adding a separate Officer login; escalation recipient/levels and response workflow; automatic escalation and SLA length; renaming `urgent` to `critical` (or showing "Critical"); audit retention period and deletion/archiving; session revocation on logout.
 
 **Category C (organisation must supply):** organisation name; support email, telephone and postal address; office hours; grievance/nodal officer details; official privacy policy; official terms and conditions; data retention statement. These appear as dashed "To be provided by the organisation" boxes; fill them in `frontend/src/config/portalInfo.js` (text for the policy/terms sections must be added to `Policies.jsx`).
 
 ## 12. Recommended next steps
 
-1. Build the Department Manager dashboard (list/filter department grievances, status actions using `allowedTransitions`, priority, evidence).
-2. Get decisions for section 11 (Category B) and fill the Category C data.
-3. Add rate limiting and token revocation on logout; move shared stores (CAPTCHA, limiters) to MongoDB or Redis before running several servers.
-4. Add backup/restore documentation and scheduled backups; add DB-level permissions for `auditlogs`.
-5. Add browser-based end-to-end tests for login, submission and dashboards, and install/run ESLint in CI.
+1. Get decisions for section 11 (Category B) and fill the Category C data.
+2. Add token revocation on logout; move shared in-memory CAPTCHA and rate-limit stores to MongoDB or Redis before running several servers.
+3. Add backup/restore documentation and scheduled backups; add DB-level permissions for `auditlogs`.
+4. Add browser-based end-to-end tests for login, submission and dashboards, and install/run ESLint in CI.

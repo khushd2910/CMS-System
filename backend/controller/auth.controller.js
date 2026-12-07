@@ -20,7 +20,7 @@ const {
 } = require("../utils/login-throttle");
 const { recordAudit, normalizeIdentifier, clientIp } = require("../utils/audit");
 const { passwordPolicyError } = require("../utils/password");
-const { LOCATIONS, PIN_PREFIXES } = require("../utils/location-rules");
+const { LOCATIONS } = require("../utils/location-rules");
 
 const publicUser = (user) => ({
     id: user._id,
@@ -67,6 +67,13 @@ const deliverVerification = ({ email, name, code }) =>
 
 const GENDERS = ["male", "female", "other", "prefer_not_to_say"];
 const clean = (value) => (typeof value === "string" ? value.trim() : "");
+const gujaratLocationError = (address) => {
+    if (address.state !== "Gujarat") return null;
+    const cities = LOCATIONS.Gujarat[address.district];
+    if (!cities) return "District is not valid for Gujarat.";
+    if (!cities.includes(address.cityOrTaluka)) return "City or taluka is not valid for the selected district.";
+    return null;
+};
 
 const authResponse = (user) => ({
     user: publicUser(user),
@@ -157,14 +164,8 @@ const register = async (req, res, next) => {
         if (!/^[1-9]\d{5}$/.test(normalizedAddress.pinCode)) {
             return res.status(400).json({ message: "PIN code must be 6 digits." });
         }
-        if (normalizedAddress.state === "Gujarat" && LOCATIONS.Gujarat[normalizedAddress.district]) {
-            if (!LOCATIONS.Gujarat[normalizedAddress.district].includes(normalizedAddress.cityOrTaluka)) {
-                return res.status(400).json({ message: "City or taluka is not valid for the selected district." });
-            }
-            if (PIN_PREFIXES[normalizedAddress.district] && !PIN_PREFIXES[normalizedAddress.district].some((prefix) => normalizedAddress.pinCode.startsWith(prefix))) {
-                return res.status(400).json({ message: "PIN code does not match the selected district." });
-            }
-        }
+        const locationError = gujaratLocationError(normalizedAddress);
+        if (locationError) return res.status(400).json({ message: locationError });
         if (termsAccepted !== true) {
             return res.status(400).json({
                 message: "You must accept the Terms and Conditions and Privacy Policy to register.",
@@ -605,6 +606,8 @@ const updateCitizenProfile = async (req, res, next) => {
             if (!/^[1-9]\d{5}$/.test(address.pinCode)) {
                 return res.status(400).json({ message: "PIN code must be 6 digits." });
             }
+            const locationError = gujaratLocationError(address);
+            if (locationError) return res.status(400).json({ message: locationError });
             if (Object.values(address).some((value) => value.length > 250)) {
                 return res.status(400).json({ message: "Address fields must be 250 characters or fewer." });
             }

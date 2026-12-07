@@ -33,6 +33,7 @@ import AboutUs from "./pages/public/AboutUs";
 import Services from "./pages/public/Services";
 import Policies from "./pages/public/Policies";
 import ContactUs from "./pages/public/ContactUs";
+import PublicAnnouncements from "./pages/public/PublicAnnouncements";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuth } from "./context/AuthContext";
 import { ADMIN_LOGIN_PATH, ADMIN_PORTAL_ROLES, MANAGER_LOGIN_PATH, MANAGER_PORTAL_ROLES } from "./config/auth.config";
@@ -180,6 +181,7 @@ export default function App() {
       <Route path="/services" element={<Services />} />
       <Route path="/policies" element={<Policies />} />
       <Route path="/contact" element={<ContactUs />} />
+      <Route path="/announcements" element={<PublicAnnouncements />} />
       <Route path="*" element={<ComingSoon title="Page Not Found" />} />
     </Routes>
   );

@@ -36,7 +36,7 @@ const CATEGORIES = [
     "Government Employee Services",
     "Other Government Services",
     "Other",
-    // Older name, still accepted so the existing single-page form and saved grievances keep working.
+    // Legacy value retained for existing records and API compatibility.
     "Sanitation",
 ];
 

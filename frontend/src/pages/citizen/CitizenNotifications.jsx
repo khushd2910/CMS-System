@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import PortalLayout from "../../components/layout/PortalLayout";
-import { citizenService } from "../../services/citizenService";
+import { citizenService, notifyNotificationsUpdated } from "../../services/citizenService";
 
 const formatDate = (value) => value
   ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
@@ -36,6 +36,7 @@ export default function CitizenNotifications() {
     setErrorMessage("");
     try {
       await citizenService.markAllNotificationsRead();
+      notifyNotificationsUpdated();
       await loadNotifications();
     } catch (error) {
       setErrorMessage(error.message || "Could not mark notifications as read.");
@@ -48,12 +49,23 @@ export default function CitizenNotifications() {
     if (!notification.isRead) {
       try {
         await citizenService.markNotificationRead(notification._id);
+        notifyNotificationsUpdated();
       } catch (error) {
         setErrorMessage(error.message || "Could not update this notification.");
         return;
       }
     }
     if (notification.grievanceId?._id) navigate(`/citizen/grievances/${notification.grievanceId._id}`);
+  }
+
+  async function markOneRead(notificationId) {
+    try {
+      await citizenService.markNotificationRead(notificationId);
+      notifyNotificationsUpdated();
+      await loadNotifications();
+    } catch (error) {
+      setErrorMessage(error.message || "Could not update this notification.");
+    }
   }
 
   const notifications = result?.notifications || [];
@@ -95,7 +107,7 @@ export default function CitizenNotifications() {
                   {notification.grievanceId?._id ? (
                     <button type="button" className="citizen-inline-link" onClick={() => openNotification(notification)}>View grievance</button>
                   ) : !notification.isRead ? (
-                    <button type="button" className="citizen-inline-link" onClick={() => citizenService.markNotificationRead(notification._id).then(loadNotifications).catch((error) => setErrorMessage(error.message))}>
+                    <button type="button" className="citizen-inline-link" onClick={() => markOneRead(notification._id)}>
                       Mark as read
                     </button>
                   ) : null}
