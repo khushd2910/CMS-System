@@ -177,6 +177,7 @@ export default function App() {
       <Route path="/register" element={<CitizenRegister />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password/:token" element={<ResetPassword />} />
+      <Route path="/staff-reset-password/:token" element={<ResetPassword staffMode />} />
       <Route path="/about" element={<AboutUs />} />
       <Route path="/services" element={<Services />} />
       <Route path="/policies" element={<Policies />} />

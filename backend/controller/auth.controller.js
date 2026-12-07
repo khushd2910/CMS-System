@@ -10,7 +10,7 @@ const {
     sendEmailChangeVerificationEmail,
     sendEmailChangedNoticeEmail,
 } = require("../utils/email");
-const { createCaptcha, verifyCaptcha } = require("../utils/captcha");
+const { createCaptcha, verifyHumanChallenge } = require("../utils/captcha");
 const {
     getLockStatus,
     getCitizenLockStatus,
@@ -21,6 +21,8 @@ const {
 const { recordAudit, normalizeIdentifier, clientIp } = require("../utils/audit");
 const { passwordPolicyError } = require("../utils/password");
 const { LOCATIONS } = require("../utils/location-rules");
+const { consumeEmailRequest } = require("../utils/email-request-limiter");
+const ACCESS_TOKEN_TTL = "30m";
 
 const publicUser = (user) => ({
     id: user._id,
@@ -32,7 +34,7 @@ const publicUser = (user) => ({
 
 const createToken = (user) =>
     jwt.sign({ userId: user._id.toString(), role: user.role, tv: user.tokenVersion || 0 }, getSecret(), {
-        expiresIn: process.env.JWT_EXPIRES_IN || "1d",
+        expiresIn: ACCESS_TOKEN_TTL,
     });
 
 // A real bcrypt hash compared against when the account does not exist, so a missing account
@@ -40,6 +42,26 @@ const createToken = (user) =>
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
 
 const smtpConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+const requireValidCaptcha = async (req, res, onFailure) => {
+    const result = await verifyHumanChallenge({
+        id: req.body?.captchaId,
+        answer: req.body?.captchaAnswer,
+        ip: clientIp(req),
+    });
+    if (result.unavailable) {
+        res.status(503).json({
+            message: "CAPTCHA verification is unavailable. Please try again later.",
+            code: "CAPTCHA_UNAVAILABLE",
+        });
+        return false;
+    }
+    if (!result.verified) {
+        if (onFailure) await onFailure();
+        res.status(400).json({ message: "CAPTCHA verification failed.", code: "CAPTCHA_INVALID" });
+        return false;
+    }
+    return true;
+};
 const EMAIL_PATTERN = /^[^\s@]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
 
 // The citizen sign-in accepts email addresses only.
@@ -51,7 +73,14 @@ const identifierQuery = (identifier) => {
 
 const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
 const EMAIL_CODE_MAX_ATTEMPTS = 5;
+const EMAIL_CODE_ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PENDING_REGISTRATION_TTL_MS = 24 * 60 * 60 * 1000;
+const GENERIC_EMAIL_RESPONSE_MIN_MS = 250;
+
+const waitForGenericEmailResponse = async (startedAt) => {
+    const remaining = GENERIC_EMAIL_RESPONSE_MIN_MS - (Date.now() - startedAt);
+    if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+};
 
 const newVerificationCode = () => {
     const code = crypto.randomInt(0, 1000000).toString().padStart(6, "0");
@@ -79,7 +108,7 @@ const authResponse = (user) => ({
     user: publicUser(user),
     token: createToken(user),
     tokenType: "Bearer",
-    expiresIn: process.env.JWT_EXPIRES_IN || "1d",
+    expiresIn: ACCESS_TOKEN_TTL,
 });
 
 // Citizen sign-in audit trail (event "citizen_login"). Failed attempts are already limited by the login lock-out,
@@ -114,33 +143,32 @@ const resendWaitSeconds = (key) => {
 };
 const resendAllowed = (key) => resendWaitSeconds(key) === 0;
 
-const register = async (req, res, next) => {
-    try {
-        const {
-            name, email, password,
-            dateOfBirth, gender, address, termsAccepted,
-        } = req.body || {};
+const registrationDetails = (body) => {
+    const {
+        name, email, password,
+        dateOfBirth, gender, address, termsAccepted,
+    } = body || {};
         const normalizedName = clean(name);
         const normalizedEmail = clean(email).toLowerCase();
         if (normalizedName.length < 2 || !/\p{L}/u.test(normalizedName)) {
-            return res.status(400).json({ message: "Name must be at least 2 characters." });
+            return { error: "Name must be at least 2 characters." };
         }
         if (!normalizedEmail) {
-            return res.status(400).json({ message: "Email address is required." });
+            return { error: "Email address is required." };
         }
         if (typeof password !== "string") {
-            return res.status(400).json({ message: "Password is required." });
+            return { error: "Password is required." };
         }
         if (!EMAIL_PATTERN.test(normalizedEmail)) {
-            return res.status(400).json({ message: "A valid email address is required." });
+            return { error: "A valid email address is required." };
         }
         const passwordError = passwordPolicyError(password);
         if (passwordError) {
-            return res.status(400).json({ message: passwordError });
+            return { error: passwordError };
         }
 
         if (!address || typeof address !== "object" || Array.isArray(address)) {
-            return res.status(400).json({ message: "Address is required." });
+            return { error: "Address is required." };
         }
         const normalizedAddress = {
             state: clean(address.state),
@@ -157,107 +185,115 @@ const register = async (req, res, next) => {
             !normalizedAddress.cityOrTaluka ||
             !normalizedAddress.line
         ) {
-            return res.status(400).json({
-                message: "State, district, city or taluka, and complete address are required.",
-            });
+            return { error: "State, district, city or taluka, and complete address are required." };
         }
         if (!/^[1-9]\d{5}$/.test(normalizedAddress.pinCode)) {
-            return res.status(400).json({ message: "PIN code must be 6 digits." });
+            return { error: "PIN code must be 6 digits." };
         }
         const locationError = gujaratLocationError(normalizedAddress);
-        if (locationError) return res.status(400).json({ message: locationError });
+        if (locationError) return { error: locationError };
         if (termsAccepted !== true) {
-            return res.status(400).json({
-                message: "You must accept the Terms and Conditions and Privacy Policy to register.",
-            });
+            return { error: "You must accept the Terms and Conditions and Privacy Policy to register." };
         }
 
         const profile = { address: normalizedAddress, termsAccepted: true, termsAcceptedAt: new Date() };
         if (clean(dateOfBirth)) {
             const dob = new Date(dateOfBirth);
             if (Number.isNaN(dob.getTime()) || dob > new Date()) {
-                return res.status(400).json({ message: "Date of birth is not valid." });
+                return { error: "Date of birth is not valid." };
             }
             profile.dateOfBirth = dob;
         }
         if (clean(gender)) {
-            if (!GENDERS.includes(gender)) return res.status(400).json({ message: "Gender is not valid." });
+            if (!GENDERS.includes(gender)) return { error: "Gender is not valid." };
             profile.gender = gender;
         }
 
-        if (await User.exists({ email: normalizedEmail })) {
-            return res.status(409).json({
-                message: "An account with this email address already exists.",
-                code: "EMAIL_EXISTS",
-            });
-        }
+    return {
+        details: {
+            email: normalizedEmail,
+            name: normalizedName,
+            password,
+            ...profile,
+        },
+    };
+};
+
+const genericRegistrationResponse = {
+    message: "If this email address can be registered, check your inbox for a verification code.",
+    requiresVerification: true,
+    requiresEmailVerification: true,
+};
+
+const register = async (req, res, next) => {
+    const startedAt = Date.now();
+    try {
+        const { details, error } = registrationDetails(req.body);
+        if (error) return res.status(400).json({ message: error });
+        const { email: normalizedEmail } = details;
+        if (!(await requireValidCaptcha(req, res))) return;
         if (!smtpConfigured()) {
             return res.status(503).json({
                 message: "Email service is not available. Please try again later.",
                 code: "EMAIL_UNAVAILABLE",
             });
         }
-        if (!resendAllowed(`${clientIp(req)}|registration|${normalizedEmail}`)) {
-            return res.status(429).json({
-                message: "Too many verification requests. Please try again later.",
-                code: "EMAIL_RATE_LIMITED",
-            });
+        const emailLimit = await consumeEmailRequest(normalizedEmail, "registration", clientIp(req));
+        const existingUser = await User.exists({ email: normalizedEmail });
+        if (emailLimit.allowed && !existingUser) {
+            const emailVerification = newVerificationCode();
+            const now = new Date();
+            const update = {
+                $set: {
+                    verificationCodeHash: emailVerification.hash,
+                    verificationExpires: emailVerification.expires,
+                    expiresAt: new Date(now.getTime() + PENDING_REGISTRATION_TTL_MS),
+                },
+                $setOnInsert: { email: normalizedEmail, verificationAttempts: 0 },
+                $unset: {
+                    name: 1,
+                    password: 1,
+                    dateOfBirth: 1,
+                    gender: 1,
+                    address: 1,
+                    termsAccepted: 1,
+                    termsAcceptedAt: 1,
+                },
+            };
+            const attemptLimit = {
+                $or: [
+                    { verificationAttempts: { $lt: EMAIL_CODE_MAX_ATTEMPTS } },
+                    { verificationAttempts: { $exists: false } },
+                ],
+            };
+            let pending;
+            try {
+                pending = await PendingRegistration.findOneAndUpdate(
+                    { email: normalizedEmail, ...attemptLimit },
+                    update,
+                    { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
+                );
+            } catch (updateError) {
+                if (updateError.code !== 11000) throw updateError;
+                pending = await PendingRegistration.findOneAndUpdate(
+                    { email: normalizedEmail, ...attemptLimit },
+                    update,
+                    { returnDocument: "after", runValidators: true }
+                );
+                if (!pending) return res.status(202).json(genericRegistrationResponse);
+            }
+            if (pending) {
+                deliverVerification({
+                    email: pending.email,
+                    name: "Citizen",
+                    code: emailVerification.code,
+                }).catch((deliveryError) => {
+                    console.error(`Verification email delivery failed (${deliveryError.code || "SMTP_ERROR"}).`);
+                });
+            }
         }
-        const emailVerification = newVerificationCode();
-        const registrationDetails = {
-            email: normalizedEmail,
-            name: normalizedName,
-            password: await bcrypt.hash(password, 12),
-            ...profile,
-        };
-        if (clean(dateOfBirth)) registrationDetails.dateOfBirth = new Date(dateOfBirth);
-        if (clean(gender)) registrationDetails.gender = gender;
-        const update = {
-            $set: {
-                verificationCodeHash: emailVerification.hash,
-                verificationExpires: emailVerification.expires,
-                verificationAttempts: 0,
-                expiresAt: new Date(Date.now() + PENDING_REGISTRATION_TTL_MS),
-            },
-            $setOnInsert: registrationDetails,
-            $unset: { verifiedAt: "" },
-        };
-        let pending;
-        try {
-            pending = await PendingRegistration.findOneAndUpdate(
-                { email: normalizedEmail },
-                update,
-                { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
-            );
-        } catch (error) {
-            if (error.code !== 11000) throw error;
-            pending = await PendingRegistration.findOneAndUpdate(
-                { email: normalizedEmail },
-                update,
-                { returnDocument: "after", runValidators: true }
-            );
-            if (!pending) throw error;
-        }
-
-        try {
-            await deliverVerification({
-                email: pending.email,
-                name: pending.name,
-                code: emailVerification.code,
-            });
-        } catch (error) {
-            console.error(`Verification email delivery failed (${error.code || "SMTP_ERROR"}).`);
-            return res.status(503).json({
-                message: "Registration is not complete because the verification email could not be sent. Request a new code to continue.",
-                code: "EMAIL_DELIVERY_FAILED",
-                requiresEmailVerification: true,
-            });
-        }
-        return res.status(202).json({
-            message: "Enter the code sent to your email to finish creating your account.",
-            requiresVerification: true,
-            requiresEmailVerification: true,
-        });
+        await waitForGenericEmailResponse(startedAt);
+        return res.status(202).json(genericRegistrationResponse);
     } catch (error) {
         return next(error);
     }
@@ -268,7 +304,7 @@ const login = async (req, res, next) => {
         // "email" remains accepted for clients predating the identifier field.
         const raw = req.body?.identifier ?? req.body?.email;
         const identifier = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-        const { password, captchaId, captchaAnswer } = req.body || {};
+        const { password } = req.body || {};
         if (!identifier || typeof password !== "string" || !password) {
             return res.status(400).json({ message: "Email and password are required." });
         }
@@ -284,30 +320,18 @@ const login = async (req, res, next) => {
                 retryAfterSeconds: lock.retryAfterSeconds,
             });
         }
-        if (!verifyCaptcha(captchaId, captchaAnswer)) {
+        if (!(await requireValidCaptcha(req, res, async () => {
             await recordCitizenLoginAttempt({ ip, identifier, reason: "captcha_failed" });
             await auditCitizenLogin(req, "failure", "captcha_failed", identifier);
-            return res.status(400).json({ message: "CAPTCHA verification failed.", code: "CAPTCHA_INVALID" });
-        }
+        }))) return;
 
         const query = identifierQuery(identifier);
         const user = query ? await User.findOne(query).select("+password") : null;
-        const pending = !user && query
-            ? await PendingRegistration.findOne({ ...query, expiresAt: { $gt: new Date() } }).select("+password")
-            : null;
-        const passwordOk = await bcrypt.compare(password, user?.password || pending?.password || DUMMY_HASH);
+        const passwordOk = await bcrypt.compare(password, user?.password || DUMMY_HASH);
 
         // This is the CITIZEN sign-in. Admin and manager accounts have their own endpoints (with CAPTCHA),
         // so here they get exactly the same answer as a wrong password: nothing reveals that the account
         // exists or what role it has.
-        if (pending && passwordOk) {
-            await clearCitizenPairFailures({ ip, identifier });
-            await auditCitizenLogin(req, "failure", "email_not_verified", identifier);
-            return res.status(403).json({
-                message: "Please verify your email address to finish creating your account.",
-                code: "EMAIL_NOT_VERIFIED",
-            });
-        }
         if (!user || !passwordOk || user.role !== "citizen") {
             await recordCitizenLoginAttempt({ ip, identifier, reason: "invalid_credentials" });
             await auditCitizenLogin(req, "failure", "invalid_credentials", identifier);
@@ -350,8 +374,10 @@ const verifyEmailCode = async (req, res, next) => {
         }
 
         const pending = await PendingRegistration.findOne({ email, expiresAt: { $gt: new Date() } })
-            .select("+password +verificationCodeHash +verificationExpires +verificationAttempts");
+            .select("+verificationCodeHash +verificationExpires +verificationAttempts");
         if (pending) {
+            const { details, error: detailsError } = registrationDetails(req.body);
+            if (detailsError || details.email !== email) return res.status(400).json(invalidResponse);
             const storedHash = pending.verificationCodeHash;
             const attempts = Number.isInteger(pending.verificationAttempts) ? pending.verificationAttempts : 0;
             const expires = pending.verificationExpires;
@@ -396,24 +422,21 @@ const verifyEmailCode = async (req, res, next) => {
             let user;
             try {
                 user = await User.create({
-                    name: pending.name,
+                    name: details.name,
                     email: pending.email,
-                    password: pending.password,
+                    password: await bcrypt.hash(details.password, 12),
                     role: "citizen",
-                    dateOfBirth: pending.dateOfBirth,
-                    gender: pending.gender,
-                    address: pending.address,
-                    termsAccepted: pending.termsAccepted,
-                    termsAcceptedAt: pending.termsAcceptedAt,
+                    dateOfBirth: details.dateOfBirth,
+                    gender: details.gender,
+                    address: details.address,
+                    termsAccepted: true,
+                    termsAcceptedAt: details.termsAcceptedAt,
                     emailVerified: true,
                 });
             } catch (error) {
                 if (error.code === 11000) {
                     await PendingRegistration.deleteOne({ _id: pending._id });
-                    return res.status(409).json({
-                        message: "An account with this email address already exists.",
-                        code: "EMAIL_EXISTS",
-                    });
+                    return res.status(400).json(invalidResponse);
                 }
                 throw error;
             }
@@ -430,10 +453,19 @@ const verifyEmailCode = async (req, res, next) => {
 
         // Existing accounts created before verification was required may still finish their legacy flow.
         const user = await User.findOne({ email, role: "citizen", emailVerified: false })
-            .select("+emailVerificationTokenHash +emailVerificationExpires +emailVerificationAttempts");
+            .select("+emailVerificationTokenHash +emailVerificationExpires +emailVerificationAttempts +emailVerificationAttemptWindowExpires");
         const storedHash = user?.emailVerificationTokenHash;
         const expires = user?.emailVerificationExpires;
-        const attempts = Number.isInteger(user?.emailVerificationAttempts) ? user.emailVerificationAttempts : 0;
+        let attempts = Number.isInteger(user?.emailVerificationAttempts) ? user.emailVerificationAttempts : 0;
+        let attemptWindowExpires = user?.emailVerificationAttemptWindowExpires;
+        if (user && attemptWindowExpires instanceof Date && attemptWindowExpires <= new Date()) {
+            await User.updateOne(
+                { _id: user._id, emailVerificationTokenHash: storedHash, emailVerificationAttemptWindowExpires: { $lte: new Date() } },
+                { $set: { emailVerificationAttempts: 0 }, $unset: { emailVerificationAttemptWindowExpires: 1 } }
+            );
+            attempts = 0;
+            attemptWindowExpires = undefined;
+        }
         if (
             !user ||
             !/^[a-f\d]{64}$/i.test(storedHash || "") ||
@@ -461,7 +493,13 @@ const verifyEmailCode = async (req, res, next) => {
                     emailVerificationExpires: { $gt: new Date() },
                     ...attemptLimit,
                 },
-                { $inc: { emailVerificationAttempts: 1 } }
+                {
+                    $inc: { emailVerificationAttempts: 1 },
+                    $set: {
+                        emailVerificationAttemptWindowExpires:
+                            attemptWindowExpires || new Date(Date.now() + EMAIL_CODE_ATTEMPT_WINDOW_MS),
+                    },
+                }
             );
             return res.status(400).json(invalidResponse);
         }
@@ -476,7 +514,11 @@ const verifyEmailCode = async (req, res, next) => {
             },
             {
                 $set: { emailVerified: true, emailVerificationAttempts: 0 },
-                $unset: { emailVerificationTokenHash: "", emailVerificationExpires: "" },
+                $unset: {
+                    emailVerificationTokenHash: "",
+                    emailVerificationExpires: "",
+                    emailVerificationAttemptWindowExpires: "",
+                },
             },
             { returnDocument: "after" }
         );
@@ -515,22 +557,30 @@ const resendVerification = async (req, res, next) => {
             });
         }
 
+        const emailLimit = await consumeEmailRequest(identifier.toLowerCase(), "registration", clientIp(req));
+        if (!emailLimit.allowed) return res.json(generic);
+
         const verification = newVerificationCode();
         const pending = await PendingRegistration.findOneAndUpdate(
-            { ...query, expiresAt: { $gt: new Date() } },
+            {
+                ...query,
+                expiresAt: { $gt: new Date() },
+                $or: [
+                    { verificationAttempts: { $lt: EMAIL_CODE_MAX_ATTEMPTS } },
+                    { verificationAttempts: { $exists: false } },
+                ],
+            },
             {
                 $set: {
                     verificationCodeHash: verification.hash,
                     verificationExpires: verification.expires,
-                    verificationAttempts: 0,
                 },
-                $unset: { verifiedAt: "" },
             },
             { returnDocument: "after" }
         );
         if (pending) {
             try {
-                await deliverVerification({ email: pending.email, name: pending.name, code: verification.code });
+                await deliverVerification({ email: pending.email, name: "Citizen", code: verification.code });
             } catch (error) {
                 console.error(`Verification email delivery failed (${error.code || "SMTP_ERROR"}).`);
                 return res.status(503).json({
@@ -540,11 +590,22 @@ const resendVerification = async (req, res, next) => {
             }
         } else {
             const user = await User.findOne(query)
-                .select("+emailVerificationTokenHash +emailVerificationExpires +emailVerificationAttempts");
+                .select("+emailVerificationTokenHash +emailVerificationExpires +emailVerificationAttempts +emailVerificationAttemptWindowExpires");
             if (user && user.role === "citizen" && user.emailVerified === false) {
+                const attempts = Number.isInteger(user.emailVerificationAttempts) ? user.emailVerificationAttempts : 0;
+                const attemptWindowExpires = user.emailVerificationAttemptWindowExpires;
+                if (attempts >= EMAIL_CODE_MAX_ATTEMPTS) {
+                    if (!(attemptWindowExpires instanceof Date)) {
+                        user.emailVerificationAttemptWindowExpires = new Date(Date.now() + EMAIL_CODE_ATTEMPT_WINDOW_MS);
+                        await user.save();
+                        return res.json(generic);
+                    }
+                    if (attemptWindowExpires > new Date()) return res.json(generic);
+                    user.emailVerificationAttempts = 0;
+                    user.emailVerificationAttemptWindowExpires = undefined;
+                }
                 user.emailVerificationTokenHash = verification.hash;
                 user.emailVerificationExpires = verification.expires;
-                user.emailVerificationAttempts = 0;
                 await user.save();
                 try {
                     await deliverVerification({ email: user.email, name: user.name, code: verification.code });
@@ -748,6 +809,7 @@ const verifyEmailChange = async (req, res, next) => {
 
         user.email = newEmail;
         user.emailVerified = true;
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
         user.pendingEmail = undefined;
         user.emailChangeTokenHash = undefined;
         user.emailChangeExpires = undefined;
@@ -783,65 +845,86 @@ const verifyEmailChange = async (req, res, next) => {
     }
 };
 
-const logout = async (req, res) => {
+const logout = async (req, res, next) => {
+    try {
     if (req.user && req.user.role !== "citizen") await recordAudit(req, { event: "staff_logout" });
-    return res.json({ message: "Logged out successfully. Remove the token from the client." });
+        await User.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 } });
+        return res.json({ message: "Logged out successfully. All existing sessions have been revoked." });
+    } catch (error) {
+        return next(error);
+    }
 };
 
-const forgotPassword = async (req, res, next) => {
+const forgotPasswordForRoles = async (req, res, next, roles, resetPath) => {
+    const startedAt = Date.now();
     try {
+        if (!(await requireValidCaptcha(req, res))) return;
         const email = typeof req.body?.email === "string"
             ? req.body.email.trim().toLowerCase()
             : "";
         const genericResponse = {
             message: "If an account exists for that email, reset instructions will be sent. If no email arrives shortly, check your spam folder or try again later.",
         };
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(202).json(genericResponse);
         if (!smtpConfigured()) {
             return res.status(503).json({
                 message: "Password reset email is temporarily unavailable. Please try again later.",
                 code: "EMAIL_UNAVAILABLE",
             });
         }
-        const retryAfterSeconds = resendWaitSeconds(`${clientIp(req)}|password-reset|${email}`);
-        if (retryAfterSeconds) {
-            res.set("Retry-After", String(retryAfterSeconds));
-            return res.status(429).json({
-                message: "Too many password reset requests. Please try again later.",
-                code: "EMAIL_RATE_LIMITED",
-                retryAfterSeconds,
-            });
-        }
-
-        const user = await User.findOne({ email }).select("+passwordResetTokenHash +passwordResetExpires");
-        if (!user) return res.status(202).json(genericResponse);
-
-        const resetToken = crypto.randomBytes(32).toString("hex");
-        const tokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
-        user.passwordResetTokenHash = tokenHash;
-        user.passwordResetExpires = new Date(Date.now() + 30 * 60 * 1000);
-        await user.save();
-
-        const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
-        const resetUrl = `${clientUrl}/reset-password/${resetToken}`;
-        try {
-            await sendPasswordResetEmail({ email: user.email, name: user.name, resetUrl });
-        } catch (error) {
-            await User.updateOne(
-                { _id: user._id, passwordResetTokenHash: tokenHash },
-                { $unset: { passwordResetTokenHash: 1, passwordResetExpires: 1 } }
-            );
-            console.error(`Password reset email failed (${error.code || "SMTP_ERROR"}).`);
+        if (!EMAIL_PATTERN.test(email)) return res.status(202).json(genericResponse);
+        const requestLimit = await consumeEmailRequest(
+            email,
+            roles.includes("citizen") ? "citizen-reset" : "staff-reset",
+            clientIp(req)
+        );
+        if (!requestLimit.allowed) {
+            await waitForGenericEmailResponse(startedAt);
             return res.status(202).json(genericResponse);
         }
 
+        const resetToken = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
+        const user = await User.findOneAndUpdate(
+            { email, role: { $in: roles } },
+            {
+                $set: {
+                    passwordResetTokenHash: tokenHash,
+                    passwordResetExpires: new Date(Date.now() + 30 * 60 * 1000),
+                },
+            },
+            { returnDocument: "after", projection: { email: 1, name: 1 } }
+        );
+
+        if (user) {
+            const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+            const resetUrl = `${clientUrl}${resetPath}/${resetToken}`;
+            setImmediate(() => {
+                sendPasswordResetEmail({ email: user.email, name: user.name, resetUrl }).catch(async (error) => {
+                    try {
+                        await User.updateOne(
+                            { _id: user._id, passwordResetTokenHash: tokenHash },
+                            { $unset: { passwordResetTokenHash: 1, passwordResetExpires: 1 } }
+                        );
+                    } catch (cleanupError) {
+                        console.error(`Password reset token cleanup failed: ${cleanupError.message}`);
+                    }
+                    console.error(`Password reset email failed (${error.code || "SMTP_ERROR"}).`);
+                });
+            });
+        }
+        await waitForGenericEmailResponse(startedAt);
         return res.status(202).json(genericResponse);
     } catch (error) {
         return next(error);
     }
 };
 
-const resetPassword = async (req, res, next) => {
+const forgotPassword = (req, res, next) =>
+    forgotPasswordForRoles(req, res, next, ["citizen"], "/reset-password");
+const forgotStaffPassword = (req, res, next) =>
+    forgotPasswordForRoles(req, res, next, ["admin", "manager"], "/staff-reset-password");
+
+const resetPasswordForRoles = async (req, res, next, roles) => {
     try {
         const token = typeof req.params.token === "string" ? req.params.token : "";
         const password = typeof req.body?.password === "string" ? req.body.password : "";
@@ -855,6 +938,7 @@ const resetPassword = async (req, res, next) => {
 
         const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
         const user = await User.findOne({
+            role: { $in: roles },
             passwordResetTokenHash: tokenHash,
             passwordResetExpires: { $gt: new Date() },
         }).select("+password +passwordResetTokenHash +passwordResetExpires");
@@ -875,11 +959,27 @@ const resetPassword = async (req, res, next) => {
     }
 };
 
+const resetPassword = (req, res, next) =>
+    resetPasswordForRoles(req, res, next, ["citizen"]);
+const resetStaffPassword = (req, res, next) =>
+    resetPasswordForRoles(req, res, next, ["admin", "manager"]);
+
 // ---------- Admin login (CAPTCHA + admin-only) ----------
 
-const getCaptcha = (req, res) => {
+const getCaptcha = (req, res, next) => {
     res.set("Cache-Control", "no-store");
-    return res.json(createCaptcha());
+    if (process.env.NODE_ENV === "production") {
+        return res.status(404).json({ message: "The local CAPTCHA is not available in production." });
+    }
+    try {
+        return res.json(createCaptcha());
+    } catch (error) {
+        if (error.code === "CAPTCHA_CAPACITY") {
+            res.set("Retry-After", "60");
+            return res.status(503).json({ message: "CAPTCHA service is temporarily busy. Please try again." });
+        }
+        return next(error);
+    }
 };
 
 // Writes ONE "blocked" row per IP + account per minute, so someone hammering a locked account
@@ -921,7 +1021,7 @@ const sendAdminOtp = async (user, code) => sendAdminLoginOtpEmail({
 // (utils/audit.js); the lock-out rules (utils/login-throttle.js) are calculated from those entries.
 const createStaffLogin = (role, invalidMessage) => async (req, res, next) => {
     try {
-        const { email, password, captchaId, captchaAnswer } = req.body || {};
+        const { email, password } = req.body || {};
         const identifier = normalizeIdentifier(email);
         if (!identifier || typeof password !== "string" || !password) {
             return res.status(400).json({ message: "Email and password are required.", code: "MISSING_FIELDS" });
@@ -940,10 +1040,9 @@ const createStaffLogin = (role, invalidMessage) => async (req, res, next) => {
 
         // The CAPTCHA is checked first and is used up whether or not it was right.
         // A wrong CAPTCHA is logged but never counts against the ACCOUNT.
-        if (!verifyCaptcha(captchaId, captchaAnswer)) {
-            await recordAudit(req, { event: "staff_login", outcome: "failure", reason: "captcha_failed", role, identifier });
-            return res.status(400).json({ message: "CAPTCHA verification failed.", code: "CAPTCHA_INVALID" });
-        }
+        if (!(await requireValidCaptcha(req, res, () =>
+            recordAudit(req, { event: "staff_login", outcome: "failure", reason: "captcha_failed", role, identifier })
+        ))) return;
 
         const user = await User.findOne({ email: identifier }).select("+password");
         const passwordOk = await bcrypt.compare(password, user ? user.password : DUMMY_HASH);
@@ -1198,8 +1297,8 @@ const adminLogin = createStaffLogin("admin", "Invalid Admin ID or Password.");
 const managerLogin = createStaffLogin("manager", "Invalid Manager ID or Password.");
 
 module.exports = {
-    register, login, getMe, logout, forgotPassword, resetPassword, getCaptcha, adminLogin, managerLogin,
-    updateCitizenProfile, logout, forgotPassword, resetPassword, getCaptcha, adminLogin, managerLogin,
+    register, login, getMe, logout, forgotPassword, forgotStaffPassword, resetPassword, resetStaffPassword,
+    getCaptcha, adminLogin, managerLogin, updateCitizenProfile,
     verifyEmailCode, resendVerification, verifyAdminLoginOtp, resendAdminLoginOtp,
     requestEmailChange, verifyEmailChange,
 };

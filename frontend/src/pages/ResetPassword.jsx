@@ -20,7 +20,7 @@ function describeError(error) {
 }
 
 // POST /api/auth/reset-password/:token. The token comes from the link in the email (30 minutes, single use).
-export default function ResetPassword() {
+export default function ResetPassword({ staffMode = false }) {
   const { token } = useParams();
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState(NO_ERRORS);
@@ -60,7 +60,7 @@ export default function ResetPassword() {
 
     setSubmitting(true);
     try {
-      await authService.resetPassword({ token, password: form.password });
+      await authService.resetPassword({ token, password: form.password, staffMode });
       setForm(EMPTY_FORM);
       setDone(true);
     } catch (error) {
@@ -86,12 +86,13 @@ export default function ResetPassword() {
             Your password has been reset. Sign in with your new password.
           </p>
           <p>
-            <Link className="link" to="/login">Go to Citizen Login</Link>
+            <Link className="link" to={staffMode ? "/admin/login" : "/login"}>
+              Go to {staffMode ? "Staff" : "Citizen"} Login
+            </Link>
           </p>
-          <p className="register-note">
-            Administrators sign in at <Link className="link" to="/admin/login">Admin Login</Link> and department
-            managers at <Link className="link" to="/manager/login">Manager Login</Link>.
-          </p>
+          {staffMode && <p className="register-note">
+            Department managers can sign in at <Link className="link" to="/manager/login">Manager Login</Link>.
+          </p>}
         </section>
       </PortalLayout>
     );
@@ -106,7 +107,13 @@ export default function ResetPassword() {
             The link is invalid, has expired, or has already been used. Request a new one to continue.
           </Alert>
           <p>
-            <Link className="link" to="/forgot-password">Request a new reset link</Link>
+            <Link
+              className="link"
+              to="/forgot-password"
+              state={staffMode ? { loginPath: "/admin/login" } : undefined}
+            >
+              Request a new reset link
+            </Link>
           </p>
         </section>
       </PortalLayout>

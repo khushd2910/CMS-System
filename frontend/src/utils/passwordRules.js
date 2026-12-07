@@ -2,6 +2,26 @@
 // Same number as backend/utils/password.js. Bytes, not characters: an emoji is 4 bytes.
 export const MAX_PASSWORD_BYTES = 72;
 export const passwordBytes = (value) => new TextEncoder().encode(value).length;
+const COMMON_PASSWORDS = new Set([
+  "password",
+  "password1",
+  "password123",
+  "passw0rd",
+  "p@ssw0rd",
+  "qwerty",
+  "qwerty123",
+  "qwertyuiop",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "abc12345",
+  "admin123",
+  "welcome1",
+  "letmein1",
+  "iloveyou1",
+  "india123",
+  "changeme1",
+]);
 
 // Registration password policy: 8 to 72 characters, with a letter, a number, and a symbol.
 export function validateNewPassword(value) {
@@ -13,5 +33,6 @@ export function validateNewPassword(value) {
   if (!/[A-Za-z]/.test(value)) return "Password must include at least one letter.";
   if (!/\d/.test(value)) return "Password must include at least one number.";
   if (!/[^A-Za-z0-9\s]/.test(value)) return "Password must include at least one symbol.";
+  if (COMMON_PASSWORDS.has(value.toLowerCase())) return "Choose a less common password.";
   return "";
 }

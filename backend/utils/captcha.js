@@ -1,4 +1,4 @@
-// Self-hosted image CAPTCHA (no third-party service, no extra packages).
+// Development-only self-hosted image CAPTCHA (production uses server-verified Turnstile).
 //
 // - The challenge text is generated and kept ON THE SERVER only (as a SHA-256 hash);
 //   the browser receives an id and an SVG image with glyphs drawn as paths, not text nodes.
@@ -11,7 +11,7 @@ const crypto = require("crypto");
 const TTL_MS = 5 * 60 * 1000;
 const MAX_ENTRIES = 5000;
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/l to avoid confusion
-const LENGTH = 4;
+const LENGTH = 6;
 const WIDTH = 150;
 const HEIGHT = 56;
 const COLOURS = ["#123a66", "#1d4f8a", "#3b2a55", "#5a1f2b"];
@@ -60,8 +60,6 @@ const sweep = () => {
     for (const [id, entry] of store) {
         if (entry.expires <= now) store.delete(id);
     }
-    // Hard cap: drop the oldest entries if someone floods the endpoint.
-    while (store.size > MAX_ENTRIES) store.delete(store.keys().next().value);
 };
 
 const rand = (min, max) => crypto.randomInt(min, max + 1);
@@ -112,6 +110,11 @@ const renderSvg = (text) => {
 
 const createImageChallenge = (text) => {
     sweep();
+    if (store.size >= MAX_ENTRIES) {
+        const error = new Error("CAPTCHA capacity is temporarily unavailable.");
+        error.code = "CAPTCHA_CAPACITY";
+        throw error;
+    }
     const id = crypto.randomBytes(16).toString("hex");
     store.set(id, { hash: hashAnswer(text), expires: Date.now() + TTL_MS });
     const image = `data:image/svg+xml;base64,${Buffer.from(renderSvg(text)).toString("base64")}`;
@@ -135,6 +138,38 @@ const verifyCaptcha = (id, answer) => {
     return given.length === expected.length && crypto.timingSafeEqual(given, expected);
 };
 
+const verifyHumanChallenge = async ({ id, answer, ip }) => {
+    if (id !== "turnstile") {
+        return {
+            verified: process.env.NODE_ENV !== "production" &&
+                (module.exports.verifyCaptcha || verifyCaptcha)(id, answer),
+        };
+    }
+
+    const secret = process.env.TURNSTILE_SECRET_KEY;
+    if (!secret) return { verified: false, unavailable: true };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+        const body = new URLSearchParams({ secret, response: answer || "" });
+        if (ip) body.set("remoteip", ip);
+        const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body,
+            signal: controller.signal,
+        });
+        if (!response.ok) return { verified: false, unavailable: true };
+        const result = await response.json();
+        return { verified: result.success === true };
+    } catch {
+        return { verified: false, unavailable: true };
+    } finally {
+        clearTimeout(timeout);
+    }
+};
+
 // Test helper only.
 const _peekForTests = (id) => store.get(id);
 const _createForTests = (text) => {
@@ -148,4 +183,4 @@ const _createForTests = (text) => {
     return createImageChallenge(answer);
 };
 
-module.exports = { createCaptcha, verifyCaptcha, _peekForTests, _createForTests };
+module.exports = { createCaptcha, verifyCaptcha, verifyHumanChallenge, _peekForTests, _createForTests };

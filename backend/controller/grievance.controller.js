@@ -36,12 +36,25 @@ const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 
 // Only the admin screen needs the citizen's phone number and saved address; everyone else keeps name + email.
 const CITIZEN_FIELDS_FOR_ADMIN = "name email contactNumber address";
+const CITIZEN_VISIBLE_HISTORY_ACTIONS = new Set(["created", "status_changed", "department_assigned"]);
 
 const withRelations = (query, citizenFields = "name email") =>
     query
         .populate("citizenId", citizenFields)
         .populate("departmentId", "name")
         .populate("requestedDepartmentId", "name");
+
+const citizenSafeHistory = (history) =>
+    history
+        .filter((entry) => CITIZEN_VISIBLE_HISTORY_ACTIONS.has(entry.action))
+        .map((entry) => ({
+            _id: entry._id,
+            action: entry.action,
+            oldStatus: entry.oldStatus,
+            newStatus: entry.newStatus,
+            createdAt: entry.createdAt,
+            changedBy: { name: entry.changedBy?.role === "citizen" ? "You" : "Portal staff" },
+        }));
 
 const createGrievance = async (req, res, next) => {
     try {
@@ -58,6 +71,19 @@ const createGrievance = async (req, res, next) => {
         ) {
             return res.status(400).json({ message: "Selected department is not active or does not exist." });
         }
+        const address = req.user.address || {};
+        values.citizenSnapshot = {
+            name: req.user.name,
+            email: req.user.email,
+            address: [
+                address.line,
+                address.villageOrWard,
+                address.cityOrTaluka,
+                address.district,
+                address.state,
+                address.pinCode,
+            ].filter(Boolean).join(", "),
+        };
 
         // The reference number is random, so two grievances could (very rarely) get the same one.
         // The database refuses the second, and we simply try again with a new number.
@@ -203,12 +229,14 @@ const buildGrievanceListFilter = async (req) => {
             { referenceNumber: { $regex: escapedSearch, $options: "i" } },
             { title: { $regex: escapedSearch, $options: "i" } },
             { description: { $regex: escapedSearch, $options: "i" } },
-            { "citizenSnapshot.name": { $regex: escapedSearch, $options: "i" } },
         ];
         if (typeof User.find === "function") {
             const matchingCitizens = await User.find({
                 role: "citizen",
-                name: { $regex: escapedSearch, $options: "i" },
+                $or: [
+                    { name: { $regex: escapedSearch, $options: "i" } },
+                    { email: { $regex: escapedSearch, $options: "i" } },
+                ],
             })
                 .select("_id")
                 .lean();
@@ -600,7 +628,7 @@ const getGrievance = async (req, res, next) => {
             .sort({ createdAt: -1 });
         return res.json({
             grievance,
-            history,
+            history: req.user.role === "citizen" ? citizenSafeHistory(history) : history,
             // The statuses THIS user may move the grievance to right now (drives the UI buttons).
             allowedTransitions: getAllowedTransitions(grievance, req.user),
         });
@@ -623,7 +651,7 @@ const getGrievanceHistory = async (req, res, next) => {
             .sort({ createdAt: -1 });
         return res.json({
             referenceNumber: grievance.referenceNumber,
-            history,
+            history: req.user.role === "citizen" ? citizenSafeHistory(history) : history,
         });
     } catch (error) {
         return next(error);

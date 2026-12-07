@@ -25,6 +25,12 @@ const attachmentSchema = new mongoose.Schema({
         required: true,
         trim: true,
     },
+    slot: {
+        type: Number,
+        min: 0,
+        max: 4,
+        select: false,
+    },
     fileType: {
         type: String,
         trim: true,
@@ -41,5 +47,9 @@ const attachmentSchema = new mongoose.Schema({
 });
 
 attachmentSchema.index({ grievanceId: 1, uploadedAt: -1 });
+attachmentSchema.index(
+    { grievanceId: 1, slot: 1 },
+    { unique: true, partialFilterExpression: { slot: { $type: "number" } } }
+);
 
 module.exports = mongoose.model("Attachment", attachmentSchema);

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 globalThis.window = { sessionStorage: mem(), localStorage: mem() };
 const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
-const { request, onSessionEnded } = await vite.ssrLoadModule("/src/services/apiClient.js");
+const { request, requestBlob, onSessionEnded } = await vite.ssrLoadModule("/src/services/apiClient.js");
 const { tokenStorage } = await vite.ssrLoadModule("/src/services/tokenStorage.js");
 const otpStorage = await vite.ssrLoadModule("/src/services/adminOtpChallengeStorage.js");
 let ended = 0;
@@ -30,7 +30,16 @@ assert.equal(ended, 1, "a 500 is not an expiry");
 globalThis.fetch = async () => { tokenStorage.set("tok-2", false); return reply(401)(); };
 await assert.rejects(request("/auth/me", { auth: true }));
 assert.equal(ended, 1, "stale 401 for an old token is ignored");
-console.log("api client expiry handling: 5 checks passed");
+
+tokenStorage.set("download-token");
+const attachmentBlob = new Blob(["private attachment"]);
+globalThis.fetch = async (url, options) => {
+  assert.match(url, /\/attachments\/attachment-id\/file$/);
+  assert.equal(options.headers.Authorization, "Bearer download-token");
+  return { ok: true, blob: async () => attachmentBlob };
+};
+assert.equal(await requestBlob("/attachments/attachment-id/file"), attachmentBlob, "downloads use an authenticated blob request");
+console.log("api client expiry handling and attachment download: 6 checks passed");
 
 const challenge = {
   challengeId: "challenge-123",

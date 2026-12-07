@@ -39,10 +39,15 @@ const { User } = require("../models");
 const { passwordPolicyError, MAX_PASSWORD_BYTES } = require("../utils/password");
 
 let server, base;
-const call = async (method, p, { token, body } = {}) => {
+let ipSequence = 1;
+const call = async (method, p, { token, body, ip } = {}) => {
     const res = await fetch(base + p, {
         method,
-        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: {
+            "Content-Type": "application/json",
+            ...(ip ? { "X-Forwarded-For": `198.51.100.${ipSequence++}` } : {}),
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json().catch(() => ({})) };
@@ -101,8 +106,12 @@ const runSeed = (extraEnv) =>
 
         const originalHost = process.env.SMTP_HOST;
         delete process.env.SMTP_HOST;
-        const unavailable = await call("POST", "/api/auth/forgot-password", { body: { email: "forgot@t.in" } });
-        const unavailableUnknown = await call("POST", "/api/auth/forgot-password", { body: { email: "unknown@t.in" } });
+        const unavailable = await call("POST", "/api/auth/staff/forgot-password", {
+            body: { email: "forgot@t.in", captchaId: "test", captchaAnswer: "GOOD" },
+        });
+        const unavailableUnknown = await call("POST", "/api/auth/staff/forgot-password", {
+            body: { email: "unknown@t.in", captchaId: "test", captchaAnswer: "GOOD" },
+        });
         process.env.SMTP_HOST = originalHost;
         assert.equal(unavailable.status, 503);
         assert.equal(unavailable.body.code, "EMAIL_UNAVAILABLE");
@@ -110,19 +119,27 @@ const runSeed = (extraEnv) =>
         assert.equal((await User.findOne({ email: "forgot@t.in" }).select("+passwordResetTokenHash")).passwordResetTokenHash, undefined);
 
         sentPasswordResetEmails.length = 0;
-        const sent = await call("POST", "/api/auth/forgot-password", { body: { email: "forgot@t.in" } });
+        const sent = await call("POST", "/api/auth/staff/forgot-password", {
+            body: { email: "forgot@t.in", captchaId: "test", captchaAnswer: "GOOD" },
+        });
         assert.equal(sent.status, 202);
+        await new Promise((resolve) => setTimeout(resolve, 20));
         assert.equal(sentPasswordResetEmails.length, 1, "the email sender finished before the response");
-        assert.match(sentPasswordResetEmails[0].resetUrl, /\/reset-password\/[a-f0-9]{64}$/);
-        const unknown = await call("POST", "/api/auth/forgot-password", { body: { email: "unknown@t.in" } });
+        assert.match(sentPasswordResetEmails[0].resetUrl, /\/staff-reset-password\/[a-f0-9]{64}$/);
+        const unknown = await call("POST", "/api/auth/staff/forgot-password", {
+            body: { email: "unknown@t.in", captchaId: "test", captchaAnswer: "GOOD" },
+        });
         assert.deepEqual(unknown, sent, "successful and unknown-address responses must match");
 
         deliverPasswordResetEmail = async () => {
             throw Object.assign(new Error("test SMTP failure"), { code: "ETEST" });
         };
-        const failed = await call("POST", "/api/auth/forgot-password", { body: { email: "forgot@t.in" } });
+        const failed = await call("POST", "/api/auth/staff/forgot-password", {
+            body: { email: "forgot@t.in", captchaId: "test", captchaAnswer: "GOOD" },
+        });
         assert.equal(failed.status, 202);
         assert.deepEqual(failed.body, sent.body, "delivery failure must not reveal that the address belongs to an account");
+        await new Promise((resolve) => setTimeout(resolve, 20));
         const afterFailure = await User.findOne({ email: "forgot@t.in" })
             .select("+passwordResetTokenHash +passwordResetExpires");
         assert.equal(afterFailure.passwordResetTokenHash, undefined);
@@ -131,16 +148,20 @@ const runSeed = (extraEnv) =>
     });
     await check("forgot-password preserves its generic response for unknown addresses and throttles requests", async () => {
         for (let attempt = 0; attempt < 5; attempt++) {
-            assert.equal((await call("POST", "/api/auth/forgot-password", {
-                body: { email: "unknown-reset@t.in" },
+            assert.equal((await call("POST", "/api/auth/staff/forgot-password", {
+                body: { email: "unknown-reset@t.in", captchaId: "test", captchaAnswer: "GOOD" },
+                ip: true,
             })).status, 202);
         }
-        const limited = await call("POST", "/api/auth/forgot-password", {
-            body: { email: "unknown-reset@t.in" },
+        const limited = await call("POST", "/api/auth/staff/forgot-password", {
+            body: { email: "unknown-reset@t.in", captchaId: "test", captchaAnswer: "GOOD" },
+            ip: true,
         });
-        assert.equal(limited.status, 429);
-        assert.equal(limited.body.code, "EMAIL_RATE_LIMITED");
-        assert.ok(limited.body.retryAfterSeconds > 0);
+        assert.equal(limited.status, 202);
+        assert.deepEqual(limited.body, (await call("POST", "/api/auth/staff/forgot-password", {
+            body: { email: "other-unknown-reset@t.in", captchaId: "test", captchaAnswer: "GOOD" },
+            ip: true,
+        })).body, "known, unknown, and rate-limited addresses receive the same response");
     });
     await check("old tokens stop working after a reset; a fresh login works", async () => {
         const oldPw = "Passw0rd1!", newPw = "Brand-New-Pw9!";
@@ -156,7 +177,8 @@ const runSeed = (extraEnv) =>
             passwordResetTokenHash: crypto.createHash("sha256").update(raw).digest("hex"),
             passwordResetExpires: new Date(Date.now() + 60000),
         });
-        assert.equal((await call("POST", `/api/auth/reset-password/${raw}`, { body: { password: newPw } })).status, 200);
+        assert.equal((await call("POST", `/api/auth/reset-password/${raw}`, { body: { password: newPw } })).status, 400);
+        assert.equal((await call("POST", `/api/auth/staff/reset-password/${raw}`, { body: { password: newPw } })).status, 200);
 
         assert.equal((await call("GET", "/api/auth/me", { token: first })).status, 401, "device 1 signed out");
         assert.equal((await call("GET", "/api/auth/me", { token: second })).status, 401, "device 2 signed out");
@@ -171,7 +193,7 @@ const runSeed = (extraEnv) =>
             passwordResetTokenHash: crypto.createHash("sha256").update(raw).digest("hex"),
             passwordResetExpires: new Date(Date.now() + 60000),
         });
-        const r = await call("POST", `/api/auth/reset-password/${raw}`, { body: { password: "Aa1!" + "x".repeat(100) } });
+        const r = await call("POST", `/api/auth/staff/reset-password/${raw}`, { body: { password: "Aa1!" + "x".repeat(100) } });
         assert.equal(r.status, 400);
     });
 

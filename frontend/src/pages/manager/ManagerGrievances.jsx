@@ -405,7 +405,7 @@ export default function ManagerGrievances() {
                           </Link>
                         </td>
                         <td className="manager-table__title">{item.title}</td>
-                        <td>{item.citizenId?.name || item.citizenSnapshot?.name || "—"}</td>
+                        <td>{item.citizenId?.name || "—"}</td>
                         <td>{formatDate(item.createdAt)}</td>
                         <td>
                           <span className={`manager-badge manager-badge--priority-${item.priority || "medium"}`}>

@@ -8,11 +8,8 @@
 // Three kinds of failure are counted separately:
 //
 //   wrong password / unknown account / wrong role   ("invalid_credentials")
-//     - LIMITS.pair    : same IP  + same account   -> 5 failures.  Reset by a successful sign-in
+//     - LIMITS.pair    : same IP  + same account   -> 5 failures. Reset by a successful sign-in
 //                        from that IP on that account, so a typo does not haunt a real user.
-//     - LIMITS.account : ANY IP   + same account   -> 20 failures. Stops guessing spread over many
-//                        IPs. Trade-off: while an attack is running the real owner is also asked
-//                        to wait. Raise the number if that happens in practice.
 //     - LIMITS.ip      : same IP, ANY account      -> 30 failures. Stops one machine trying many accounts.
 //
 //   wrong CAPTCHA   ("captcha_failed")
@@ -21,7 +18,7 @@
 const { AuditLog, LoginAttempt } = require("../models");
 
 const WINDOW_MS = 15 * 60 * 1000;
-const LIMITS = { pair: 5, account: 20, ip: 30, captcha: 20 };
+const LIMITS = { pair: 5, ip: 30, captcha: 20 };
 
 // The newest `limit` matching failures. If that many exist inside the window, the lock lasts until
 // the oldest of them is WINDOW_MS old.
@@ -50,7 +47,6 @@ const getLockStatus = async ({ ip, role, identifier }) => {
 
     const checks = [
         ["ip_account", { ...credentialFailure, role, identifier, ip }, LIMITS.pair, pairSince],
-        ["account", { ...credentialFailure, role, identifier }, LIMITS.account, windowStart],
         ["ip", { ...credentialFailure, ip }, LIMITS.ip, windowStart],
         ["captcha", { event: "staff_login", outcome: "failure", reason: "captcha_failed", ip }, LIMITS.captcha, windowStart],
     ];
@@ -68,7 +64,6 @@ const getCitizenLockStatus = async ({ ip, identifier }) => {
     const windowStart = new Date(now - WINDOW_MS);
     const checks = [
         ["ip_account", { reason: "invalid_credentials", ip, identifier }, LIMITS.pair],
-        ["account", { reason: "invalid_credentials", identifier }, LIMITS.account],
         ["ip", { reason: "invalid_credentials", ip }, LIMITS.ip],
         ["captcha", { reason: "captcha_failed", ip }, LIMITS.captcha],
     ];

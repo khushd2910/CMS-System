@@ -1,10 +1,15 @@
 const buckets = new Map();
+const MAX_BUCKETS = 100000;
 
 const makeRateLimiter = ({ windowMs, max, key }) => (req, res, next) => {
     const now = Date.now();
     const bucketKey = key(req);
     const current = buckets.get(bucketKey);
     if (!current || current.expiresAt <= now) {
+        if (buckets.size >= MAX_BUCKETS) {
+            res.set("Retry-After", "60");
+            return res.status(503).json({ message: "Request protection is temporarily unavailable. Please try again later." });
+        }
         buckets.set(bucketKey, { count: 1, expiresAt: now + windowMs });
         return next();
     }
@@ -33,4 +38,8 @@ module.exports = {
     publicStatsLimiter: makeRateLimiter({ windowMs: 60 * 1000, max: 60, key: requestKey("public-stats") }),
     contactSubmitLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 5, key: requestKey("contact-submit") }),
     attachmentUploadLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, key: requestKey("attachment-upload") }),
+    captchaLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, key: requestKey("auth-captcha") }),
+    registerLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("auth-register") }),
+    verificationLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("auth-verification") }),
+    passwordResetLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("auth-password-reset") }),
 };

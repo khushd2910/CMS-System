@@ -23,6 +23,7 @@ export default function AttachmentsPanel({
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState("");
+  const [downloadingId, setDownloadingId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
   const inputRef = useRef(null);
@@ -96,6 +97,26 @@ export default function AttachmentsPanel({
     }
   }
 
+  async function download(attachment) {
+    setDownloadingId(attachment._id);
+    setErrorMessage("");
+    try {
+      const blob = await attachmentService.download(attachment._id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attachment.fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setErrorMessage(error.message || "The file could not be downloaded.");
+    } finally {
+      setDownloadingId("");
+    }
+  }
+
   const canDelete = (attachment) =>
     canDeleteAny || (currentUserId && String(attachment.uploadedBy?._id) === String(currentUserId));
 
@@ -106,15 +127,16 @@ export default function AttachmentsPanel({
     const Icon = isImage ? ImageIcon : FileText;
     return (
       <li key={attachment._id}>
-        {detailedView && isImage && attachment.fileUrl ? (
-          <a href={attachment.fileUrl} target="_blank" rel="noopener noreferrer" aria-label={`Preview ${attachment.fileName}`}>
-            <img className="attachments__thumb" src={attachment.fileUrl} alt="" loading="lazy" />
-          </a>
-        ) : (
-          <Icon size={20} aria-hidden="true" className="attachments__icon" />
-        )}
+        <Icon size={20} aria-hidden="true" className="attachments__icon" />
         <div className="attachments__info">
-          <a href={attachment.fileUrl} target="_blank" rel="noopener noreferrer">{attachment.fileName}</a>
+          <button
+            type="button"
+            className="attachments__download"
+            onClick={() => download(attachment)}
+            disabled={downloadingId === attachment._id}
+          >
+            {downloadingId === attachment._id ? "Downloading…" : attachment.fileName}
+          </button>
           <small>
             {typeLabel(attachment.fileType)} · {attachment.uploadedBy?.name || "Portal user"}
             {attachment.uploadedBy?.role ? ` (${attachment.uploadedBy.role})` : ""} · {formatDate(attachment.uploadedAt)}
@@ -171,7 +193,7 @@ export default function AttachmentsPanel({
         <div className="attachments__upload">
           <label htmlFor={`attachment-file-${grievanceId}`}>Add a photo or PDF</label>
           <input id={`attachment-file-${grievanceId}`} ref={inputRef} type="file" accept={ACCEPT_ATTRIBUTE} onChange={chooseFile} disabled={uploading} />
-          <small>JPG, PNG, WEBP or PDF, up to 10 MB.</small>
+          <small>JPG, PNG, WEBP or PDF, up to 10 MB. Files are malware-scanned before storage.</small>
           <Button type="button" variant="secondary" loading={uploading} loadingText="Uploading…" disabled={!file} onClick={upload}>
             Upload file
           </Button>

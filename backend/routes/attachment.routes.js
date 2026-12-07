@@ -4,6 +4,7 @@ const { attachmentUploadLimiter } = require("../middleware/rate-limit");
 const {
     listAttachments,
     uploadAttachment,
+    downloadAttachment,
     deleteAttachment,
     authorizeAttachmentUpload,
     upload,
@@ -12,6 +13,7 @@ const {
 const router = express.Router();
 
 router.get("/grievances/:id/attachments", authenticate, listAttachments);
+router.get("/attachments/:id/file", authenticate, downloadAttachment);
 router.post(
     "/grievances/:id/attachments",
     authenticate,

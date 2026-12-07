@@ -97,3 +97,47 @@ export async function request(path, { method = "GET", body, auth = false, signal
   }
   return data;
 }
+
+export async function requestBlob(path, { auth = true, signal, notifyOnExpiry = true, timeoutMs = TIMEOUT_MS } = {}) {
+  const headers = { Accept: "application/octet-stream" };
+  const sentToken = auth ? tokenStorage.get() : null;
+  if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  signal?.addEventListener("abort", () => controller.abort(), { once: true });
+
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, { headers, signal: controller.signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError({
+      status: 0,
+      code: timedOut ? "TIMEOUT" : "NETWORK",
+      message: timedOut ? "The request timed out." : "Could not reach the server.",
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!response.ok) {
+    let data = null;
+    try { data = await response.json(); } catch { data = null; }
+    if (response.status === 401 && sentToken && notifyOnExpiry && tokenStorage.get() === sentToken) {
+      sessionEndedHandler?.();
+    }
+    const headerSeconds = Number(response.headers.get("Retry-After"));
+    throw new ApiError({
+      retryAfterSeconds: headerSeconds > 0 ? headerSeconds : data?.retryAfterSeconds,
+      status: response.status,
+      message: data?.message || `Request failed with status ${response.status}.`,
+      serverCode: data?.code,
+      serverData: data,
+    });
+  }
+  return response.blob();
+}

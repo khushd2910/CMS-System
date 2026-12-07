@@ -1,4 +1,4 @@
-import { ApiError, BASE_URL, request } from "./apiClient";
+import { ApiError, BASE_URL, request, requestBlob } from "./apiClient";
 import { tokenStorage } from "./tokenStorage";
 
 const UPLOAD_TIMEOUT_MS = 60000; // a 10 MB file needs longer than a normal request
@@ -6,6 +6,8 @@ const UPLOAD_TIMEOUT_MS = 60000; // a 10 MB file needs longer than a normal requ
 export const attachmentService = {
   list: (grievanceId) =>
     request(`/grievances/${encodeURIComponent(grievanceId)}/attachments?limit=100`, { auth: true }),
+  download: (attachmentId) =>
+    requestBlob(`/attachments/${encodeURIComponent(attachmentId)}/file`, { timeoutMs: UPLOAD_TIMEOUT_MS }),
   // The server reads the file from a form field named "file".
   upload: (grievanceId, file, { onProgress, signal } = {}) => {
     const form = new FormData();

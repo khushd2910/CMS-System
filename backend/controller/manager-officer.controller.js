@@ -258,7 +258,7 @@ const publicGrievance = (grievance) => ({
     status: grievance.status,
     createdAt: grievance.createdAt,
     description: cleanText(grievance.description).slice(0, 300),
-    citizenName: grievance.citizenId?.name || grievance.citizenSnapshot?.name || "",
+    citizenName: grievance.citizenId?.name || "",
 });
 
 // GET /api/manager/assignments/eligible?search=&page=&limit=

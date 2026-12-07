@@ -1,13 +1,21 @@
 const express = require("express");
 const { authenticate, requireRole } = require("../middleware/auth");
 const {
+    captchaLimiter,
+    registerLimiter,
+    verificationLimiter,
+    passwordResetLimiter,
+} = require("../middleware/rate-limit");
+const {
     register,
     login,
     getMe,
     updateCitizenProfile,
     logout,
     forgotPassword,
+    forgotStaffPassword,
     resetPassword,
+    resetStaffPassword,
     getCaptcha,
     adminLogin,
     managerLogin,
@@ -21,11 +29,11 @@ const {
 
 const router = express.Router();
 
-router.post("/register", register);
+router.post("/register", registerLimiter, register);
 router.post("/login", login);
-router.post("/verify-email", verifyEmailCode);
-router.post("/resend-verification", resendVerification);
-router.get("/captcha", getCaptcha);
+router.post("/verify-email", verificationLimiter, verifyEmailCode);
+router.post("/resend-verification", verificationLimiter, resendVerification);
+router.get("/captcha", captchaLimiter, getCaptcha);
 router.post("/admin-login", adminLogin);
 router.post("/admin-login/verify-otp", verifyAdminLoginOtp);
 router.post("/admin-login/resend-otp", resendAdminLoginOtp);
@@ -35,7 +43,9 @@ router.patch("/me", authenticate, requireRole("citizen"), updateCitizenProfile);
 router.post("/me/email-change", authenticate, requireRole("citizen"), requestEmailChange);
 router.post("/verify-email-change/:token", verifyEmailChange);
 router.post("/logout", authenticate, logout);
-router.post("/forgot-password", forgotPassword);
+router.post("/forgot-password", passwordResetLimiter, forgotPassword);
+router.post("/staff/forgot-password", passwordResetLimiter, forgotStaffPassword);
 router.post("/reset-password/:token", resetPassword);
+router.post("/staff/reset-password/:token", resetStaffPassword);
 
 module.exports = router;

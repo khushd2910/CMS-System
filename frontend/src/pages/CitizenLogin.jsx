@@ -48,7 +48,6 @@ export default function CitizenLogin() {
   const { captcha, loading: captchaLoading, loadError, refresh: refreshCaptcha } = useCaptcha();
 
   const [form, setForm] = useState(EMPTY_FORM);
-  const [remember, setRemember] = useState(false);
   const [errors, setErrors] = useState(NO_ERRORS);
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -88,7 +87,6 @@ export default function CitizenLogin() {
 
   function handleReset() {
     setForm(EMPTY_FORM);
-    setRemember(false);
     setErrors(NO_ERRORS);
     setFormError("");
     setNeedsVerification(false);
@@ -125,7 +123,6 @@ export default function CitizenLogin() {
       await login({
         identifier: form.identifier.trim(),
         password: form.password,
-        remember,
         captchaId: captcha.id,
         captchaAnswer: form.captchaAnswer.trim(),
       });
@@ -217,14 +214,6 @@ export default function CitizenLogin() {
               />
 
               <div className="login-form__options">
-                <label className="checkbox">
-                  <input
-                    type="checkbox"
-                    checked={remember}
-                    onChange={(event) => setRemember(event.target.checked)}
-                  />
-                  <span>Remember me</span>
-                </label>
                 <Link className="link" to="/forgot-password">
                   Forgot Password?
                 </Link>

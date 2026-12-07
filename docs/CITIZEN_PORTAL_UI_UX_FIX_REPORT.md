@@ -7,6 +7,8 @@
 
 The public and citizen navigation, homepage access to services and announcements, mobile grievance stepper, and location lookup/display have been improved. Frontend and backend suites pass. A full live five-step grievance submission, real SMTP delivery, and real Cloudinary operations were not exercised in a browser.
 
+> **Security update:** The later citizen security hardening removed the third-party postal lookup. PIN codes are now entered manually, so the postal-lookup descriptions and provider checks below record the earlier UI revision and are superseded by [CITIZEN_SECURITY_HARDENING_REPORT.md](./CITIZEN_SECURITY_HARDENING_REPORT.md).
+
 ## Changes made
 
 ### Navigation and citizen access

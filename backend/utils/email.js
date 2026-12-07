@@ -68,10 +68,10 @@ const sendGrievanceStatusEmail = async ({ citizenEmail, citizenName, referenceNu
     ].filter(Boolean).join("\n");
 
     const html = `
-        <p>Hello ${citizenName || "Citizen"},</p>
-        <p>Your grievance <strong>${referenceNumber}</strong> changed from
-        <strong>${oldStatus}</strong> to <strong>${newStatus}</strong>.</p>
-        ${remarks ? `<p><strong>Remarks:</strong> ${remarks}</p>` : ""}
+        <p>Hello ${escapeHtml(citizenName || "Citizen")},</p>
+        <p>Your grievance <strong>${escapeHtml(referenceNumber)}</strong> changed from
+        <strong>${escapeHtml(oldStatus)}</strong> to <strong>${escapeHtml(newStatus)}</strong>.</p>
+        ${remarks ? `<p><strong>Remarks:</strong> ${escapeHtml(remarks)}</p>` : ""}
         <p>Grievance Management System</p>
     `;
 
@@ -88,7 +88,7 @@ const sendGrievanceCreatedEmail = async ({ citizenEmail, citizenName, referenceN
         "",
         "Grievance Management System",
     ].join("\n");
-    const html = `<p>Hello ${citizenName || "Citizen"},</p><p>Your grievance has been received. Your reference number is <strong>${referenceNumber}</strong>.</p><p>You can use it to track the grievance in the portal.</p><p>Grievance Management System</p>`;
+    const html = `<p>Hello ${escapeHtml(citizenName || "Citizen")},</p><p>Your grievance has been received. Your reference number is <strong>${escapeHtml(referenceNumber)}</strong>.</p><p>You can use it to track the grievance in the portal.</p><p>Grievance Management System</p>`;
     return sendEmail({ to: citizenEmail, subject, text, html });
 };
 
@@ -103,9 +103,9 @@ const sendPasswordResetEmail = async ({ email, name, resetUrl }) => {
         "If you did not request this, you can ignore this email.",
     ].join("\n");
     const html = `
-        <p>Hello ${name || "User"},</p>
+        <p>Hello ${escapeHtml(name || "User")},</p>
         <p>We received a request to reset your password.</p>
-        <p><a href="${resetUrl}">Reset my password</a></p>
+        <p><a href="${escapeHtml(resetUrl)}">Reset my password</a></p>
         <p>This link expires in 30 minutes. If you did not request this, ignore this email.</p>
     `;
 

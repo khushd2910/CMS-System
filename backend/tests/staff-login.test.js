@@ -246,13 +246,11 @@ const reset = async () => { await AuditLog.collection.deleteMany({}); };
     });
 
     console.log("Lock-out: guessing spread over many IPs / many accounts");
-    await check("many IPs against ONE account: locked for everyone after 20 failures", async () => {
+    await check("failures from many IPs do not lock an account for everyone", async () => {
         await reset();
-        for (let i = 0; i < LIMITS.account / 4; i += 1) await failMany("admin", "admin@t.in", 4, newIp());
+        for (let i = 0; i < 20; i += 1) await failMany("admin", "admin@t.in", 1, newIp());
         const r = await staffLogin("admin", "admin@t.in", GOOD, { ip: newIp() });
-        assert.equal(r.status, 429);
-        assert.ok(Number(r.headers.get("retry-after")) > 0);
-        assert.equal((await staffLogin("manager", "mgr@t.in", GOOD, { ip: newIp() })).status, 200, "other accounts keep working");
+        assert.equal(r.status, 200, "admin password and OTP still work from an unaffected IP");
     });
     await check("one IP against MANY accounts: blocked after 30 failures", async () => {
         await reset();

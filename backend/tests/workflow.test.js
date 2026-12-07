@@ -83,6 +83,7 @@ const check = async (name, fn) => {
             priority: "urgent",
             requestedDepartmentId: String(water._id),
             departmentId: String(water._id),
+            citizenSnapshot: { name: "Impostor", email: "impostor@example.test", address: "Fake address" },
             declarations: { truth: true, review: true },
             categoryDetails: { subcategory: "Water Leakage", incidentDate: yesterday },
             incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
@@ -94,6 +95,7 @@ const check = async (name, fn) => {
         assert.equal(g1.status, "submitted");
         assert.equal(g1.departmentId, undefined, "citizen must not set the handling department");
         assert.equal(g1.requestedDepartmentId, String(water._id));
+        assert.deepEqual(g1.citizenSnapshot, { name: "Citizen A", email: "a@t.in", address: "" });
     });
     await check("manager cannot create grievances", async () => {
         assert.equal((await call("POST", "/api/grievances", T.mw, { title: "t", description: "d", category: "c" })).status, 403);
@@ -230,6 +232,8 @@ const check = async (name, fn) => {
         assert.ok(h.every((x) => x.changedBy?.role));
         const citizenHistory = (await call("GET", `/api/grievances/${g1._id}/history`, T.a)).body.history;
         assert.ok(citizenHistory.every((x) => x.changedBy?.email === undefined), "citizens do not receive staff email addresses");
+        assert.ok(citizenHistory.every((x) => x.changedBy?.name === "You" || x.changedBy?.name === "Portal staff"));
+        assert.ok(citizenHistory.every((x) => x.details === undefined), "staff remarks and internal action details stay private");
     });
 
     console.log("Admin review, rejection, reassignment, priority");

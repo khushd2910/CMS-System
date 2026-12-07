@@ -59,13 +59,23 @@
 
 .attachments__info { min-width: 0; }
 
-.attachments__info a {
+.attachments__info a,
+.attachments__download {
   display: block;
   overflow-wrap: anywhere;
   color: var(--link);
   font-size: 0.86rem;
   font-weight: 700;
 }
+
+.attachments__download {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.attachments__download:disabled { cursor: wait; }
 
 .attachments__info small {
   display: block;

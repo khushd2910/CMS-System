@@ -10,8 +10,6 @@ import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
 import { JURISDICTION_STATE, LOCATION_LIMITS, LOCATION_TYPES } from "../../config/locationDetails";
 import { LOCATIONS } from "../../data/locations";
 import { formatLocationSummary, validateLocationDetails } from "../../utils/locationDetails";
-import { postalDirectoryService } from "../../services/postalDirectoryService";
-import { matchPostalOffice, postalOfficeMatchesDistrict, uniquePostalOffices } from "../../utils/postalLookup";
 import { STEP1_PATH } from "./NewGrievancePersonalDetails";
 import { STEP2_PATH } from "./NewGrievanceCategoryDepartment";
 
@@ -21,8 +19,8 @@ const DRAFT_KEY = "locationDetails";
 const FIELD_ORDER = ["district", "cityOrTaluka", "villageOrWard", "locality", "address", "pinCode", "landmark", "additionalDetails", "locationType"];
 
 // Step 3 of 5: Location Details.
-// The portal's supported jurisdiction is Gujarat. Postal suggestions use a third-party lookup only on request
-// (city search) or after a complete PIN is entered; the full address is never sent. Draft answers survive step changes.
+// The portal's supported jurisdiction is Gujarat. Location fields are validated against local data; PIN codes
+// are entered manually so they are not sent to an unapproved third-party lookup service.
 export default function NewGrievanceLocationDetails() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -45,11 +43,8 @@ export default function NewGrievanceLocationDetails() {
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [errors, setErrors] = useState({});
-  const [postalLookup, setPostalLookup] = useState({ status: "idle", kind: "", message: "", offices: [], selected: "" });
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const leavingRef = useRef(false); // true once the citizen cancelled, so the "earlier steps first" guard stays out of the way
-  const postalLookupController = useRef(null);
-  const skipPinLookup = useRef(false);
   const refs = {
     district: useRef(null), cityOrTaluka: useRef(null), villageOrWard: useRef(null), locality: useRef(null), address: useRef(null),
     pinCode: useRef(null), landmark: useRef(null), additionalDetails: useRef(null), locationType: useRef(null),
@@ -84,65 +79,6 @@ export default function NewGrievanceLocationDetails() {
       setLoading(false);
     }
   }, [reloadKey]);
-
-  useEffect(() => {
-    if (skipPinLookup.current) {
-      skipPinLookup.current = false;
-      return undefined;
-    }
-    if (!/^[1-9]\d{5}$/.test(form.pinCode) || !Object.keys(locations).length) return undefined;
-    let active = true;
-    const controller = new AbortController();
-    postalLookupController.current?.abort();
-    postalLookupController.current = controller;
-    const timer = setTimeout(async () => {
-      setPostalLookup({ status: "loading", kind: "pin", message: "Checking this PIN code in the postal directory…", offices: [], selected: "" });
-      try {
-        const results = uniquePostalOffices((await postalDirectoryService.byPinCode(form.pinCode, { signal: controller.signal }))
-          .filter((office) => office.country === "India" && office.state === JURISDICTION_STATE));
-        if (!active) return;
-        if (!results.length) {
-          setPostalLookup({ status: "not-found", kind: "pin", message: "No matching postal entry was found. You can enter the district and city or taluka manually.", offices: [], selected: "" });
-          return;
-        }
-        const matches = results.map((office) => matchPostalOffice(office, locations));
-        const districtMatches = [...new Set(matches.filter(Boolean).map((match) => match.district))];
-        const cityMatches = [...new Set(matches.filter((match) => match?.cityOrTaluka).map((match) => `${match.district}|${match.cityOrTaluka}`))];
-        setForm((current) => {
-          const district = current.district || (districtMatches.length === 1 ? districtMatches[0] : "");
-          const city = current.cityOrTaluka || (
-            cityMatches.length === 1 && cityMatches[0].startsWith(`${district}|`)
-              ? cityMatches[0].slice(district.length + 1)
-              : ""
-          );
-          return { ...current, district, cityOrTaluka: city };
-        });
-        const suggestedCity = cityMatches.length === 1 ? cityMatches[0].split("|")[1] : "";
-        const conflicting = Boolean(
-          (districtMatches.length === 1 && form.district && form.district !== districtMatches[0]) ||
-          (suggestedCity && form.cityOrTaluka && form.cityOrTaluka !== suggestedCity)
-        );
-        const message = conflicting
-          ? `The postal directory suggests ${districtMatches[0] || suggestedCity}. Your current selection was kept; choose a postal area below to apply the directory result, or correct the fields manually.`
-          : results.length > 1
-            ? "Choose the matching post office to fill the location details. Your address text is kept."
-            : "Postal location found. Review the suggested district and city or taluka.";
-        setPostalLookup({ status: "found", kind: "pin", message, offices: results, selected: "", requiresChoice: conflicting });
-        if (results.length === 1 && !conflicting) applyPostalOffice(results[0], "pin");
-      } catch (error) {
-        if (active && !controller.signal.aborted) {
-          setPostalLookup({ status: "error", kind: "pin", message: error.message || "Postal lookup is unavailable. You can enter the location manually.", offices: [], selected: "" });
-        }
-      }
-    }, 450);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [form.pinCode, locations]);
-
-  useEffect(() => () => postalLookupController.current?.abort(), []);
 
   // Steps 1 and 2 must be done first (for example if someone opens this address directly).
   if (!leavingRef.current) {
@@ -180,83 +116,7 @@ export default function NewGrievanceLocationDetails() {
       }
       return updated;
     });
-    if (name === "district" || name === "cityOrTaluka" || name === "pinCode") {
-      postalLookupController.current?.abort();
-      setPostalLookup({ status: "idle", kind: "", message: "", offices: [], selected: "" });
-    }
     setErrors((current) => ({ ...current, [name]: "", ...(name === "district" ? { cityOrTaluka: "" } : {}) }));
-  }
-
-  function applyPostalOffice(office, kind) {
-    const match = matchPostalOffice(office, locations);
-    if (kind === "city" && office.pinCode !== form.pinCode) skipPinLookup.current = true;
-    setForm((current) => {
-      const district = match?.district || current.district;
-      const cityOrTaluka = match?.cityOrTaluka ||
-        (match?.district && current.district !== match.district ? "" : current.cityOrTaluka);
-      return {
-        ...current,
-        district,
-        cityOrTaluka,
-        locality: office.name || current.locality,
-        pinCode: office.pinCode || current.pinCode,
-      };
-    });
-    setErrors((current) => ({ ...current, district: "", cityOrTaluka: "", locality: "", pinCode: "" }));
-    setPostalLookup((current) => ({
-      ...current,
-      status: "selected",
-      kind,
-      selected: String(current.offices.indexOf(office)),
-      requiresChoice: false,
-      message: match
-        ? `Selected ${office.name}. Verify the address before continuing.`
-        : `The postal directory lists ${office.district}, which is not in this portal's current location list. Choose the district and city or taluka manually.`,
-    }));
-  }
-
-  async function lookupCityPinCodes() {
-    if (!form.district || !form.cityOrTaluka) {
-      setPostalLookup({ status: "error", kind: "city", message: "Select a district and city or taluka first.", offices: [], selected: "" });
-      return;
-    }
-    postalLookupController.current?.abort();
-    const controller = new AbortController();
-    postalLookupController.current = controller;
-    setPostalLookup({ status: "loading", kind: "city", message: "Finding matching post offices…", offices: [], selected: "" });
-    try {
-      const results = uniquePostalOffices((await postalDirectoryService.byPostOffice(form.cityOrTaluka, { signal: controller.signal }))
-        .filter((office) => postalOfficeMatchesDistrict(office, form.district)));
-      if (controller.signal.aborted) return;
-      if (!results.length) {
-        setPostalLookup({ status: "not-found", kind: "city", message: "No PIN code match was found for this city or taluka. You can enter a known PIN code manually.", offices: [], selected: "" });
-        return;
-      }
-      const pinCodes = [...new Set(results.map((office) => office.pinCode))];
-      if (pinCodes.length === 1 && !form.pinCode) {
-        skipPinLookup.current = true;
-        setForm((current) => ({ ...current, pinCode: pinCodes[0] }));
-      }
-      setPostalLookup({
-        status: "found",
-        kind: "city",
-        message: pinCodes.length === 1
-          ? `One PIN code was found for this selection: ${pinCodes[0]}.`
-          : "More than one PIN code serves this city or taluka. Choose the post office that matches your locality.",
-        offices: results,
-        selected: results.length === 1 ? "0" : "",
-      });
-      if (results.length === 1) applyPostalOffice(results[0], "city");
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        setPostalLookup({ status: "error", kind: "city", message: error.message || "Postal lookup is unavailable. You can enter the PIN code manually.", offices: [], selected: "" });
-      }
-    }
-  }
-
-  function selectPostalOffice(event) {
-    const office = postalLookup.offices[Number(event.target.value)];
-    if (office) applyPostalOffice(office, postalLookup.kind);
   }
 
   function currentValues() {
@@ -345,14 +205,6 @@ export default function NewGrievanceLocationDetails() {
                   {talukas.map((taluka) => <option key={taluka} value={taluka}>{taluka}</option>)}
                 </select>
                 {fieldError("cityOrTaluka")}
-                <button
-                  type="button"
-                  className="gw-postal-action"
-                  disabled={dataUnavailable || !form.district || !form.cityOrTaluka || postalLookup.status === "loading"}
-                  onClick={lookupCityPinCodes}
-                >
-                  Find PIN code options
-                </button>
               </div>
 
               <div className="gw-field">
@@ -391,31 +243,8 @@ export default function NewGrievanceLocationDetails() {
                   maxLength={6} placeholder="6-digit PIN code" autoComplete="postal-code"
                   aria-invalid={invalid("pinCode")} aria-describedby={describedBy("pinCode")} />
                 {fieldError("pinCode")}
-                <small className="gw-note">Entering six digits looks up matching postal areas automatically.</small>
+                <small className="gw-note">Enter the PIN code manually. It is not sent to a postal lookup service.</small>
               </div>
-
-              {(postalLookup.offices.length > 1 || postalLookup.requiresChoice) && (
-                <div className="gw-field gw-field--wide">
-                  <label htmlFor="gw-postal-office">Choose the post office that matches the incident locality</label>
-                  <select id="gw-postal-office" value={postalLookup.selected} onChange={selectPostalOffice}>
-                    <option value="">Select a post office</option>
-                    {postalLookup.offices.map((office, index) => (
-                      <option key={`${office.name}-${office.pinCode}-${index}`} value={String(index)}>
-                        {office.name} — {office.district}, {office.state} ({office.pinCode})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {postalLookup.message && (
-                <p className={`gw-postal-status${postalLookup.status === "error" ? " gw-postal-status--error" : ""}`}
-                  role={postalLookup.status === "error" ? "alert" : "status"} aria-live="polite">
-                  {postalLookup.message}
-                </p>
-              )}
-              <p className="gw-note gw-field--wide">
-                Postal suggestions come from a third-party directory and may be unavailable or incomplete. Only the PIN code or selected city/taluka is sent for lookup; verify the location before submitting. Manual entry remains available.
-              </p>
 
               <div className="gw-field">
                 <label htmlFor="gw-landmark">Landmark</label>

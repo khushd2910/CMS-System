@@ -8,11 +8,12 @@ import { CITIZEN_HOME_PATH } from "../config/auth.config";
 import { useAuth } from "../context/AuthContext";
 import { formatWait } from "../hooks/useCooldown";
 import { useResendCode } from "../hooks/useResendCode";
+import { clearPendingRegistration, getPendingRegistration } from "../utils/pendingRegistration";
 
 const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Verify Email" }];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Email verification by six-digit code (POST /api/auth/verify-email { email, code }).
+// Email verification by six-digit code. Registration details stay in router memory and are sent only after code entry.
 export default function VerifyEmail() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -39,7 +40,13 @@ export default function VerifyEmail() {
 
     setSubmitting(true);
     try {
-      const result = await verifyEmail({ email: normalizedEmail, code });
+      const registration = getPendingRegistration(normalizedEmail);
+      const result = await verifyEmail({
+        ...registration,
+        email: normalizedEmail,
+        code,
+      });
+      clearPendingRegistration(normalizedEmail);
       // A verified citizen is signed in straight away.
       navigate(result.token ? CITIZEN_HOME_PATH : "/login", { replace: true });
     } catch (error) {
@@ -73,6 +80,12 @@ export default function VerifyEmail() {
         <p className="card__subtitle">
           Enter the six-digit code sent to your email. Your account is created only after verification.
         </p>
+        {!getPendingRegistration(email.trim().toLowerCase()) && (
+          <p className="register-note">
+            If you are completing a new registration, restart it in this tab so your profile and password can be
+            submitted with the code. <Link className="link" to="/register" state={{ email }}>Restart registration</Link>.
+          </p>
+        )}
         {formError && <Alert title="Verification failed">{formError}</Alert>}
         <form className="login-form" onSubmit={handleSubmit} noValidate>
           <TextField
@@ -116,11 +129,6 @@ export default function VerifyEmail() {
           {resend.message && (
             <p role={resend.state === "sent" ? "status" : "alert"}>{resend.message}</p>
           )}
-          <p className="register-note">
-            Registered more than once with this email? The details from your first registration, including its
-            password, stay in use. After you verify, use <Link className="link" to="/forgot-password">Forgot Password</Link>{" "}
-            if you need a new one.
-          </p>
         </form>
       </section>
     </PortalLayout>

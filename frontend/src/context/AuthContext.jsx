@@ -70,7 +70,7 @@ export function AuthProvider({ children }) {
     return () => controller.abort();
   }, []);
 
-  const login = useCallback(async ({ identifier, password, remember, captchaId, captchaAnswer }) => {
+  const login = useCallback(async ({ identifier, password, captchaId, captchaAnswer }) => {
     const { user: loggedInUser, token } = await authService.login({
       identifier,
       password,
@@ -87,7 +87,7 @@ export function AuthProvider({ children }) {
       throw error;
     }
 
-    tokenStorage.set(token, remember);
+    tokenStorage.set(token);
     setSessionExpired(false);
     setUser(loggedInUser);
     setStatus("authenticated");
@@ -176,9 +176,9 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
-      await authService.logout(); // the server just acknowledges; the token is stateless
-    } catch {
-      // Even if this fails we still sign the person out on this device.
+      await authService.logout();
+    } catch (error) {
+      console.error(`Server session revocation failed: ${error.message}`);
     }
     clearAllGrievanceDrafts();
     tokenStorage.clear();

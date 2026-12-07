@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { CircleCheck, Lock } from "lucide-react";
 import PortalLayout from "../components/layout/PortalLayout";
 import TextField from "../components/ui/TextField";
@@ -7,6 +7,7 @@ import PasswordField from "../components/ui/PasswordField";
 import SelectField from "../components/ui/SelectField";
 import Button from "../components/ui/Button";
 import Alert from "../components/ui/Alert";
+import CaptchaField, { useCaptcha } from "../components/ui/CaptchaField";
 import { useAuth } from "../context/AuthContext";
 import { CITIZEN_HOME_PATH, homePathForRole } from "../config/auth.config";
 import { LOCATIONS } from "../data/locations";
@@ -19,7 +20,9 @@ import {
   validateNewPassword,
   validatePin,
   validateRequired,
+  validateCaptchaAnswer,
 } from "../utils/validators";
+import { setPendingRegistration } from "../utils/pendingRegistration";
 
 const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Citizen Registration" }];
 const BENEFITS = [
@@ -38,13 +41,13 @@ const EMPTY_FORM = {
   name: "", dob: "", gender: "", email: "",
   password: "", confirm: "",
   state: "", district: "", city: "", village: "", address: "", landmark: "", pin: "",
-  agree: false,
+  agree: false, captchaAnswer: "",
 };
 
 // Field order = order of focus when a submit fails.
 const FIELD_ORDER = [
   "name", "dob", "email", "password", "confirm",
-  "state", "district", "city", "address", "pin", "agree",
+  "state", "district", "city", "address", "pin", "agree", "captchaAnswer",
 ];
 
 function validateField(name, form) {
@@ -60,6 +63,7 @@ function validateField(name, form) {
     case "address": return validateRequired("Enter your complete address")(form.address);
     case "pin": return validatePin(form.pin);
     case "agree": return form.agree ? "" : "You must accept the Terms and Conditions and Privacy Policy to register.";
+    case "captchaAnswer": return validateCaptchaAnswer(form.captchaAnswer);
     default: return "";
   }
 }
@@ -67,15 +71,8 @@ function validateField(name, form) {
 function describeRegisterError(error) {
   if (error.code === "TIMEOUT") return "The server took too long to respond. Please try again.";
   if (error.status === 0) return "Could not reach the server. Check your internet connection and try again.";
-  if (error.status === 409 && error.serverCode === "EMAIL_EXISTS") {
-    return "An account with this email address already exists. Try signing in instead.";
-  }
-  if (error.status === 409) return "An account with these details already exists. Try signing in instead.";
   if (error.status === 429) {
-    return "Too many verification emails have been requested for this address. Please wait a few minutes. If a code was already sent, use it on the verification page.";
-  }
-  if (error.status === 503 && error.serverCode === "EMAIL_DELIVERY_FAILED") {
-    return "Your account has not been created yet. A verification email could not be sent; continue to request a new code.";
+    return "Too many registration requests have been made. Please wait before trying again.";
   }
   if (error.status === 503) return "The email service is unavailable right now. Please try again later.";
   if (error.status === 400) return error.message;
@@ -84,16 +81,18 @@ function describeRegisterError(error) {
 
 export default function CitizenRegister() {
   const { status, user, register } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
 
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, email: location.state?.email || "" }));
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
-  const [verificationDeliveryIssue, setVerificationDeliveryIssue] = useState(false);
   const firstFieldRef = useRef(null);
+  const captchaRef = useRef(null);
+  const { captcha, loading: captchaLoading, loadError, refresh: refreshCaptcha } = useCaptcha();
 
   const districts = useMemo(() => Object.keys(LOCATIONS[form.state] || {}), [form.state]);
   const cities = useMemo(() => LOCATIONS[form.state]?.[form.district] || [], [form.state, form.district]);
@@ -151,10 +150,15 @@ export default function CitizenRegister() {
       document.getElementById(firstInvalid)?.focus();
       return;
     }
+    if (!captcha) {
+      setFormError("The CAPTCHA is not loaded. Refresh it and try again.");
+      captchaRef.current?.focus();
+      return;
+    }
 
     setSubmitting(true);
     try {
-      const result = await register({
+      const registration = {
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
         password: form.password,
@@ -170,21 +174,24 @@ export default function CitizenRegister() {
           landmark: form.landmark.trim(),
           pinCode: form.pin.trim(),
         },
+      };
+      const result = await register({
+        ...registration,
+        captchaId: captcha.id,
+        captchaAnswer: form.captchaAnswer.trim(),
       });
       setNeedsVerification(Boolean(result?.requiresVerification));
+      setPendingRegistration(registration);
+      setForm((current) => ({ ...current, password: "", confirm: "" }));
       setDone(true);
     } catch (error) {
-      if (error.serverCode === "EMAIL_DELIVERY_FAILED") {
-        setNeedsVerification(true);
-        setVerificationDeliveryIssue(true);
-        setDone(true);
-        setSubmitting(false);
-        return;
-      }
       setFormError(describeRegisterError(error));
       setForm((current) => ({ ...current, password: "", confirm: "" })); // never keep passwords after a failure
       setSubmitting(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      setForm((current) => ({ ...current, captchaAnswer: "" }));
+      refreshCaptcha();
     }
   }
 
@@ -198,16 +205,13 @@ export default function CitizenRegister() {
           </h1>
           <p className="card__subtitle" role="status">
             {needsVerification
-              ? verificationDeliveryIssue
-                ? "Your account has not been created yet because the verification email could not be sent. Request a new code to continue."
-                : "A verification code has been emailed to you. Your account will be created after you verify your email address."
+              ? "If this email address can be registered, check your inbox for a verification code. Your account is created only after you verify your email address."
               : "Your citizen account has been created and you are signed in. You can now submit grievances and track their progress."}
           </p>
           {needsVerification && (
             <p className="register-note">
-              Already started registering with this email? Your first registration’s details, including its
-              password, stay in use. After verifying, use <Link className="link" to="/forgot-password">Forgot Password</Link>{" "}
-              if you need a new one.
+              If you already have an account, <Link className="link" to="/login">sign in</Link> or use{" "}
+              <Link className="link" to="/forgot-password">Forgot Password</Link>.
             </p>
           )}
           <div className="login-form__actions">
@@ -367,6 +371,25 @@ export default function CitizenRegister() {
                 <p className="field__error" id="agree-error">{errors.agree}</p>
               )}
             </div>
+
+            <fieldset className="panel">
+              <legend className="panel__title">Security Verification</legend>
+              <CaptchaField
+                captcha={captcha}
+                loading={captchaLoading}
+                loadError={loadError}
+                onRefresh={() => {
+                  update({ captchaAnswer: "" });
+                  refreshCaptcha();
+                }}
+                inputId="captchaAnswer"
+                value={form.captchaAnswer}
+                onChange={handleChange}
+                error={errors.captchaAnswer}
+                readOnly={submitting}
+                inputRef={captchaRef}
+              />
+            </fieldset>
 
             <div className="login-form__actions">
               <Button type="submit" loading={submitting} loadingText="Registering…">

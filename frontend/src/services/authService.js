@@ -8,8 +8,8 @@ export const authService = {
     request("/auth/login", { method: "POST", body: { identifier, password, captchaId, captchaAnswer } }),
 
   // -> signed-in citizen session. Code is single-use, expires after ten minutes, and allows five attempts.
-  verifyEmail: ({ email, code }) =>
-    request("/auth/verify-email", { method: "POST", body: { email, code } }),
+  verifyEmail: (payload) =>
+    request("/auth/verify-email", { method: "POST", body: payload }),
 
   // -> { message }. The answer is the same whether or not the account exists.
   resendVerification: ({ identifier }) =>
@@ -37,12 +37,14 @@ export const authService = {
     request("/auth/manager-login", { method: "POST", body: { email, password, captchaId, captchaAnswer } }),
 
   // -> { message }. The answer is the same whether or not the account exists.
-  forgotPassword: ({ email }) =>
-    request("/auth/forgot-password", { method: "POST", body: { email } }),
+  forgotPassword: ({ email, captchaId, captchaAnswer }) =>
+    request("/auth/forgot-password", { method: "POST", body: { email, captchaId, captchaAnswer } }),
+  forgotStaffPassword: ({ email, captchaId, captchaAnswer }) =>
+    request("/auth/staff/forgot-password", { method: "POST", body: { email, captchaId, captchaAnswer } }),
 
   // -> { message }. Status 400 with "token" in the message: the link is invalid or expired.
-  resetPassword: ({ token, password }) =>
-    request(`/auth/reset-password/${encodeURIComponent(token)}`, { method: "POST", body: { password } }),
+  resetPassword: ({ token, password, staffMode = false }) =>
+    request(`/auth/${staffMode ? "staff/" : ""}reset-password/${encodeURIComponent(token)}`, { method: "POST", body: { password } }),
 
   // -> { user }   (needs the Bearer token)
   me: (options) => request("/auth/me", { auth: true, ...options }),

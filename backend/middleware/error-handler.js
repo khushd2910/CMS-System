@@ -26,6 +26,13 @@ const errorHandler = (error, req, res, next) => {
             : "Attachment upload failed." });
     }
 
+    if (error.code === "MALWARE_FOUND") {
+        return res.status(400).json({ message: error.message });
+    }
+    if (error.code === "MALWARE_SCANNER_UNAVAILABLE") {
+        return res.status(503).json({ message: error.message, code: error.code });
+    }
+
     if (error.message && [
         "Only JPG, PNG, WEBP, and PDF attachments are allowed.",
         "An attachment file is required.",

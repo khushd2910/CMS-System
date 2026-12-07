@@ -1,4 +1,5 @@
 import { SUPPORTS_ADMIN_ID_LOGIN, SUPPORTS_MANAGER_ID_LOGIN } from "../config/auth.config";
+import { validateNewPassword as validatePasswordRules } from "./passwordRules";
 
 // Same rule the backend uses for email (backend/controller/auth.controller.js).
 const EMAIL_PATTERN = /^[^\s@]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
@@ -42,12 +43,7 @@ export function validateEmail(raw) {
 
 // Registration password policy: at least 8 characters, a letter, a number, and a symbol.
 export function validateNewPassword(value) {
-  if (!value) return "Create a password.";
-  if (value.length < 8) return "Password must be at least 8 characters.";
-  if (!/[A-Za-z]/.test(value)) return "Password must include at least one letter.";
-  if (!/\d/.test(value)) return "Password must include at least one number.";
-  if (!/[^A-Za-z0-9\s]/.test(value)) return "Password must include at least one symbol.";
-  return "";
+  return validatePasswordRules(value);
 }
 
 export function validateConfirmPassword(password, confirm) {
@@ -90,7 +86,7 @@ export function validateAdminIdentifier(raw) {
 }
 
 export function validateCaptchaAnswer(raw) {
-  return raw.trim() ? "" : "Enter the characters shown in the CAPTCHA.";
+  return raw.trim() ? "" : "Complete the CAPTCHA.";
 }
 
 export function validateManagerIdentifier(raw) {

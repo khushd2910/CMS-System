@@ -327,7 +327,7 @@ export default function ManagerProgressMonitoring() {
                           </Link>
                         </td>
                         <td className="manager-table__title">{item.title}</td>
-                        <td>{item.citizenId?.name || item.citizenSnapshot?.name || "—"}</td>
+                        <td>{item.citizenId?.name || "—"}</td>
                         <td>{formatDate(item.createdAt)}</td>
                         <td>
                           <span className={`citizen-status citizen-status--${statusSlug(item.status)}`}>

@@ -36,7 +36,6 @@ const SUBMISSION_DETAIL_FIELDS = { expectedResolution: 1000, additionalRemarks: 
 const IDempotencyKeyPattern = /^[A-Za-z0-9._:-]{16,200}$/;
 const NATURES = ["Delay in Government Service", "Non-Availability of Government Service", "Poor Quality of Service", "Negligence", "Corruption / Misconduct", "Infrastructure Problem", "Billing / Payment Issue", "Public Safety Concern", "Violation of Government Rules", "Other"];
 const LOCATION_TYPES = ["Residential Area", "Public Place", "Government Office", "Road / Highway", "Commercial Area", "Rural Area", "Other"];
-const EMAIL_PATTERN = /^[^\s@]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
 const SUBCATEGORIES = {
     "Roads and Infrastructure": ["Damaged Roads", "Potholes", "Road Construction Delay", "Poor Road Maintenance", "Street Lighting", "Footpath Problems", "Drainage Infrastructure", "Bridge / Flyover Issues", "Traffic Infrastructure"],
     "Water Supply": ["Irregular Water Supply", "No Water Supply", "Water Leakage", "Contaminated Water", "Low Water Pressure", "Pipeline Damage", "Water Connection Issues", "Water Billing Problems"],
@@ -188,23 +187,6 @@ const validateGrievanceInput = (body, { canSetPriority = false } = {}) => {
     }
     if (incidentLocation.locationType && !LOCATION_TYPES.includes(incidentLocation.locationType)) {
         return { error: "Incident location type is not valid." };
-    }
-
-    if (body.citizenSnapshot !== undefined && body.citizenSnapshot !== null) {
-        const snapshot = body.citizenSnapshot;
-        if (!isPlainObject(snapshot)) return { error: "Citizen details must be an object." };
-        for (const field of ["name", "email", "address"]) {
-            if (snapshot[field] !== undefined && typeof snapshot[field] !== "string") {
-                return { error: `Citizen ${field} must be text.` };
-            }
-        }
-        const name = (snapshot.name || "").trim();
-        const email = (snapshot.email || "").trim().toLowerCase();
-        const address = (snapshot.address || "").trim();
-        if (!name || name.length > 120 || !/\p{L}/u.test(name)) return { error: "Citizen name is invalid." };
-        if (!EMAIL_PATTERN.test(email) || email.length > 254) return { error: "Citizen email is invalid." };
-        if (address.length > 500) return { error: "Citizen address must be 500 characters or fewer." };
-        values.citizenSnapshot = { name, email, ...(address ? { address } : {}) };
     }
 
     if (!isPlainObject(body.declarations) || body.declarations.truth !== true || body.declarations.review !== true) {

@@ -58,7 +58,7 @@ export default function NewGrievanceDescriptionMedia() {
     additionalRemarks: useRef(null),
     expectedResolution: useRef(null), evidenceDescription: useRef(null), files: useRef(null),
   };
-  // Restore files from IndexedDB after a refresh; the draft remembers how many there were for older sessions.
+  // Evidence is kept only in memory. A saved count lets the page explain when files were lost on reload.
   const [lostFiles, setLostFiles] = useState(() => (saved.attachmentCount || 0) > 0 && getPendingFiles(user?.id).length === 0);
 
   useEffect(() => {

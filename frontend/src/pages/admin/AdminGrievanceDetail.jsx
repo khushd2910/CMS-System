@@ -304,7 +304,6 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
   );
   const selectedPriority = priorityChoice || grievance.priority;
   const citizen = grievance.citizenId || {};
-  const snapshot = grievance.citizenSnapshot || {};
   const details = grievance.categoryDetails || {};
   const incident = grievance.incidentLocation || {};
   const place = grievance.location || {};
@@ -337,10 +336,10 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
           <section className="admin-panel" aria-labelledby="admin-detail-citizen-title">
             <h2 id="admin-detail-citizen-title">1. Citizen information</h2>
             <dl className="admin-detail-list">
-              <Field label="Citizen name" value={citizen.name || snapshot.name} />
-              <Field label="Email address" value={citizen.email || snapshot.email} />
+              <Field label="Citizen name" value={citizen.name} />
+              <Field label="Email address" value={citizen.email} />
               <Field label="Mobile number" value={citizen.contactNumber} />
-              <Field label="Residential address" value={snapshot.address || profileAddress(citizen.address)} />
+              <Field label="Residential address" value={profileAddress(citizen.address)} />
             </dl>
           </section>
 

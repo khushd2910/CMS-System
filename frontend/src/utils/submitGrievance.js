@@ -88,11 +88,6 @@ export function buildSubmission(draft, files) {
     category: category.category,
     description,
     ...(category.departmentId ? { requestedDepartmentId: category.departmentId } : {}),
-    citizenSnapshot: {
-      name: String(personal.fullName || "").trim(),
-      email: String(personal.email || "").trim(),
-      address: String(personal.address || "").trim(),
-    },
     categoryDetails: {
       subcategory: category.subcategory,
       otherDetails: category.otherDetails,

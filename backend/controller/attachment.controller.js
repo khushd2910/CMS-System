@@ -4,6 +4,7 @@ const { Attachment, Grievance } = require("../models");
 const { canAccessGrievance, ATTACHMENT_MUTABLE_STATUSES } = require("../utils/grievance-rules");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
+const { scanBuffer } = require("../utils/malware-scan");
 
 const extensionTypes = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
 const fileExtension = (file) => String(file.originalname || "").split(".").pop().toLowerCase();
@@ -56,8 +57,52 @@ const signedDeliveryUrl = (attachment) => {
         type: "authenticated",
         resource_type: attachment.resourceType || "image",
         sign_url: true,
-        expires_at: Math.floor(Date.now() / 1000) + 10 * 60,
     });
+};
+
+const publicDownloadPath = (attachment) => `/api/attachments/${attachment._id}/file`;
+
+const attachmentSourceUrl = (attachment) => {
+    if (attachment.publicId) return signedDeliveryUrl(attachment);
+    if (!attachment.fileUrl) return null;
+    let legacy;
+    try {
+        legacy = new URL(attachment.fileUrl);
+    } catch {
+        return null;
+    }
+    const cloudName = cloudinary.config().cloud_name;
+    if (
+        legacy.protocol !== "https:" ||
+        legacy.hostname !== "res.cloudinary.com" ||
+        !cloudName ||
+        !legacy.pathname.startsWith(`/${cloudName}/`)
+    ) return null;
+    return legacy.toString();
+};
+
+const createAttachmentWithinLimit = async (data) => {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+        const existing = await Attachment.find({ grievanceId: data.grievanceId }).select("+slot").lean();
+        if (existing.length >= 5) return null;
+
+        const occupied = new Set(existing.filter((item) => Number.isInteger(item.slot)).map((item) => item.slot));
+        let legacySlots = existing.filter((item) => !Number.isInteger(item.slot)).length;
+        for (let slot = 0; slot < 5; slot += 1) {
+            if (occupied.has(slot)) continue;
+            if (legacySlots > 0) {
+                legacySlots -= 1;
+                continue;
+            }
+            try {
+                return await Attachment.create({ ...data, slot });
+            } catch (error) {
+                if (error.code !== 11000 || !error.keyPattern?.slot) throw error;
+                break;
+            }
+        }
+    }
+    return null;
 };
 
 const uploadToCloudinary = (file) =>
@@ -114,7 +159,16 @@ const listAttachments = async (req, res, next) => {
             .skip(pagination.skip)
             .limit(pagination.limit);
         return res.json({
-            attachments: attachments.map((attachment) => ({ ...attachment.toObject(), fileUrl: signedDeliveryUrl(attachment) })),
+            attachments: attachments.map((attachment) => {
+                const item = {
+                    ...attachment.toObject(),
+                    fileUrl: publicDownloadPath(attachment),
+                };
+                if (req.user.role === "citizen" && attachment.uploadedBy?.role !== "citizen") {
+                    item.uploadedBy = { role: "staff" };
+                }
+                return item;
+            }),
             pagination: paginationMeta(pagination, total),
         });
     } catch (error) {
@@ -128,6 +182,7 @@ const uploadAttachment = async (req, res, next) => {
         if (!hasValidSignature(req.file.buffer, req.file.mimetype)) {
             return res.status(400).json({ message: "The file content does not match its declared type." });
         }
+        await scanBuffer(req.file.buffer);
         const grievance = await Grievance.findById(req.params.id);
         if (!grievance) return res.status(404).json({ message: "Grievance not found." });
         if (!canAccessGrievance(grievance, req.user)) {
@@ -136,14 +191,10 @@ const uploadAttachment = async (req, res, next) => {
         if (!ATTACHMENT_MUTABLE_STATUSES.includes(grievance.status)) {
             return res.status(409).json({ message: "Attachments cannot be added after this grievance is closed or rejected." });
         }
-        if (await Attachment.countDocuments({ grievanceId: grievance._id }) >= 5) {
-            return res.status(400).json({ message: "A grievance can have at most 5 attachments." });
-        }
-
         const result = await uploadToCloudinary(req.file);
         let attachment;
         try {
-            attachment = await Attachment.create({
+            attachment = await createAttachmentWithinLimit({
                 grievanceId: grievance._id,
                 uploadedBy: req.user._id,
                 fileName: safeFileName(req.file.originalname),
@@ -151,6 +202,13 @@ const uploadAttachment = async (req, res, next) => {
                 fileType: req.file.mimetype,
                 resourceType: result.resource_type,
             });
+            if (!attachment) {
+                await cloudinary.uploader.destroy(result.public_id, {
+                    resource_type: result.resource_type || "image",
+                    type: "authenticated",
+                });
+                return res.status(400).json({ message: "A grievance can have at most 5 attachments." });
+            }
         } catch (error) {
             await cloudinary.uploader.destroy(result.public_id, {
                 resource_type: result.resource_type || "image",
@@ -164,7 +222,44 @@ const uploadAttachment = async (req, res, next) => {
             targetId: grievance._id,
             details: `${grievance.referenceNumber}: ${safeFileName(req.file.originalname)}`,
         });
-        return res.status(201).json({ attachment: { ...attachment.toObject(), fileUrl: signedDeliveryUrl(attachment) } });
+        return res.status(201).json({
+            attachment: { ...attachment.toObject(), fileUrl: publicDownloadPath(attachment) },
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const downloadAttachment = async (req, res, next) => {
+    try {
+        const attachment = await Attachment.findById(req.params.id);
+        if (!attachment) return res.status(404).json({ message: "Attachment not found." });
+        const grievance = await Grievance.findById(attachment.grievanceId);
+        if (!grievance || !canAccessGrievance(grievance, req.user)) {
+            return res.status(403).json({ message: "You are not authorized to download this attachment." });
+        }
+        const source = attachmentSourceUrl(attachment);
+        if (!source) return res.status(404).json({ message: "Attachment storage is unavailable." });
+        const upstream = await fetch(source, { redirect: "error" });
+        if (!upstream.ok || !upstream.body) {
+            return res.status(502).json({ message: "Attachment storage is unavailable." });
+        }
+        const contentLength = Number(upstream.headers.get("content-length"));
+        if (Number.isFinite(contentLength) && contentLength > 10 * 1024 * 1024) {
+            return res.status(502).json({ message: "Stored attachment exceeds the permitted size." });
+        }
+        const buffer = Buffer.from(await upstream.arrayBuffer());
+        if (buffer.length > 10 * 1024 * 1024) {
+            return res.status(502).json({ message: "Stored attachment exceeds the permitted size." });
+        }
+        await scanBuffer(buffer);
+        res.set({
+            "Content-Type": attachment.fileType || "application/octet-stream",
+            "Content-Disposition": `attachment; filename="${safeFileName(attachment.fileName)}"`,
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        });
+        return res.send(buffer);
     } catch (error) {
         return next(error);
     }
@@ -202,4 +297,4 @@ const deleteAttachment = async (req, res, next) => {
     }
 };
 
-module.exports = { upload, listAttachments, uploadAttachment, deleteAttachment, authorizeAttachmentUpload };
+module.exports = { upload, listAttachments, uploadAttachment, downloadAttachment, deleteAttachment, authorizeAttachmentUpload };

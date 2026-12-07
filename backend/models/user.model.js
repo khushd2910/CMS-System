@@ -37,6 +37,10 @@ const userSchema = new mongoose.Schema(
             min: 0,
             select: false,
         },
+        emailVerificationAttemptWindowExpires: {
+            type: Date,
+            select: false,
+        },
         // Optional citizen profile fields (added for the registration page).
         dateOfBirth: Date,
         gender: {

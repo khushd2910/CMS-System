@@ -1,6 +1,4 @@
-// Keeps the JWT between page reloads.
-//  - "Remember me" ticked   -> localStorage   (survives closing the browser)
-//  - "Remember me" unticked -> sessionStorage (cleared when the tab closes)
+// Keeps the JWT between page reloads in this tab only.
 // Only the token is stored. The password is never stored anywhere.
 
 const KEY = "ngrp.auth.token";
@@ -16,11 +14,19 @@ function safe(action, fallback = null) {
 
 export const tokenStorage = {
   get() {
-    return safe(() => window.sessionStorage.getItem(KEY) || window.localStorage.getItem(KEY));
+    return safe(() => {
+      const sessionToken = window.sessionStorage.getItem(KEY);
+      if (sessionToken) return sessionToken;
+      const legacyToken = window.localStorage.getItem(KEY);
+      if (!legacyToken) return null;
+      window.localStorage.removeItem(KEY);
+      window.sessionStorage.setItem(KEY, legacyToken);
+      return legacyToken;
+    });
   },
-  set(token, remember) {
+  set(token) {
     this.clear();
-    safe(() => (remember ? window.localStorage : window.sessionStorage).setItem(KEY, token));
+    safe(() => window.sessionStorage.setItem(KEY, token));
   },
   clear() {
     safe(() => window.sessionStorage.removeItem(KEY));

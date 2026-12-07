@@ -109,10 +109,10 @@ export default function CitizenGrievanceDetail() {
                         <div>
                           <strong>{item.action === "department_assigned"
                             ? "Department assignment updated"
-                            : item.action === "priority_changed"
-                              ? "Priority updated"
-                              : statusLabel(item.newStatus)}</strong>
-                          <p>{item.details || item.remarks || `Status: ${statusLabel(item.oldStatus)} → ${statusLabel(item.newStatus)}`}</p>
+                            : statusLabel(item.newStatus)}</strong>
+                          <p>{item.oldStatus
+                            ? `Status: ${statusLabel(item.oldStatus)} → ${statusLabel(item.newStatus)}`
+                            : `Status: ${statusLabel(item.newStatus)}`}</p>
                           <small>{item.changedBy?.name || "Portal staff"} · {formatDate(item.createdAt)}</small>
                         </div>
                       </li>

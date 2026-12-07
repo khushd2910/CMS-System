@@ -16,6 +16,8 @@ const publicRoutes = require("./routes/public.routes");
 const contactRoutes = require("./routes/contact.routes");
 const errorHandler = require("./middleware/error-handler");
 const { parseTrustProxy } = require("./config/trust-proxy");
+const Attachment = require("./models/attachment.model");
+const EmailRequestLimit = require("./models/email-request-limit.model");
 
 const app=express();
 // Needed behind a reverse proxy so req.ip is the visitor, not the proxy (see config/trust-proxy.js).
@@ -68,6 +70,7 @@ async function startServer() {
         }
     }
     await connectDB();
+    await Promise.all([Attachment.init(), EmailRequestLimit.init()]);
     app.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);
     });

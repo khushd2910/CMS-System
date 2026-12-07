@@ -3,6 +3,26 @@
 // anything longer. Bytes, not characters: an emoji is 4 bytes, an accented letter is 2.
 // Same number as frontend/src/utils/passwordRules.js.
 const MAX_PASSWORD_BYTES = 72;
+const COMMON_PASSWORDS = new Set([
+    "password",
+    "password1",
+    "password123",
+    "passw0rd",
+    "p@ssw0rd",
+    "qwerty",
+    "qwerty123",
+    "qwertyuiop",
+    "12345678",
+    "123456789",
+    "1234567890",
+    "abc12345",
+    "admin123",
+    "welcome1",
+    "letmein1",
+    "iloveyou1",
+    "india123",
+    "changeme1",
+]);
 
 const passwordPolicyError = (password) => {
     if (typeof password !== "string" || password.length < 8) {
@@ -19,6 +39,9 @@ const passwordPolicyError = (password) => {
     }
     if (!/[^A-Za-z0-9\s]/.test(password)) {
         return "Password must include at least one symbol.";
+    }
+    if (COMMON_PASSWORDS.has(password.toLowerCase())) {
+        return "Choose a less common password.";
     }
     return "";
 };
