@@ -369,6 +369,20 @@ export default function ManagerDashboard() {
                   <button
                     type="button"
                     className="manager-quick-action"
+                    onClick={() => navigate("/manager/escalations")}
+                  >
+                    <span className="manager-quick-action__icon" aria-hidden="true">
+                      <AlertTriangle size={19} />
+                    </span>
+                    <span className="manager-quick-action__text">
+                      <strong>Escalation Management</strong>
+                      <small>Escalate cases &amp; view escalation history</small>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="manager-quick-action"
                     onClick={() => navigate("/manager/reports")}
                   >
                     <span className="manager-quick-action__icon" aria-hidden="true">

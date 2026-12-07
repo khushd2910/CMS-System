@@ -29,6 +29,12 @@ export const managerService = {
   assignmentHistory: (params) => request(`/manager/assignments/history${queryString(params)}`, { auth: true }),
   assignGrievance: (payload) => request("/manager/assignments", { method: "POST", auth: true, body: payload }),
   reassignGrievance: (payload) => request("/manager/assignments/reassign", { method: "POST", auth: true, body: payload }),
+  // Escalation Management (records only; limited to the signed-in manager's own department by the server).
+  escalationSummary: () => request("/manager/escalations/summary", { auth: true }),
+  escalations: (params) => request(`/manager/escalations${queryString(params)}`, { auth: true }),
+  escalationHistory: (params) => request(`/manager/escalations/history${queryString(params)}`, { auth: true }),
+  escalatableGrievances: (params) => request(`/manager/escalations/eligible${queryString(params)}`, { auth: true }),
+  createEscalation: (payload) => request("/manager/escalations", { method: "POST", auth: true, body: payload }),
   exportGrievances: async (params) => {
     const token = tokenStorage.get();
     const response = await fetch(`${BASE_URL}/grievances/export${queryString(params)}`, {

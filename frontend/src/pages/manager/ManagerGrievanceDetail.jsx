@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Building2, Mail, MapPin, Phone, UserRound } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import AttachmentsPanel from "../../components/AttachmentsPanel";
@@ -449,7 +449,8 @@ export default function ManagerGrievanceDetail() {
                   <div className="manager-detail__pending-actions">
                     <p className="manager-detail__muted">
                       <strong>Pending PM Approval:</strong> Reassign Officer (Officer role removed) and Forward to
-                      Admin / Escalate (escalation workflow not implemented) are unavailable.
+                      Admin are unavailable. To record an escalation, use{" "}
+                      <Link to={`/manager/escalations?grievanceId=${encodeURIComponent(grievance._id)}`}>Escalation Management</Link>.
                     </p>
                   </div>
                 </div>

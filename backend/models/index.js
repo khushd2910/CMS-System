@@ -12,5 +12,6 @@ module.exports = {
     AuditLog: require("./audit-log.model"),
     Officer: require("./officer.model"),
     OfficerAssignment: require("./officer-assignment.model"),
+    Escalation: require("./escalation.model"),
     Counter: require("./counter.model"),
 };

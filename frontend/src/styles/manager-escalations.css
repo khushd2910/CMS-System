@@ -1,0 +1,57 @@
+/* Department Manager > Escalation Management (wireframe page 8).
+   Reuses the .mo-* page / card styles and the .manager-* panel, table and badge styles; only what is specific to this page is here. */
+.esc-page .manager-page-title { margin-bottom: 0; }
+.esc-pending-banner {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e7cf8a;
+  border-radius: var(--radius);
+  background: #fff7dc;
+  color: #5c4310;
+  font-size: 0.88rem;
+}
+
+/* Cards: the top three of the wireframe, with a red / amber / red icon */
+.esc-card--red .mo-card__icon { background: #fde9e8; color: #b3261e; }
+.esc-card--amber .mo-card__icon { background: #fff1d2; color: #a46a00; }
+.esc-card--pending { border-style: dashed; background: #fbfbfd; }
+.esc-pending-tag { color: #5c4310 !important; font-size: 0.95rem !important; }
+.esc-card__reason { color: var(--text-muted); font-size: 0.75rem; line-height: 1.3; }
+
+/* Filters + table */
+.esc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
+.esc-filters__search { flex: 1 1 220px; min-width: 0; }
+.esc-filters select { min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: #fff; }
+.esc-table th, .esc-table td { white-space: nowrap; }
+.esc-table .manager-table__title { white-space: normal; min-width: 170px; }
+.esc-view-btn { display: inline-flex; min-height: 32px; padding: 4px 14px; font-size: 0.85rem; text-decoration: none; }
+.esc-count { color: var(--text-muted); }
+.esc-muted { color: var(--text-muted); font-size: 0.85rem; }
+.esc-note { margin: 8px 0 0; color: var(--text-muted); font-size: 0.82rem; }
+.esc-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+
+/* Form + history side by side (stacked on small screens) */
+.esc-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.esc-columns > * { min-width: 0; }
+.esc-form { display: grid; gap: 12px; margin-top: 8px; }
+.esc-textarea { min-height: 96px; resize: vertical; font: inherit; }
+.esc-count-line { margin: 2px 0 0; text-align: right; color: var(--text-muted); font-size: 0.78rem; }
+.esc-confirm-detail { margin: 0 0 12px; overflow-wrap: anywhere; }
+
+/* Timeline */
+.esc-timeline { list-style: none; margin: 8px 0 12px; padding: 0; }
+.esc-timeline__item { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding-bottom: 16px; }
+.esc-timeline__item::before { content: ""; position: absolute; left: 8px; top: 16px; bottom: 0; width: 2px; background: var(--navy); opacity: 0.35; }
+.esc-timeline__item:last-child::before { display: none; }
+.esc-timeline__dot { width: 14px; height: 14px; margin: 3px 0 0 1px; border-radius: 50%; background: var(--navy); }
+.esc-timeline__item p { margin: 0; overflow-wrap: anywhere; }
+.esc-timeline__title { font-weight: 500; color: var(--text); }
+.esc-timeline__time, .esc-timeline__meta { color: var(--text-muted); font-size: 0.82rem; }
+.esc-timeline__remarks { margin: 4px 0 !important; font-size: 0.9rem; }
+
+@media (max-width: 900px) {
+  .esc-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .esc-filters > * { flex: 1 1 100%; }
+}

@@ -258,6 +258,8 @@ const ids = (list) => list.map((item) => item.officerId || item.referenceNumber)
             "GET /officers/active", "GET /officers/workload", "GET /officers", "GET /officers/:id",
             "GET /assignments/eligible", "GET /assignments/assigned", "GET /assignments/history",
             "POST /assignments/reassign", "POST /assignments",
+            // Escalation Management routes (tested in tests/manager-escalations.test.js).
+            "GET /escalations/summary", "GET /escalations/history", "GET /escalations/eligible", "GET /escalations", "POST /escalations",
         ]);
         // No PATCH / DELETE / PUT: managers cannot edit officer records or delete history.
         assert.ok(!routes.some((entry) => ["patch", "put", "delete"].includes(entry.method)));
