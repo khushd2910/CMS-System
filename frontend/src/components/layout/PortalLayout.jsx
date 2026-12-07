@@ -1,11 +1,10 @@
 import PortalHeader from "./PortalHeader";
 import NavBar from "./NavBar";
-import Breadcrumb from "./Breadcrumb";
 import PortalFooter from "./PortalFooter";
 
 // The shared page frame used by every page: header, navigation bar,
-// breadcrumb, the page content, and the footer.
-export default function PortalLayout({ title, breadcrumb, children }) {
+// the page content, and the footer.
+export default function PortalLayout({ title, children }) {
   return (
     <div className="portal">
       <title>{`${title} | Grievance Redressal Portal`}</title>
@@ -14,9 +13,6 @@ export default function PortalLayout({ title, breadcrumb, children }) {
       </a>
       <PortalHeader />
       <NavBar />
-      <div className="container">
-        <Breadcrumb items={breadcrumb} />
-      </div>
       <main id="main-content" className="portal__main" tabIndex={-1}>
         <div className="container">{children}</div>
       </main>

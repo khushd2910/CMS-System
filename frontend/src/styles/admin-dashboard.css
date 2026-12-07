@@ -8,7 +8,7 @@
 
 .admin-sidebar {
   position: sticky;
-  top: 16px;
+  top: calc(var(--nav-sticky-height, 0px) + 16px); /* sit just below the sticky navbar */
   display: flex;
   min-height: 570px;
   flex-direction: column;
@@ -55,6 +55,9 @@
   color: #d5e0ed;
   font-size: 0.75rem;
 }
+
+/* Only used on small screens (see the 820px rules below). */
+.admin-sidebar__toggle { display: none; }
 
 .admin-sidebar__nav {
   display: grid;
@@ -895,16 +898,57 @@
   .admin-sidebar__identity {
     padding-bottom: 10px;
   }
-  .admin-sidebar__nav {
+  /* The section list folds into one button instead of a sideways scroller. */
+  .admin-sidebar__toggle {
     display: flex;
-    overflow-x: auto;
-    margin-top: 10px;
+    width: 100%;
+    min-height: 52px;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 8px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    cursor: pointer;
+    text-align: left;
   }
+  .admin-sidebar__toggle:hover { background: rgba(255, 255, 255, 0.14); }
+  .admin-sidebar__toggle:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
+  .admin-sidebar__toggle-text {
+    display: grid;
+    min-width: 0;
+    flex: 1 1 auto;
+    line-height: 1.25;
+  }
+  .admin-sidebar__toggle-text small { color: #cfdcec; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .admin-sidebar__toggle-text strong {
+    overflow: hidden;
+    font-size: 0.95rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .admin-sidebar__chevron { flex: none; transition: transform 160ms ease; }
+  .admin-sidebar__toggle[aria-expanded="true"] .admin-sidebar__chevron { transform: rotate(180deg); }
+
+  .admin-sidebar__nav {
+    display: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+    padding: 8px;
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .admin-sidebar__nav--open { display: grid; }
   .admin-sidebar__nav button {
-    width: auto;
-    flex: 0 0 auto;
+    width: 100%;
+    min-height: 46px;
     padding-inline: 10px;
   }
+  .admin-sidebar__nav button span { min-width: 0; }
+  .admin-sidebar__nav button:focus-visible { outline: 3px solid var(--cream); outline-offset: -3px; }
   .admin-sidebar__logout {
     width: auto;
     align-self: flex-end;
@@ -915,6 +959,10 @@
   .admin-module__grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+@media (max-width: 480px) {
+  .admin-sidebar__nav { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 650px) {

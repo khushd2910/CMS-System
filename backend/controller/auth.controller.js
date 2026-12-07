@@ -96,13 +96,34 @@ const deliverVerification = ({ email, name, code }) =>
 
 const GENDERS = ["male", "female", "other", "prefer_not_to_say"];
 const clean = (value) => (typeof value === "string" ? value.trim() : "");
+// The portal serves Gujarat only (grievances accept only Gujarat locations), so an address must be in Gujarat
+// with a district and taluka from the official list. The browser forms offer the same list.
 const gujaratLocationError = (address) => {
-    if (address.state !== "Gujarat") return null;
+    if (address.state !== "Gujarat") return "This portal currently serves addresses in Gujarat only.";
     const cities = LOCATIONS.Gujarat[address.district];
     if (!cities) return "District is not valid for Gujarat.";
     if (!cities.includes(address.cityOrTaluka)) return "City or taluka is not valid for the selected district.";
     return null;
 };
+
+// Date of birth: empty means "not given". Returns { value } (a Date, or null for empty) or { error }.
+const parseDateOfBirth = (raw) => {
+    if (raw === null || (typeof raw === "string" && !raw.trim())) return { value: null };
+    if (typeof raw !== "string") return { error: "Date of birth is not valid." };
+    const dob = new Date(raw);
+    if (Number.isNaN(dob.getTime()) || dob > new Date() || dob.getFullYear() < 1900) {
+        return { error: "Date of birth is not valid." };
+    }
+    return { value: dob };
+};
+
+// What a citizen may read about their own profile.
+const citizenProfile = (user) => ({
+    ...publicUser(user),
+    address: user.address || {},
+    dateOfBirth: user.dateOfBirth ? new Date(user.dateOfBirth).toISOString().slice(0, 10) : "",
+    gender: user.gender || "",
+});
 
 const authResponse = (user) => ({
     user: publicUser(user),
@@ -198,11 +219,9 @@ const registrationDetails = (body) => {
 
         const profile = { address: normalizedAddress, termsAccepted: true, termsAcceptedAt: new Date() };
         if (clean(dateOfBirth)) {
-            const dob = new Date(dateOfBirth);
-            if (Number.isNaN(dob.getTime()) || dob > new Date()) {
-                return { error: "Date of birth is not valid." };
-            }
-            profile.dateOfBirth = dob;
+            const parsed = parseDateOfBirth(dateOfBirth);
+            if (parsed.error) return { error: parsed.error };
+            profile.dateOfBirth = parsed.value;
         }
         if (clean(gender)) {
             if (!GENDERS.includes(gender)) return { error: "Gender is not valid." };
@@ -625,10 +644,7 @@ const resendVerification = async (req, res, next) => {
 };
 
 const getMe = (req, res) => res.json({
-    user: {
-        ...publicUser(req.user),
-        ...(req.user.role === "citizen" ? { address: req.user.address || {} } : {}),
-    },
+    user: req.user.role === "citizen" ? citizenProfile(req.user) : publicUser(req.user),
 });
 
 const updateCitizenProfile = async (req, res, next) => {
@@ -674,18 +690,30 @@ const updateCitizenProfile = async (req, res, next) => {
             }
             updates.address = address;
         }
+        if (body.dateOfBirth !== undefined) {
+            const parsed = parseDateOfBirth(body.dateOfBirth);
+            if (parsed.error) return res.status(400).json({ message: parsed.error });
+            updates.dateOfBirth = parsed.value; // null clears it
+        }
+        if (body.gender !== undefined) {
+            const gender = clean(body.gender);
+            if (gender && !GENDERS.includes(gender)) return res.status(400).json({ message: "Gender is not valid." });
+            updates.gender = gender || null; // null clears it
+        }
         if (!Object.keys(updates).length) {
-            return res.status(400).json({ message: "Provide a name or address to update." });
+            return res.status(400).json({ message: "Provide a name, address, date of birth or gender to update." });
         }
 
         const user = await User.findOne({ _id: req.user._id, role: "citizen" });
         if (!user) return res.status(404).json({ message: "Citizen account not found." });
         if (updates.name !== undefined) user.name = updates.name;
         if (updates.address !== undefined) user.address = updates.address;
+        if (updates.dateOfBirth !== undefined) user.dateOfBirth = updates.dateOfBirth === null ? undefined : updates.dateOfBirth;
+        if (updates.gender !== undefined) user.gender = updates.gender === null ? undefined : updates.gender;
         await user.save();
         return res.json({
             message: "Profile updated successfully.",
-            user: { ...publicUser(user), address: user.address || {} },
+            user: citizenProfile(user),
         });
     } catch (error) {
         return next(error);
@@ -698,6 +726,49 @@ const updateCitizenProfile = async (req, res, next) => {
 // 2) POST /api/auth/verify-email-change/:token   (the page the link opens calls this)
 //    Switches the account to the new address. The link works for 60 minutes, once.
 const EMAIL_CHANGE_TTL_MS = 60 * 60 * 1000;
+// Signed-in citizen changes their own password. Needs the current password (so a stolen session cannot take over
+// the account). Every other device is signed out; the answer carries a fresh token so THIS session keeps working.
+const changePassword = async (req, res, next) => {
+    try {
+        const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+        const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+        if (!currentPassword) {
+            return res.status(400).json({ message: "Enter your current password." });
+        }
+        const passwordError = passwordPolicyError(newPassword);
+        if (passwordError) return res.status(400).json({ message: passwordError });
+
+        // Counts wrong passwords too, so this cannot be used to guess a password.
+        const retryAfterSeconds = resendWaitSeconds(`${req.user._id}|change-password`);
+        if (retryAfterSeconds) {
+            res.set("Retry-After", String(retryAfterSeconds));
+            return res.status(429).json({
+                message: "Too many password change attempts. Please try again later.",
+                code: "PASSWORD_RATE_LIMITED",
+                retryAfterSeconds,
+            });
+        }
+
+        const user = await User.findOne({ _id: req.user._id, role: "citizen" }).select("+password");
+        if (!user) return res.status(404).json({ message: "Citizen account not found." });
+        // A wrong password is a 400 (not 401): a 401 would make the browser think the login expired.
+        if (!(await bcrypt.compare(currentPassword, user.password))) {
+            return res.status(400).json({ message: "Current password is incorrect.", code: "INVALID_PASSWORD" });
+        }
+        if (newPassword === currentPassword) {
+            return res.status(400).json({ message: "Choose a new password that is different from your current one." });
+        }
+
+        user.password = await bcrypt.hash(newPassword, 12);
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
+        await user.save();
+        await recordAudit(req, { event: "citizen_password_changed", user, details: "Password changed from the profile page. Other sessions were signed out." });
+        return res.json({ message: "Your password has been changed.", ...authResponse(user) });
+    } catch (error) {
+        return next(error);
+    }
+};
+
 const requestEmailChange = async (req, res, next) => {
     try {
         const email = clean(req.body?.email).toLowerCase();
@@ -1300,5 +1371,5 @@ module.exports = {
     register, login, getMe, logout, forgotPassword, forgotStaffPassword, resetPassword, resetStaffPassword,
     getCaptcha, adminLogin, managerLogin, updateCitizenProfile,
     verifyEmailCode, resendVerification, verifyAdminLoginOtp, resendAdminLoginOtp,
-    requestEmailChange, verifyEmailChange,
+    requestEmailChange, verifyEmailChange, changePassword,
 };

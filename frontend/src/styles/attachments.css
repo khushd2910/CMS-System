@@ -142,3 +142,19 @@
 }
 .attachment-picker__list button:hover { text-decoration: underline; }
 .attachment-picker small { color: var(--text-muted); font-size: 0.78rem; }
+
+.attachments__count {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.attachments__progress {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.attachments__progress progress { width: 100%; height: 10px; }

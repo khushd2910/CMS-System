@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   BarChart3,
   Building2,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock3,
   FileText,
@@ -200,6 +201,42 @@ export default function AdminDashboard() {
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  // Small screens only: whether the list of sections is expanded.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const sidebarRef = useRef(null);
+  const menuToggleRef = useRef(null);
+  const activeLabel = SECTIONS.find((section) => section.id === activeSection)?.label || "Menu";
+  const ActiveIcon = SECTIONS.find((section) => section.id === activeSection)?.icon || LayoutDashboard;
+
+  // Choose a section. On small screens this also folds the list away and puts
+  // focus back on the toggle button, so keyboard users do not lose their place.
+  function chooseSection(id) {
+    setActiveSection(id);
+    if (menuOpen) {
+      setMenuOpen(false);
+      menuToggleRef.current?.focus();
+    }
+  }
+
+  // While the small-screen list is open: Esc closes it, and so does a click outside.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuToggleRef.current?.focus();
+      }
+    }
+    function handlePointerDown(event) {
+      if (!sidebarRef.current?.contains(event.target)) setMenuOpen(false);
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [menuOpen]);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -220,15 +257,35 @@ export default function AdminDashboard() {
   return (
     <PortalLayout title="Admin Dashboard" breadcrumb={BREADCRUMB}>
       <div className="admin-dashboard">
-        <aside className="admin-sidebar" aria-label="Administrator menu">
+        <aside ref={sidebarRef} className="admin-sidebar" aria-label="Administrator menu">
           <div className="admin-sidebar__identity">
             <span className="admin-sidebar__avatar" aria-hidden="true"><Users size={23} /></span>
             <div><strong>{user?.name || "Administrator"}</strong><span>System Administrator</span></div>
           </div>
-          <nav className="admin-sidebar__nav" aria-label="Dashboard sections">
+          {/* Shown on small screens only: one button that opens the list of sections. */}
+          <button
+            ref={menuToggleRef}
+            type="button"
+            className="admin-sidebar__toggle"
+            aria-expanded={menuOpen}
+            aria-controls="admin-sections-nav"
+            onClick={() => setMenuOpen((current) => !current)}
+          >
+            <ActiveIcon size={18} aria-hidden="true" />
+            <span className="admin-sidebar__toggle-text">
+              <small>Section</small>
+              <strong>{activeLabel}</strong>
+            </span>
+            <ChevronDown size={18} className="admin-sidebar__chevron" aria-hidden="true" />
+          </button>
+          <nav
+            id="admin-sections-nav"
+            className={`admin-sidebar__nav${menuOpen ? " admin-sidebar__nav--open" : ""}`}
+            aria-label="Dashboard sections"
+          >
             {SECTIONS.map(({ id, label, icon: Icon }) => (
               <button type="button" key={id} className={activeSection === id ? "is-active" : ""}
-                aria-current={activeSection === id ? "page" : undefined} onClick={() => setActiveSection(id)}>
+                aria-current={activeSection === id ? "page" : undefined} onClick={() => chooseSection(id)}>
                 <Icon size={18} aria-hidden="true" /> <span>{label}</span>
               </button>
             ))}

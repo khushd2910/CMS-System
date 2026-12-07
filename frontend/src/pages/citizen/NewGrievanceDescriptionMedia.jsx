@@ -29,9 +29,8 @@ const MAX_MB = MAX_BYTES / (1024 * 1024);
 const sameFile = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 
 // Step 4 of 5: Description & Media.
-// The title, description and incident date were first asked in Step 2. They are shown here from that step's saved
-// answers (title and description can be edited, and the edit is written back to Step 2's answers, so there is only
-// one copy). The incident date is shown but not asked again.
+// The title, description and incident date are asked in Step 2 only. They are NOT editable here: the Review step
+// sends the citizen back to Step 2 for those. This step holds the remarks, expected resolution, evidence note and files.
 //
 // Files are NOT uploaded here: the backend can only attach a file to a grievance that already exists, so the chosen
 // files wait in memory while the wizard is open (failed post-submit files are persisted in IndexedDB) and Step 5

@@ -19,7 +19,7 @@
     "dev": "nodemon index.js",
     "seed": "node scripts/seed.js",
     "test": "node tests/workflow.test.js",
-    "test:unit": "node tests/admin-login-utils.test.js && node tests/grievance-input.test.js",
+    "test:unit": "node tests/admin-login-utils.test.js && node tests/grievance-input.test.js && node tests/error-handler.test.js && node tests/profile-account.test.js && node tests/citizen-dashboard-stats.test.js",
     "test:citizen": "node tests/citizen-auth.test.js",
     "test:captcha": "node tests/captcha.test.js",
     "test:malware-scan": "node tests/malware-scan.test.js",

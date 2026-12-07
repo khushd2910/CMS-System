@@ -395,12 +395,12 @@ export default function AdminAnnouncements() {
                   <tbody>
                     {rows.map((row) => (
                       <tr key={row.id}>
-                        <td><strong className="ann-title-cell">{row.title}</strong>
+                        <td data-label="Title"><strong className="ann-title-cell">{row.title}</strong>
                           <span className={`ann-state ann-state--${row.state}`}>{stateLabel(row.state)}</span></td>
-                        <td>{row.audienceLabel}</td>
-                        <td>{formatDay(row.publishDate)}</td>
-                        <td>{formatDay(row.expiryDate)}</td>
-                        <td>
+                        <td data-label="Target Audience">{row.audienceLabel}</td>
+                        <td className="ann-nowrap" data-label="Publish Date">{formatDay(row.publishDate)}</td>
+                        <td className="ann-nowrap" data-label="Expiry Date">{formatDay(row.expiryDate)}</td>
+                        <td data-label="Action">
                           <div className="ann-row-actions">
                             <button type="button" className="ann-link" disabled={rowBusy === row.id} onClick={() => startEdit(row)} aria-label={`Edit ${row.title}`}><Pencil size={13} aria-hidden="true" /> Edit</button>
                             <button type="button" className="ann-link" disabled={rowBusy === row.id} onClick={() => startView(row)} aria-label={`View ${row.title}`}><Eye size={13} aria-hidden="true" /> View</button>
@@ -431,9 +431,9 @@ export default function AdminAnnouncements() {
                   <tbody>
                     {historyRows.map((item) => (
                       <tr key={item.id}>
-                        <td className="ann-nowrap">{formatWhen(item.date)}</td>
-                        <td><strong>{item.title}</strong><span className="admin-table__sub">{item.eventLabel}{item.actor ? ` · ${item.actor}` : ""}</span></td>
-                        <td>{item.sentTo}</td>
+                        <td className="ann-nowrap" data-label="Date">{formatWhen(item.date)}</td>
+                        <td data-label="Event"><strong>{item.title}</strong><span className="admin-table__sub">{item.eventLabel}{item.actor ? ` · ${item.actor}` : ""}</span></td>
+                        <td data-label="Sent To">{item.sentTo}</td>
                       </tr>
                     ))}
                   </tbody>

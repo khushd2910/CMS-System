@@ -41,6 +41,20 @@ const {
     });
 
     assert.equal(sent.length, 3);
+
+    // Statuses are shown as words, never as stored names with underscores.
+    await sendGrievanceStatusEmail({
+        citizenEmail: "citizen@example.test",
+        citizenName: "Citizen",
+        referenceNumber: "GRV-TEST-2",
+        oldStatus: "under_review",
+        newStatus: "in_progress",
+    });
+    const statusMail = sent[sent.length - 1];
+    assert.ok(statusMail.text.includes("changed from under review to in progress."));
+    assert.ok(!statusMail.text.includes("_") && !statusMail.html.includes("under_review") && !statusMail.html.includes("in_progress"));
+    sent.pop();
+
     for (const message of sent) {
         assert.ok(message.html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"));
         assert.ok(!message.html.includes("<img"));

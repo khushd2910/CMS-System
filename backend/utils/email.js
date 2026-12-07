@@ -1,4 +1,5 @@
 const nodemailer = require("nodemailer");
+const { statusLabel } = require("./status-label");
 
 let transporter;
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
@@ -56,7 +57,10 @@ const sendEmail = async ({ to, subject, text, html }) => {
     };
 };
 
-const sendGrievanceStatusEmail = async ({ citizenEmail, citizenName, referenceNumber, oldStatus, newStatus, remarks }) => {
+const sendGrievanceStatusEmail = async ({ citizenEmail, citizenName, referenceNumber, oldStatus: rawOldStatus, newStatus: rawNewStatus, remarks }) => {
+    // The stored values ("under_review") are for the database; the citizen reads "under review".
+    const oldStatus = statusLabel(rawOldStatus);
+    const newStatus = statusLabel(rawNewStatus);
     const subject = `Grievance ${referenceNumber} status updated`;
     const text = [
         `Hello ${citizenName || "Citizen"},`,

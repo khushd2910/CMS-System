@@ -1,26 +1,65 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Bell, LogOut, Menu, X } from "lucide-react";
+import { Bell, LogOut, Menu, User, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { citizenService, NOTIFICATIONS_UPDATED_EVENT } from "../../services/citizenService";
 import { homePathForRole } from "../../config/auth.config";
+import NavDropdown from "./NavDropdown";
 
-const PUBLIC_LINKS = [
-  { to: "/", label: "Home" },
-  { to: "/about", label: "About Us" },
-  { to: "/services", label: "Services" },
-  { to: "/announcements", label: "Announcements" },
-  { to: "/contact", label: "Contact Us" },
-];
+// ---------------------------------------------------------------------------
+// Link lists.
+//
+// Every role has two lists:
+//   main - shown directly in the desktop navbar
+//   more - shown inside the "More" dropdown
+//
+// A "main" link marked `low: true` is the lowest priority. On laptops that are
+// a bit narrow (1024-1180px) it moves into the "More" menu with CSS only, so
+// the navbar never has to wrap onto a second line.
+// ---------------------------------------------------------------------------
+const HOME = { to: "/", label: "Home" };
+const ABOUT = { to: "/about", label: "About Us" };
+const SERVICES = { to: "/services", label: "Services" };
+const ANNOUNCEMENTS = { to: "/announcements", label: "Announcements" };
+const CONTACT = { to: "/contact", label: "Contact Us" };
 
-const CITIZEN_LINKS = [
+const VISITOR_MAIN = [HOME, ABOUT, SERVICES, ANNOUNCEMENTS, CONTACT];
+
+const CITIZEN_MAIN = [
+  HOME,
   { to: "/citizen/dashboard", label: "Dashboard" },
-  { to: "/citizen/grievances/new/personal-details", label: "Submit New Grievance", activePrefix: "/citizen/grievances/new" },
+  {
+    to: "/citizen/grievances/new/personal-details",
+    label: "Submit New Grievance",
+    activePrefix: "/citizen/grievances/new",
+    cta: true, // the one highlighted call-to-action button
+  },
   { to: "/citizen/grievances", label: "My Grievances", isHistory: true },
-  { to: "/citizen/notifications", label: "Notifications", icon: Bell },
-  { to: "/citizen/track", label: "Track Grievance" },
-  { to: "/citizen/profile", label: "Profile" },
+  { to: "/citizen/track", label: "Track Grievance", low: true },
 ];
+const CITIZEN_MORE = [ANNOUNCEMENTS, ABOUT, SERVICES, CONTACT];
+
+const CITIZEN_NOTIFICATIONS = { to: "/citizen/notifications", label: "Notifications", icon: Bell };
+const CITIZEN_PROFILE = { to: "/citizen/profile", label: "Profile", icon: User };
+
+const MANAGER_MAIN = [
+  HOME,
+  { to: homePathForRole("manager"), label: "Dashboard" },
+  { to: "/manager/grievances", label: "Grievances", activePrefix: "/manager/grievances" },
+  { to: "/manager/escalations", label: "Escalations" },
+  { to: "/manager/officers", label: "Officers", low: true },
+];
+const MANAGER_MORE = [
+  { to: "/manager/progress", label: "Progress Monitoring" },
+  { to: "/manager/reports", label: "Reports" },
+  ANNOUNCEMENTS,
+  ABOUT,
+  SERVICES,
+  CONTACT,
+];
+
+const ADMIN_MAIN = [HOME, { to: homePathForRole("admin"), label: "Dashboard" }, ANNOUNCEMENTS];
+const ADMIN_MORE = [ABOUT, SERVICES, CONTACT];
 
 function isLinkActive(pathname, link) {
   if (link.isHistory) {
@@ -31,23 +70,33 @@ function isLinkActive(pathname, link) {
   return pathname === link.to;
 }
 
-function NavigationLinks({ links, pathname, onNavigate, unreadCount, isCitizen }) {
+function formatCount(count) {
+  return count > 99 ? "99+" : String(count);
+}
+
+// A plain list of links. Used by the desktop bar and by the mobile drawer.
+function NavigationLinks({ links, pathname, onNavigate, unreadCount, showCount, className = "" }) {
   return links.map((link) => {
     const active = isLinkActive(pathname, link);
     const Icon = link.icon;
+    const classes = [
+      "nav-bar__link",
+      link.cta ? "nav-bar__link--cta" : "",
+      active ? "active" : "",
+    ].filter(Boolean).join(" ");
     return (
-      <li key={link.to}>
+      <li key={link.to} className={`${link.low ? "nav-bar__item--low" : ""} ${className}`.trim() || undefined}>
         <Link
           to={link.to}
-          className={`nav-bar__link${active ? " active" : ""}`}
+          className={classes}
           aria-current={active ? "page" : undefined}
           onClick={onNavigate}
         >
           {Icon && <Icon size={16} aria-hidden="true" />}
           <span>{link.label}</span>
-          {isCitizen && link.to === "/citizen/notifications" && unreadCount > 0 && (
+          {showCount && link.to === "/citizen/notifications" && unreadCount > 0 && (
             <span className="nav-bar__count" aria-label={`${unreadCount} unread`}>
-              {unreadCount > 99 ? "99+" : unreadCount}
+              {formatCount(unreadCount)}
             </span>
           )}
         </Link>
@@ -59,24 +108,32 @@ function NavigationLinks({ links, pathname, onNavigate, unreadCount, isCitizen }
 export default function NavBar() {
   const { pathname } = useLocation();
   const { status, user, logout } = useAuth();
-  const isCitizen = status === "authenticated" && user?.role === "citizen";
   const isAuthenticated = status === "authenticated";
-  const isAnonymous = status !== "authenticated";
-  const isStaff = isAuthenticated && ["admin", "manager"].includes(user?.role);
-  const roleLabel = user?.role === "admin" ? "Administrator" : user?.role === "manager" ? "Manager" : "Account";
-  const dashboardLinks = isCitizen || isAnonymous
-    ? CITIZEN_LINKS.slice(0, 1)
-    : isStaff
-      ? [{ to: homePathForRole(user.role), label: "Dashboard" }]
-      : [];
+  const isAnonymous = !isAuthenticated;
+  const isCitizen = isAuthenticated && user?.role === "citizen";
+  const isManager = isAuthenticated && user?.role === "manager";
+  const isAdmin = isAuthenticated && user?.role === "admin";
+  const roleLabel = isAdmin ? "Administrator" : isManager ? "Manager" : isCitizen ? "Citizen" : "Account";
+  const displayName = (user?.name || "").trim() || roleLabel;
+  const initial = displayName.charAt(0).toUpperCase();
+
+  // Pick the links for the current role.
+  let mainLinks = VISITOR_MAIN;
+  let moreLinks = [];
+  if (isCitizen) { mainLinks = CITIZEN_MAIN; moreLinks = CITIZEN_MORE; }
+  else if (isManager) { mainLinks = MANAGER_MAIN; moreLinks = MANAGER_MORE; }
+  else if (isAdmin) { mainLinks = ADMIN_MAIN; moreLinks = ADMIN_MORE; }
+  const accountLinks = isCitizen ? [CITIZEN_NOTIFICATIONS, CITIZEN_PROFILE] : [];
+
   const [open, setOpen] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [countError, setCountError] = useState("");
+  const [stuck, setStuck] = useState(false);
+  const rootRef = useRef(null);
   const toggleRef = useRef(null);
   const drawerRef = useRef(null);
   const closeTimer = useRef(null);
-  const links = [...PUBLIC_LINKS, ...dashboardLinks, ...(isCitizen ? CITIZEN_LINKS.slice(1) : [])];
 
   const closeMenu = useCallback(() => {
     setOpen(false);
@@ -113,6 +170,22 @@ export default function NavBar() {
     return () => window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, refresh);
   }, [refreshUnreadCount]);
 
+  // Add a small shadow once the navbar is "stuck" to the top of the window.
+  useEffect(() => {
+    function update() {
+      const top = rootRef.current?.getBoundingClientRect().top ?? 1;
+      setStuck(top <= 0 && window.scrollY > 0);
+    }
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
+  // Drawer behaviour: scroll lock, focus trap, Esc to close.
   useEffect(() => {
     if (!open) return undefined;
     const previousOverflow = document.body.style.overflow;
@@ -147,6 +220,21 @@ export default function NavBar() {
     };
   }, [open, closeMenu]);
 
+  // If the window is widened to laptop size while the drawer is open, close it
+  // (otherwise the page would stay scroll-locked behind a hidden drawer).
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    function handleChange(event) {
+      if (event.matches) {
+        setOpen(false);
+        setDrawerMounted(false);
+        clearTimeout(closeTimer.current);
+      }
+    }
+    query.addEventListener("change", handleChange);
+    return () => query.removeEventListener("change", handleChange);
+  }, []);
+
   useEffect(() => {
     setOpen(false);
     setDrawerMounted(false);
@@ -160,25 +248,119 @@ export default function NavBar() {
     closeMenu();
   }
 
+  // Items for the "More" dropdown: its own links, plus the low-priority main
+  // links. Those extra ones are hidden by CSS unless the screen is narrow.
+  const moreItems = [
+    ...mainLinks.filter((link) => link.low).map((link) => ({
+      key: `low-${link.to}`,
+      to: link.to,
+      label: link.label,
+      active: isLinkActive(pathname, link),
+      className: "nav-dropdown__item--narrow-only",
+    })),
+    ...moreLinks.map((link) => ({
+      key: link.to,
+      to: link.to,
+      label: link.label,
+      active: isLinkActive(pathname, link),
+    })),
+  ];
+  const moreHasActive = moreItems.some((item) => item.active);
+
+  const notificationsActive = pathname === CITIZEN_NOTIFICATIONS.to;
+  const bellLabel = unreadCount > 0
+    ? `Notifications, ${unreadCount > 99 ? "more than 99" : unreadCount} unread`
+    : "Notifications";
+
+  const drawerMainLinks = [...mainLinks, ...moreLinks];
+
   return (
-    <div className="nav-bar">
+    <div ref={rootRef} className={`nav-bar${stuck ? " nav-bar--stuck" : ""}`}>
       <nav className="nav-bar__desktop" aria-label="Main navigation">
-        <ul className="container nav-bar__list">
-          <NavigationLinks links={links} pathname={pathname} unreadCount={unreadCount} isCitizen={isCitizen} />
-          {isAnonymous && (
-            <>
-              <li><Link className="nav-bar__link nav-bar__link--account" to="/login">Login</Link></li>
-              <li><Link className="nav-bar__link nav-bar__link--account" to="/register">Register</Link></li>
-            </>
-          )}
-          {isAuthenticated && (
-            <li>
-              <button type="button" className="nav-bar__logout nav-bar__logout--desktop" onClick={handleLogout}>
-                <LogOut size={16} aria-hidden="true" /> Sign out
-              </button>
-            </li>
-          )}
-        </ul>
+        <div className="container nav-bar__row">
+          <ul className="nav-bar__list">
+            <NavigationLinks links={mainLinks} pathname={pathname} />
+            {moreItems.length > 0 && (
+              <li className="nav-bar__more">
+                <NavDropdown
+                  buttonLabel="More"
+                  menuLabel="More pages"
+                  items={moreItems}
+                  highlighted={moreHasActive}
+                />
+              </li>
+            )}
+          </ul>
+
+          <div className="nav-bar__account">
+            {isAnonymous && (
+              <>
+                <Link
+                  className={`nav-bar__link${pathname === "/login" ? " active" : ""}`}
+                  to="/login"
+                  aria-current={pathname === "/login" ? "page" : undefined}
+                >
+                  Login
+                </Link>
+                <Link
+                  className={`nav-bar__link nav-bar__link--cta${pathname === "/register" ? " active" : ""}`}
+                  to="/register"
+                  aria-current={pathname === "/register" ? "page" : undefined}
+                >
+                  Register
+                </Link>
+              </>
+            )}
+
+            {isCitizen && (
+              <Link
+                to={CITIZEN_NOTIFICATIONS.to}
+                className={`nav-bell${notificationsActive ? " active" : ""}`}
+                aria-label={bellLabel}
+                aria-current={notificationsActive ? "page" : undefined}
+              >
+                <Bell size={20} aria-hidden="true" />
+                {/* The badge floats over the bell, so it never changes the navbar's width. */}
+                {unreadCount > 0 && (
+                  <span className="nav-bell__badge" aria-hidden="true">{formatCount(unreadCount)}</span>
+                )}
+              </Link>
+            )}
+
+            {isAuthenticated && (
+              <NavDropdown
+                className="nav-user"
+                buttonClassName="nav-user__button"
+                align="right"
+                ariaLabel={`${displayName}, account menu`}
+                menuLabel="Account"
+                showChevron
+                buttonLabel={(
+                  <>
+                    <span className="nav-user__avatar" aria-hidden="true">{initial}</span>
+                    <span className="nav-user__name">{displayName}</span>
+                  </>
+                )}
+                header={(
+                  <div className="nav-dropdown__header">
+                    <strong>{displayName}</strong>
+                    <span>{roleLabel}</span>
+                  </div>
+                )}
+                items={[
+                  ...(isCitizen ? [{
+                    key: "profile",
+                    to: CITIZEN_PROFILE.to,
+                    label: "Profile",
+                    icon: User,
+                    active: pathname === CITIZEN_PROFILE.to,
+                  }] : []),
+                  { key: "signout", label: "Sign out", icon: LogOut, onSelect: handleLogout, className: "nav-dropdown__item--danger" },
+                ]}
+              />
+            )}
+          </div>
+        </div>
       </nav>
 
       <div className="nav-bar__mobile-bar">
@@ -214,7 +396,7 @@ export default function NavBar() {
           <div className="nav-bar__drawer-heading">
             <div>
               <strong>{isCitizen ? "Citizen Portal" : isAuthenticated ? `${roleLabel} Portal` : "Navigation"}</strong>
-              {isCitizen && <span>{user?.name || "Citizen"}</span>}
+              {isAuthenticated && <span>{user?.name || roleLabel}</span>}
               {countError && isCitizen && <small role="status">{countError}</small>}
             </div>
             <button type="button" className="nav-bar__close" aria-label="Close navigation" onClick={closeMenu}>
@@ -222,16 +404,52 @@ export default function NavBar() {
             </button>
           </div>
           <nav aria-label="Mobile navigation">
+            {/* Group 1: main links */}
             <ul className="nav-bar__drawer-links">
-              <NavigationLinks links={links} pathname={pathname} onNavigate={closeMenu} unreadCount={unreadCount} isCitizen={isCitizen} />
-              {isAnonymous && (
-                <>
-                  <li><Link className="nav-bar__link nav-bar__link--account" to="/login" onClick={closeMenu}>Login</Link></li>
-                  <li><Link className="nav-bar__link nav-bar__link--account" to="/register" onClick={closeMenu}>Register</Link></li>
-                </>
-              )}
+              <NavigationLinks links={drawerMainLinks} pathname={pathname} onNavigate={closeMenu} />
             </ul>
+            {/* Group 2: account links */}
+            {(accountLinks.length > 0 || isAnonymous) && (
+              <>
+                <p className="nav-bar__drawer-group" id="drawer-account-heading">Account</p>
+                <ul className="nav-bar__drawer-links" aria-labelledby="drawer-account-heading">
+                  {isAnonymous ? (
+                    <>
+                      <li>
+                        <Link
+                          className={`nav-bar__link${pathname === "/login" ? " active" : ""}`}
+                          to="/login"
+                          aria-current={pathname === "/login" ? "page" : undefined}
+                          onClick={closeMenu}
+                        >
+                          Login
+                        </Link>
+                      </li>
+                      <li>
+                        <Link
+                          className={`nav-bar__link nav-bar__link--cta${pathname === "/register" ? " active" : ""}`}
+                          to="/register"
+                          aria-current={pathname === "/register" ? "page" : undefined}
+                          onClick={closeMenu}
+                        >
+                          Register
+                        </Link>
+                      </li>
+                    </>
+                  ) : (
+                    <NavigationLinks
+                      links={accountLinks}
+                      pathname={pathname}
+                      onNavigate={closeMenu}
+                      unreadCount={unreadCount}
+                      showCount={isCitizen}
+                    />
+                  )}
+                </ul>
+              </>
+            )}
           </nav>
+          {/* Group 3: sign out */}
           {isAuthenticated && (
             <div className="nav-bar__drawer-footer">
               <button type="button" className="nav-bar__logout" onClick={handleLogout}>

@@ -283,6 +283,8 @@ export default function ManagerGrievanceDetail() {
                         : `Attachments cannot be added or modified while status is ${statusLabel(grievance.status)}.`
                     }
                     currentUserId={user?.id}
+                    userRole={user?.role}
+                    grievanceStatus={grievance.status}
                   />
                 </div>
               </div>

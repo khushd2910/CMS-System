@@ -63,6 +63,40 @@ try {
     district: "Ahmedabad", pinCode: "382110",
   }, "Gujarat"), "12 Test Road, Sanand, Ahmedabad, Gujarat - 382110", "location summaries do not repeat a locality already in the address");
   console.log("citizen flow helper: 12 checks passed");
+  // Review step: every problem must point at the step that actually has the field.
+  const stepsFor = (draft, files = []) => buildSubmission(draft, files).problems.map((problem) => problem.step);
+  const baseDraft = (overrides = {}) => ({
+    submissionKey: "submission-key-1234567890",
+    personalDetails: { fullName: "Citizen Name", email: "citizen@example.test", address: "10 Main Road" },
+    categoryDepartment: {
+      title: "Unlisted government service", category: "Other Government Services", subcategory: "Other Unclassified Issues",
+      departmentId: "507f1f77bcf86cd799439011", otherDetails: "This issue is not listed elsewhere.",
+      description: "This is a sufficiently detailed description of the reported issue for the department to review.",
+      ...overrides.categoryDepartment,
+    },
+    locationDetails: { state: "Gujarat", district: "Ahmedabad", cityOrTaluka: "Bavla", address: "10 Main Road, near the community hall", pinCode: "382220" },
+    descriptionMedia: { ...overrides.descriptionMedia },
+  });
+  assert.deepEqual(stepsFor(baseDraft({ categoryDepartment: { title: "" } })), [2], "a missing title is fixed in Step 2");
+  assert.deepEqual(stepsFor(baseDraft({ categoryDepartment: { description: "short" } })), [2], "a short description is fixed in Step 2");
+  assert.deepEqual(stepsFor(baseDraft({ categoryDepartment: { description: "x".repeat(2001) } })), [2, 2], "an over-long description is fixed in Step 2");
+  assert.deepEqual(stepsFor(baseDraft({ descriptionMedia: { additionalRemarks: "x".repeat(5000) } })), [4], "over-long remarks are fixed in Step 4");
+  console.log("citizen flow review-step routing: 4 checks passed");
+
+  // Raw status names must never reach the screen, including in notifications saved before the server was fixed.
+  const { humanizeStatusText } = await vite.ssrLoadModule("/src/utils/statusText.js");
+  assert.equal(
+    humanizeStatusText("Your grievance GRV-1 changed from under_review to in_progress."),
+    "Your grievance GRV-1 changed from under review to in progress.",
+  );
+  assert.equal(humanizeStatusText("changed from submitted to resolved."), "changed from submitted to resolved.");
+  assert.equal(humanizeStatusText(undefined), "");
+
+  // The portal serves Gujarat only, so the registration and profile lists must not offer other states.
+  assert.deepEqual(Object.keys(LOCATIONS), ["Gujarat"], "only Gujarat is offered");
+  assert.ok(LOCATIONS.Gujarat.Ahmedabad.includes("Bavla"));
+  console.log("citizen flow status text and locations: 5 checks passed");
+
 } finally {
   await vite.close();
 }

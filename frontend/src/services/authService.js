@@ -55,6 +55,11 @@ export const authService = {
   requestEmailChange: ({ email, currentPassword }) =>
     request("/auth/me/email-change", { method: "POST", auth: true, body: { email, currentPassword } }),
 
+  // Signed-in citizen changes their own password. -> { message, user, token } (a fresh token: other devices are signed out).
+  // Status 400 serverCode INVALID_PASSWORD = wrong current password, 429 = too many attempts.
+  changePassword: ({ currentPassword, newPassword }) =>
+    request("/auth/me/change-password", { method: "POST", auth: true, body: { currentPassword, newPassword } }),
+
   // Email change, step 2: the page opened by the emailed link calls this. -> { message, email }
   verifyEmailChange: (token) =>
     request(`/auth/verify-email-change/${encodeURIComponent(token)}`, { method: "POST", notifyOnExpiry: false }),

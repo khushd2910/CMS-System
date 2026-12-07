@@ -406,6 +406,8 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
               uploadBlockedReason={uploadBlockedReason}
               canDeleteAny
               currentUserId={user?.id}
+              userRole={user?.role}
+              grievanceStatus={grievance.status}
               detailedView
             />
           </section>

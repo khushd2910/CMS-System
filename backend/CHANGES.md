@@ -190,3 +190,17 @@ New collections `officers` and `counters`. The `officer` login role is still gon
 # Department Manager: Officer Management & Work Distribution
 Officer-level assignment of department grievances by the Department Manager. See `docs/MANAGER_OFFICER_WORK_DISTRIBUTION.md`.
 New collection `officerassignments` (history kept, one current assignment per grievance via partial unique index); new routes `/api/manager/officers*` and `/api/manager/assignments*` (manager only, department taken from the account); audit events `officer_assigned` / `officer_reassigned`; `assignDepartment` closes the old officer assignment when a grievance changes department. Grievance statuses, status history and department-level assignment are unchanged. Test: `npm run test:manager-officers` (offline).
+
+## Grievance wizard / attachments bug-fix pass
+- Review step: title and description links now go to Step 2 (where they are typed); remarks, expected resolution, evidence note and files go to Step 4. The false comment in Step 4 was corrected.
+- Review step: cancelling the file upload after the grievance was saved now says "Grievance saved. File upload canceled" instead of "Grievance not submitted". The timeout message now says a retry is safe (idempotency key).
+- error-handler.js: "The file extension does not match its declared type." now returns 400, not 500.
+- AttachmentsPanel: delete button follows the server rules (citizen: own file while "submitted"; manager: own file while open; admin: any), "N of 5 files attached" shows in every view, upload progress bar, and ConfirmDialog replaces window.confirm.
+- Step 3: changing district or taluka no longer clears address, PIN, landmark, details or locality (only the taluka is reset when the district changes).
+
+## Citizen dashboard / profile / status-text pass
+- Dashboard: if loading fails, totals show "—" and the panels say they could not be loaded (no more zeros or "You have not filed a grievance yet"). Grievance History and Notifications do the same and History has a "Try again" button.
+- Dashboard totals: `stats` now includes `rejected`, a "Rejected" card was added, and pending + in progress + resolved + rejected always equals total.
+- Status wording: notifications, the status-change email and the status error messages say "under review" / "in progress" instead of `under_review` / `in_progress` (new `utils/status-label.js`). Notifications saved earlier are cleaned up when shown.
+- Profile page: State/District/Taluka are lists (Gujarat only), date of birth and gender can be edited, email can be changed from the page (verification link to the new address), and there is a Change password form. New endpoint: `POST /api/auth/me/change-password` (needs the current password, signs out other devices, returns a fresh token). `GET/PATCH /api/auth/me` now include `dateOfBirth` and `gender`.
+- Registration: removed the sample states (Maharashtra, Rajasthan, Delhi). The server now rejects any address outside Gujarat for registration and profile updates.

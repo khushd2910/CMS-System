@@ -64,23 +64,58 @@
 }
 
 /* ---------- Navigation bar ---------- */
+/* Height of the sticky navbar. Other sticky things (like the admin sidebar)
+   use this so they sit just below it instead of underneath it. */
+:root { --nav-sticky-height: 50px; }
+
+html { scroll-padding-top: calc(var(--nav-sticky-height) + 8px); }
+
 .nav-bar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
   background: var(--cream);
   border-bottom: 1px solid var(--cream-line);
+  transition: box-shadow 160ms ease;
 }
+
+/* A small shadow appears once the bar is stuck to the top of the window. */
+.nav-bar--stuck { box-shadow: 0 3px 10px rgba(13, 44, 79, 0.16); }
 
 .nav-bar__desktop { display: block; }
 
-.nav-bar__list {
-  --nav-pad: 20px;
+/* ONE row: links on the left, account area on the right. Never wraps. */
+.nav-bar__row {
+  --nav-pad: 18px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  /* pull the first link left so its text lines up with the page content */
+  padding-left: calc(var(--gutter) - var(--nav-pad));
+  padding-right: calc(var(--gutter) - 8px);
+}
+
+.nav-bar__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
   gap: 0 2px;
   margin: 0;
-  /* pull the first link left so the "Home" text lines up with the page content */
-  padding-left: calc(var(--gutter) - var(--nav-pad));
+  white-space: nowrap;
   list-style: none;
+}
+
+.nav-bar__list > li { flex: 0 0 auto; }
+
+.nav-bar__account {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
 }
 
 .nav-bar__link {
@@ -92,12 +127,16 @@
   font-weight: 500;
   color: var(--text);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .nav-bar__link:focus-visible,
 .nav-bar__toggle:focus-visible,
 .nav-bar__close:focus-visible,
-.nav-bar__logout:focus-visible {
+.nav-bar__logout:focus-visible,
+.nav-dropdown__button:focus-visible,
+.nav-bell:focus-visible,
+.nav-dropdown__item:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: -3px;
 }
@@ -112,23 +151,29 @@
   box-shadow: inset 0 -3px 0 var(--navy);
 }
 
-.nav-bar__link--account { font-weight: 700; }
-
-.nav-bar__logout--desktop {
-  display: inline-flex;
-  min-height: 48px;
-  align-items: center;
-  gap: 6px;
-  padding: 14px var(--nav-pad);
-  border: 0;
-  background: transparent;
-  color: var(--burgundy);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+/* The one highlighted call-to-action button (Submit New Grievance / Register). */
+.nav-bar__link--cta,
+.nav-bar__link--cta:hover,
+.nav-bar__link.nav-bar__link--cta.active {
+  background: var(--navy);
+  color: #fff;
 }
-.nav-bar__logout--desktop:hover { background: rgba(18, 58, 102, 0.09); }
+.nav-bar__link--cta {
+  min-height: 38px;
+  margin-inline: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  font-weight: 700;
+}
+.nav-bar__link--cta:hover { background: var(--navy-hover); }
+.nav-bar__link.nav-bar__link--cta.active { box-shadow: 0 0 0 2px var(--cream), 0 0 0 4px var(--navy); }
+/* The cta sits on cream, so an outer ring is visible (an inner one would not be). */
+.nav-bar__link.nav-bar__link--cta:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
 
+/* Count badge used inside the mobile drawer's Notifications link. */
 .nav-bar__count {
   display: inline-grid;
   min-width: 20px;
@@ -140,6 +185,165 @@
   color: #fff;
   font-size: 0.72rem;
   font-weight: 700;
+}
+
+/* ----- Dropdowns ("More" and the user menu) ----- */
+.nav-dropdown { position: relative; }
+
+.nav-dropdown__button {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 6px;
+  padding: 14px var(--nav-pad);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nav-dropdown__button:hover,
+.nav-dropdown--open > .nav-dropdown__button {
+  background: rgba(18, 58, 102, 0.09);
+  color: var(--navy);
+}
+.nav-dropdown__button.active {
+  color: var(--navy);
+  box-shadow: inset 0 -3px 0 var(--navy);
+}
+.nav-dropdown__chevron { flex: none; transition: transform 140ms ease; }
+.nav-dropdown--open .nav-dropdown__chevron { transform: rotate(180deg); }
+
+.nav-dropdown__menu {
+  position: absolute;
+  top: calc(100% + 1px);
+  z-index: 110;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(13, 44, 79, 0.18);
+}
+.nav-dropdown__menu--left { left: 0; }
+.nav-dropdown__menu--right { right: 0; }
+
+.nav-dropdown__header {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 4px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.nav-dropdown__header strong {
+  overflow: hidden;
+  max-width: 240px;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-dropdown__header span { color: var(--text-muted); font-size: 0.82rem; }
+
+.nav-dropdown__item {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nav-dropdown__item:hover { background: #e8f0f8; color: var(--navy); }
+.nav-dropdown__item.active { background: #e8f0f8; color: var(--navy); box-shadow: inset 3px 0 0 var(--navy); }
+.nav-dropdown__item--danger { color: var(--burgundy); font-weight: 600; }
+/* Low-priority links that are only listed in "More" on narrower laptops. */
+.nav-dropdown__item--narrow-only { display: none; }
+
+/* ----- Notification bell ----- */
+.nav-bell {
+  position: relative;
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text);
+  text-decoration: none;
+}
+.nav-bell:hover { background: rgba(18, 58, 102, 0.09); color: var(--navy); }
+.nav-bell.active { color: var(--navy); background: rgba(18, 58, 102, 0.12); }
+/* Positioned on top of the bell, so showing or hiding it never moves anything. */
+.nav-bell__badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding-inline: 5px;
+  border-radius: 999px;
+  background: var(--burgundy);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--cream);
+}
+
+/* ----- User menu button ----- */
+.nav-user__button {
+  max-width: 230px;
+  padding: 6px 10px 6px 8px;
+  border-radius: 999px;
+}
+.nav-user__avatar {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+/* Long names are cut off with "..." instead of pushing the bar wider. */
+.nav-user__name {
+  min-width: 0;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Medium laptops: slightly tighter links and text so everything still fits. */
+@media (max-width: 1280px) {
+  .nav-bar__row { --nav-pad: 11px; }
+  .nav-bar__link,
+  .nav-dropdown__button { font-size: 0.9375rem; }
+  .nav-bar__link--cta { padding-inline: 13px; margin-inline: 4px; }
+  .nav-user__name { max-width: 110px; }
+}
+
+/* Smaller laptops (1024-1180px): the lowest-priority links move into "More". */
+@media (min-width: 1024px) and (max-width: 1180px) {
+  .nav-bar__row { --nav-pad: 9px; gap: 8px; }
+  .nav-bar__list .nav-bar__item--low { display: none; }
+  .nav-dropdown__item--narrow-only { display: flex; }
+  .nav-user__name { max-width: 90px; }
 }
 
 .nav-bar__mobile-bar,
@@ -276,7 +480,8 @@
   }
 }
 
-@media (max-width: 1100px) {
+/* Below 1024px: the hamburger button and slide-in drawer replace the desktop bar. */
+@media (max-width: 1023px) {
   .nav-bar__desktop { display: none; }
   .nav-bar__mobile-bar {
     display: flex;
@@ -375,6 +580,28 @@
   .nav-bar__drawer-links .nav-bar__link.active {
     background: #e8f0f8;
     box-shadow: inset 3px 0 0 var(--navy);
+  }
+  .nav-bar__drawer-group {
+    margin: 4px 0 0;
+    padding: 12px 18px 0;
+    border-top: 1px solid var(--line);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .nav-bar__drawer-links .nav-bar__link--cta {
+    justify-content: center;
+    margin-inline: 0;
+  }
+  .nav-bar__drawer-links .nav-bar__link.nav-bar__link--cta,
+  .nav-bar__drawer-links .nav-bar__link.nav-bar__link--cta.active {
+    background: var(--navy);
+    color: #fff;
+  }
+  .nav-bar__drawer-links .nav-bar__link.nav-bar__link--cta.active {
+    box-shadow: inset 0 0 0 2px var(--cream);
   }
   .nav-bar__drawer-footer {
     margin-top: auto;

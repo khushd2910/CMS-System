@@ -18,7 +18,7 @@ export function composeDescription(draft) {
 }
 
 // Returns { payload, problems }. problems is a list of { step, message } for anything still missing or invalid;
-// step (1-4) says which earlier step fixes it.
+// step (1-4) says which earlier step fixes it (title and description belong to Step 2).
 export function buildSubmission(draft, files) {
   const personal = draft.personalDetails || {};
   const category = draft.categoryDepartment || {};
@@ -57,13 +57,18 @@ export function buildSubmission(draft, files) {
     }
   }
 
-  add(4, validateDescriptionMedia({
+  // Title and description are typed in Step 2; remarks, expected resolution, evidence text and files are Step 4.
+  // Each message must point at the step that really has the field, or the "Edit step" link is a dead end.
+  const mediaProblems = validateDescriptionMedia({
     title: category.title || "",
     description: category.description || "",
     additionalRemarks: media.additionalRemarks || "",
     expectedResolution: media.expectedResolution || "",
     evidenceDescription: media.evidenceDescription || "",
-  }, files));
+  }, files);
+  Object.entries(mediaProblems).forEach(([field, message]) => {
+    problems.push({ step: field === "title" || field === "description" ? 2 : 4, message });
+  });
 
   // Re-check against the canonical location list, never a list reconstructed from the draft itself.
   add(3, validateLocationDetails({
@@ -80,7 +85,7 @@ export function buildSubmission(draft, files) {
 
   const description = composeDescription(draft);
   if (description.length > BACKEND_DESCRIPTION_MAX) {
-    problems.push({ step: 4, message: `The description is too long (${description.length} of ${BACKEND_DESCRIPTION_MAX} characters). Shorten the description.` });
+    problems.push({ step: 2, message: `The description is too long (${description.length} of ${BACKEND_DESCRIPTION_MAX} characters). Shorten the description.` });
   }
 
   const payload = {

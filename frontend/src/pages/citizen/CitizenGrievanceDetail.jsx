@@ -125,6 +125,8 @@ export default function CitizenGrievanceDetail() {
               grievanceId={grievance._id}
               canUpload={canAttachFiles(grievance.status)}
               currentUserId={user?.id}
+              userRole={user?.role}
+              grievanceStatus={grievance.status}
             />
             <div className="citizen-page__actions">
               <Link to="/citizen/grievances">Back to grievance history</Link>

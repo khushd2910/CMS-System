@@ -27,7 +27,8 @@ const INTRO = "Please review all the information carefully before submitting you
 
 function describeError(error) {
   if (error.code === "TIMEOUT") {
-    return "The server took too long to respond. Your grievance may or may not have been saved. Check your Grievance History before trying again, so it is not submitted twice.";
+    // Every submission carries an idempotency key, so the server returns the same grievance on a retry instead of making a second one.
+    return "The server took too long to respond. It is safe to try again: if your grievance was already saved, it will not be submitted twice.";
   }
   if (error.status === 0) return "Could not reach the server. Check your internet connection and try again. Your information has been kept.";
   if (error.status === 400) return error.message;
@@ -51,6 +52,7 @@ export default function NewGrievanceReviewSubmit() {
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const [canceledNotice, setCanceledNotice] = useState(""); // set when the citizen cancels file uploads AFTER the grievance was saved
   const [result, setResult] = useState(null); // { grievance, failedFiles, summary } once the backend has saved it
   const [uploadStates, setUploadStates] = useState([]);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -107,7 +109,9 @@ export default function NewGrievanceReviewSubmit() {
     submittingRef.current = true;
     setBusy(true);
     setSubmitError("");
+    setCanceledNotice("");
     setStage("Submitting your grievance…");
+    let savedReference = ""; // filled once the backend has the grievance
     try {
       const { grievance } = await citizenService.createGrievance({
         ...payload,
@@ -115,6 +119,7 @@ export default function NewGrievanceReviewSubmit() {
       });
       // The grievance is saved. Files are uploaded one by one; if one fails we do NOT undo the grievance,
       // we keep the file so the success screen can offer to try it again.
+      savedReference = grievance.referenceNumber || "";
       const failedFiles = [];
       const uploadController = new AbortController();
       uploadAbortRef.current = uploadController;
@@ -146,8 +151,10 @@ export default function NewGrievanceReviewSubmit() {
       setConfirming(false);
       clearDraft(); // only now: the backend has the grievance
     } catch (error) {
-      if (error.code === "ABORTED") setSubmitError("Upload canceled. Completed files were kept; submit again to retry the remaining files.");
-      else setSubmitError(describeError(error));
+      if (error.code === "ABORTED") {
+        // The grievance already exists at this point, so this is NOT a failed submission.
+        setCanceledNotice(`Your grievance${savedReference ? ` (${savedReference})` : ""} has been saved. File upload was canceled. Files already uploaded are kept. Press "Submit Grievance" again to upload the remaining files; this will not create a second grievance.`);
+      } else setSubmitError(describeError(error));
       submittingRef.current = false; // allow another try; the form data is untouched
     } finally {
       uploadAbortRef.current = null;
@@ -198,6 +205,7 @@ export default function NewGrievanceReviewSubmit() {
             </Alert>
           )}
           {submitError && !confirming && <Alert title="Grievance not submitted">{submitError}</Alert>}
+          {canceledNotice && !confirming && <Alert title="Grievance saved. File upload canceled">{canceledNotice}</Alert>}
 
           <ReviewSection title="Personal Details" editLabel="Edit personal details" onEdit={go(1)} rows={[
             { label: "Full Name", value: personal.fullName },
@@ -205,8 +213,9 @@ export default function NewGrievanceReviewSubmit() {
             { label: "Residential Address", value: personal.address, wide: true },
           ]} />
 
-          <ReviewSection title="Category & Department" editLabel="Edit category and department" onEdit={go(2)} rows={[
+          <ReviewSection title="Category, Title & Description" editLabel="Edit category, title and description" onEdit={go(2)} rows={[
             { label: "Grievance Title", value: category.title, wide: true },
+            { label: "Detailed Grievance Description", value: category.description, wide: true },
             { label: "Grievance Category", value: category.category },
             { label: "Grievance Subcategory", value: category.subcategory },
             { label: "Concerned Department", value: category.departmentName },
@@ -227,8 +236,7 @@ export default function NewGrievanceReviewSubmit() {
             { label: "Additional Location Details", value: location.additionalDetails, wide: true },
           ]} />
 
-          <ReviewSection title="Description & Supporting Media" editLabel="Edit description and media" onEdit={go(4)} rows={[
-            { label: "Detailed Grievance Description", value: category.description, wide: true },
+          <ReviewSection title="Remarks & Supporting Media" editLabel="Edit remarks and supporting media" onEdit={go(4)} rows={[
             { label: "Expected Resolution", value: media.expectedResolution, wide: true },
             { label: "Additional Remarks", value: media.additionalRemarks, wide: true },
             { label: "Evidence Description", value: media.evidenceDescription, wide: true },

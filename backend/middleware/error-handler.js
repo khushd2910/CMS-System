@@ -36,6 +36,7 @@ const errorHandler = (error, req, res, next) => {
     if (error.message && [
         "Only JPG, PNG, WEBP, and PDF attachments are allowed.",
         "An attachment file is required.",
+        "The file extension does not match its declared type.",
     ].includes(error.message)) {
         return res.status(400).json({ message: error.message });
     }

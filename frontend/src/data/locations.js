@@ -1,5 +1,6 @@
-// Dropdown choices for the currently configured jurisdiction. The Gujarat entries must be kept in sync
-// with backend/utils/location-rules.js; other state entries are registration-form samples, not India-wide coverage.
+// Dropdown choices for the portal's jurisdiction, which is Gujarat only: the server accepts only Gujarat
+// addresses and grievances. Keep these entries in sync with backend/utils/location-rules.js.
+// Do not add other states here unless the backend is extended to validate them too.
 // The registration form uses this as { State: { District: ["City / Taluka", ...] } }.
 export const LOCATIONS = {
   Gujarat: {
@@ -37,18 +38,5 @@ export const LOCATIONS = {
     Vadodara: ["Dabhoi", "Desar", "Karjan", "Padra", "Savli", "Sinor", "Shinor", "Vadodara Rural", "Vadodara-Rural", "Vadodara City-East", "Vadodara City-West", "Vadodara City-North", "Vadodara City-South", "Vaghodia"],
     Valsad: ["Dharampur", "Kaprada", "Nanapodha", "Pardi", "Umbergaon", "Valsad", "Vapi"],
     "Vav-Tharad": ["Bhabhar", "Deodar", "Dharnidhar", "Lakhani", "Raah", "Suigam", "Tharad", "Vav"],
-  },
-  Maharashtra: {
-    Mumbai: ["Mumbai City", "Andheri", "Borivali"],
-    Pune: ["Pune City", "Haveli", "Baramati", "Mulshi"],
-    Nagpur: ["Nagpur City", "Kamptee", "Hingna"],
-  },
-  Rajasthan: {
-    Jaipur: ["Jaipur City", "Sanganer", "Amer"],
-    Udaipur: ["Udaipur City", "Girwa", "Mavli"],
-  },
-  Delhi: {
-    "New Delhi": ["Connaught Place", "Chanakyapuri", "Delhi Cantonment"],
-    "South Delhi": ["Saket", "Hauz Khas", "Mehrauli"],
   },
 };

@@ -61,16 +61,12 @@ export default function NewGrievanceLocationDetails() {
         const districtOk = Boolean(state[current.district]);
         const talukaOk = districtOk && state[current.district].includes(current.cityOrTaluka);
         if (districtOk && (talukaOk || !current.cityOrTaluka)) return current;
+        // Only the choices that depend on the location list are cleared. What the citizen typed
+        // (address, PIN, landmark, details, locality) is kept.
         return {
           ...current,
           district: districtOk ? current.district : "",
           cityOrTaluka: "",
-          villageOrWard: "",
-          locality: "",
-          address: "",
-          pinCode: "",
-          landmark: "",
-          additionalDetails: "",
         };
       });
     } catch (error) {
@@ -97,23 +93,9 @@ export default function NewGrievanceLocationDetails() {
     const next = name === "pinCode" ? value.replace(/\D/g, "").slice(0, 6) : value;
     setForm((current) => {
       const updated = { ...current, [name]: next };
-      if (name === "district") {
-        updated.cityOrTaluka = "";
-        updated.villageOrWard = "";
-        updated.locality = "";
-        updated.address = "";
-        updated.pinCode = "";
-        updated.landmark = "";
-        updated.additionalDetails = "";
-      }
-      if (name === "cityOrTaluka") {
-        updated.villageOrWard = "";
-        updated.locality = "";
-        updated.address = "";
-        updated.pinCode = "";
-        updated.landmark = "";
-        updated.additionalDetails = "";
-      }
+      // A new district means the old taluka is no longer valid, so only the taluka is reset.
+      // Changing the district or taluka never erases typed text (village, locality, address, PIN, landmark, details).
+      if (name === "district") updated.cityOrTaluka = "";
       return updated;
     });
     setErrors((current) => ({ ...current, [name]: "", ...(name === "district" ? { cityOrTaluka: "" } : {}) }));

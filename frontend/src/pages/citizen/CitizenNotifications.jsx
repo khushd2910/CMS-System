@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import PortalLayout from "../../components/layout/PortalLayout";
+import { humanizeStatusText } from "../../utils/statusText";
 import { citizenService, notifyNotificationsUpdated } from "../../services/citizenService";
 
 const formatDate = (value) => value
@@ -98,7 +99,7 @@ export default function CitizenNotifications() {
                 <li className={notification.isRead ? "" : "is-unread"} key={notification._id}>
                   <span className="citizen-notifications-page__dot" aria-hidden="true" />
                   <div>
-                    <p>{notification.message}</p>
+                    <p>{humanizeStatusText(notification.message)}</p>
                     <time dateTime={notification.createdAt}>{formatDate(notification.createdAt)}</time>
                     {notification.grievanceId?.referenceNumber && (
                       <small>{notification.grievanceId.referenceNumber} · {notification.grievanceId.title}</small>
@@ -123,7 +124,7 @@ export default function CitizenNotifications() {
               </div>
             </div>
           </>
-        ) : (
+        ) : errorMessage ? null : (
           <div className="citizen-empty citizen-empty--panel">
             <p>You do not have any notifications yet.</p>
             <Link to="/citizen/dashboard">Return to your dashboard</Link>

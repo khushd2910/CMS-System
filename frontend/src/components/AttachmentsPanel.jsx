@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText, Image as ImageIcon, Paperclip, Trash2 } from "lucide-react";
 import Alert from "./ui/Alert";
 import Button from "./ui/Button";
+import ConfirmDialog from "./grievance/ConfirmDialog";
 import { attachmentService } from "../services/attachmentService";
+import { ATTACHMENT_MUTABLE_STATUSES } from "../utils/grievanceRules";
 import { ACCEPT_ATTRIBUTE, MAX_ATTACHMENTS_PER_GRIEVANCE, checkAttachmentFile, formatFileSize, typeLabel } from "../utils/attachmentRules";
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -12,16 +14,22 @@ const formatDate = (value) => (value ? new Date(value).toLocaleString(undefined,
 //  - uploadBlockedReason: when set, the form is replaced by this explanation (e.g. the grievance status no longer accepts files).
 //  - canDeleteAny:    true for admins (they may delete any file). Everyone else can only delete their own.
 //  - currentUserId:   used to decide which files are "their own".
-//  - detailedView:    admin detail page: images and documents are listed separately, images get a small preview,
-//                     and the form is replaced by a message once the 5-file limit is reached.
+//  - userRole / grievanceStatus: together they decide when the delete button is shown, the same way the server does
+//                     (backend deleteAttachment): citizens only while the grievance is "submitted", managers only
+//                     while it is still open, admins always.
+//  - detailedView:    admin and manager pages: images and documents are listed separately.
+// The 5-file limit is shown in every view, and the upload form is replaced by a message once it is reached.
 // The BACKEND decides who may really see, add or delete files; these props only decide which buttons to show.
 export default function AttachmentsPanel({
   grievanceId, canUpload = false, uploadBlockedReason = "", canDeleteAny = false, currentUserId, detailedView = false,
+  userRole = "", grievanceStatus = "",
 }) {
   const [attachments, setAttachments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0); // 0 to 1 while a file is being sent
+  const [pendingDelete, setPendingDelete] = useState(null); // the attachment waiting for the citizen to confirm
   const [deletingId, setDeletingId] = useState("");
   const [downloadingId, setDownloadingId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -66,10 +74,11 @@ export default function AttachmentsPanel({
       return;
     }
     setUploading(true);
+    setUploadProgress(0);
     setErrorMessage("");
     setNotice("");
     try {
-      await attachmentService.upload(grievanceId, file);
+      await attachmentService.upload(grievanceId, file, { onProgress: setUploadProgress });
       setNotice(`${file.name} was uploaded.`);
       setFile(null);
       if (inputRef.current) inputRef.current.value = ""; // clear the file box
@@ -78,11 +87,11 @@ export default function AttachmentsPanel({
       setErrorMessage(error.message || "The file could not be uploaded.");
     } finally {
       setUploading(false);
+      setUploadProgress(0);
     }
   }
 
   async function remove(attachment) {
-    if (!window.confirm(`Delete "${attachment.fileName}"? This cannot be undone.`)) return;
     setDeletingId(attachment._id);
     setErrorMessage("");
     setNotice("");
@@ -94,6 +103,7 @@ export default function AttachmentsPanel({
       setErrorMessage(error.message || "The file could not be deleted.");
     } finally {
       setDeletingId("");
+      setPendingDelete(null);
     }
   }
 
@@ -117,10 +127,24 @@ export default function AttachmentsPanel({
     }
   }
 
-  const canDelete = (attachment) =>
-    canDeleteAny || (currentUserId && String(attachment.uploadedBy?._id) === String(currentUserId));
+  // Mirrors backend deleteAttachment: admin may delete anything; other roles only their own upload, and only
+  // while the grievance status allows it (citizen: "submitted" only; manager: while the case is still open).
+  const statusAllowsDelete = () => {
+    if (canDeleteAny || userRole === "admin") return true;
+    if (userRole === "citizen") return grievanceStatus === "submitted";
+    if (userRole === "manager") return ATTACHMENT_MUTABLE_STATUSES.includes(grievanceStatus);
+    return Boolean(grievanceStatus) && ATTACHMENT_MUTABLE_STATUSES.includes(grievanceStatus);
+  };
+  const isOwnFile = (attachment) => Boolean(currentUserId) && String(attachment.uploadedBy?._id) === String(currentUserId);
+  const canDelete = (attachment) => canDeleteAny || (isOwnFile(attachment) && statusAllowsDelete());
+  const hasOwnFiles = attachments.some(isOwnFile);
+  const deleteLockedNote = !canDeleteAny && hasOwnFiles && !statusAllowsDelete()
+    ? (userRole === "citizen"
+      ? "Files can be removed only while the grievance is still in Submitted status."
+      : "Files can no longer be removed because this grievance is closed or rejected.")
+    : "";
 
-  const limitReached = detailedView && attachments.length >= MAX_ATTACHMENTS_PER_GRIEVANCE;
+  const limitReached = attachments.length >= MAX_ATTACHMENTS_PER_GRIEVANCE;
 
   const renderItem = (attachment) => {
     const isImage = attachment.fileType?.startsWith("image/");
@@ -143,7 +167,7 @@ export default function AttachmentsPanel({
           </small>
         </div>
         {canDelete(attachment) && (
-          <button type="button" className="attachments__delete" onClick={() => remove(attachment)}
+          <button type="button" className="attachments__delete" onClick={() => setPendingDelete(attachment)}
             disabled={deletingId === attachment._id} aria-label={`Delete ${attachment.fileName}`}>
             <Trash2 size={16} aria-hidden="true" />
           </button>
@@ -161,6 +185,11 @@ export default function AttachmentsPanel({
       {errorMessage && <Alert title="Attachments">{errorMessage}</Alert>}
       {notice && <p className="attachments__notice" role="status">{notice}</p>}
 
+      {!loading && (
+        <p className="attachments__count" role="status">
+          {attachments.length} of {MAX_ATTACHMENTS_PER_GRIEVANCE} files attached
+        </p>
+      )}
       {loading ? (
         <p className="attachments__empty" role="status">Loading attachments…</p>
       ) : !attachments.length ? (
@@ -184,6 +213,7 @@ export default function AttachmentsPanel({
         <ul className="attachments__list">{attachments.map(renderItem)}</ul>
       )}
 
+      {deleteLockedNote && <p className="attachments__blocked" role="note">{deleteLockedNote}</p>}
       {canUpload && (uploadBlockedReason || limitReached) && (
         <p className="attachments__blocked" role="note">
           {uploadBlockedReason || `This grievance already has the maximum of ${MAX_ATTACHMENTS_PER_GRIEVANCE} attachments. Delete one to add another.`}
@@ -194,11 +224,29 @@ export default function AttachmentsPanel({
           <label htmlFor={`attachment-file-${grievanceId}`}>Add a photo or PDF</label>
           <input id={`attachment-file-${grievanceId}`} ref={inputRef} type="file" accept={ACCEPT_ATTRIBUTE} onChange={chooseFile} disabled={uploading} />
           <small>JPG, PNG, WEBP or PDF, up to 10 MB. Files are malware-scanned before storage.</small>
+          {uploading && (
+            <div className="attachments__progress" role="status">
+              <progress max="1" value={uploadProgress} aria-label="Upload progress" />
+              <span>{uploadProgress >= 1 ? "Scanning and storing…" : `Uploading… ${Math.round(uploadProgress * 100)}%`}</span>
+            </div>
+          )}
           <Button type="button" variant="secondary" loading={uploading} loadingText="Uploading…" disabled={!file} onClick={upload}>
             Upload file
           </Button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete this file?"
+        message={pendingDelete ? `"${pendingDelete.fileName}" will be removed from this grievance. This cannot be undone.` : ""}
+        busy={Boolean(pendingDelete) && deletingId === pendingDelete._id}
+        confirmLabel="Delete file"
+        busyLabel="Deleting…"
+        cancelLabel="Keep file"
+        onConfirm={() => pendingDelete && remove(pendingDelete)}
+        onCancel={() => setPendingDelete(null)}
+      />
     </section>
   );
 }

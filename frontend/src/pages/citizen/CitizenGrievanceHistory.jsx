@@ -18,6 +18,7 @@ export default function CitizenGrievanceHistory() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -29,13 +30,15 @@ export default function CitizenGrievanceHistory() {
         setErrorMessage("");
       })
       .catch((error) => {
-        if (active) setErrorMessage(error.message || "Could not load your grievance history.");
+        if (!active) return;
+        setResult(null); // never leave an older list (or an "empty" message) under the error
+        setErrorMessage(error.message || "Could not load your grievance history.");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [appliedSearch, page, status]);
+  }, [appliedSearch, page, status, reloadKey]);
 
   function applyFilters(event) {
     event.preventDefault();
@@ -78,10 +81,17 @@ export default function CitizenGrievanceHistory() {
           <Button type="submit" disabled={loading}>Search</Button>
         </form>
 
-        {errorMessage && <Alert title="History unavailable">{errorMessage}</Alert>}
+        {errorMessage && !loading && (
+          <>
+            <Alert title="History unavailable">{errorMessage}</Alert>
+            <div className="citizen-form__actions">
+              <Button type="button" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>Try again</Button>
+            </div>
+          </>
+        )}
         {loading ? (
           <p className="citizen-empty" role="status">Loading your grievances…</p>
-        ) : grievances.length ? (
+        ) : errorMessage ? null : grievances.length ? (
           <>
             <div className="citizen-table-wrap citizen-history-table-wrap">
               <table className="citizen-table">

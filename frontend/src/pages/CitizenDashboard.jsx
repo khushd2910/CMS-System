@@ -10,12 +10,14 @@ import {
   History,
   Search,
   UserRound,
+  XCircle,
 } from "lucide-react";
 import PortalLayout from "../components/layout/PortalLayout";
 import Button from "../components/ui/Button";
 import AnnouncementsPanel from "../components/public/AnnouncementsPanel";
 import { useAuth } from "../context/AuthContext";
 import { citizenService, notifyNotificationsUpdated } from "../services/citizenService";
+import { humanizeStatusText } from "../utils/statusText";
 
 const BREADCRUMB = [{ label: "Home", to: "/citizen/dashboard" }, { label: "Citizen Dashboard" }];
 const METRICS = [
@@ -23,6 +25,7 @@ const METRICS = [
   { key: "pending", label: "Pending", icon: Clock3, color: "red" },
   { key: "inProgress", label: "In Progress", icon: Search, color: "orange" },
   { key: "resolved", label: "Resolved", icon: CheckCircle2, color: "green" },
+  { key: "rejected", label: "Rejected", icon: XCircle, color: "grey" },
 ];
 const QUICK_SERVICES = [
   { label: "File New Grievance", description: "Tell us about a civic issue", to: "/citizen/grievances/new/personal-details", icon: FilePlus2 },
@@ -44,7 +47,7 @@ function NotificationItem({ notification, onOpen }) {
     <li className={`citizen-notification ${notification.isRead ? "" : "citizen-notification--unread"}`}>
       <span className="citizen-notification__marker" aria-hidden="true" />
       <button type="button" className="citizen-notification__open" onClick={() => onOpen(notification)}>
-        <span>{notification.message}</span>
+        <span>{humanizeStatusText(notification.message)}</span>
         <time dateTime={notification.createdAt}>{formatDate(notification.createdAt)}</time>
         {grievance?.referenceNumber && <small>{grievance.referenceNumber}</small>}
       </button>
@@ -97,6 +100,8 @@ export default function CitizenDashboard() {
 
   const grievances = dashboard?.recentGrievances || [];
   const notifications = dashboard?.recentNotifications || [];
+  // The page failed to load and there is nothing to show: say so, instead of showing zeros and "no grievances yet".
+  const unavailable = !dashboard && Boolean(errorMessage);
 
   return (
     <PortalLayout title="Citizen Dashboard" breadcrumb={BREADCRUMB}>
@@ -123,7 +128,7 @@ export default function CitizenDashboard() {
           {METRICS.map(({ key, label, icon: Icon, color }) => (
             <article className={`citizen-metric citizen-metric--${color}`} key={key}>
               <span className="citizen-metric__icon"><Icon size={20} aria-hidden="true" /></span>
-              <strong>{loading && !dashboard ? "—" : dashboard?.stats?.[key] ?? 0}</strong>
+              <strong>{!dashboard ? "—" : dashboard.stats?.[key] ?? 0}</strong>
               <span>{label}</span>
             </article>
           ))}
@@ -140,6 +145,8 @@ export default function CitizenDashboard() {
             </div>
             {loading && !dashboard ? (
               <p className="citizen-empty" role="status">Loading your grievances…</p>
+            ) : unavailable ? (
+              <p className="citizen-empty">Your grievances could not be loaded. Use "Try again" above.</p>
             ) : grievances.length ? (
               <div className="citizen-table-wrap">
                 <table className="citizen-table">
@@ -177,6 +184,8 @@ export default function CitizenDashboard() {
             </div>
             {loading && !dashboard ? (
               <p className="citizen-empty" role="status">Loading notifications…</p>
+            ) : unavailable ? (
+              <p className="citizen-empty">Your notifications could not be loaded. Use "Try again" above.</p>
             ) : notifications.length ? (
               <ul className="citizen-notification-list">
                 {notifications.map((notification) => (

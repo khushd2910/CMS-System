@@ -4,9 +4,11 @@
 /* Wireframe layout: form on the left, management table + history stacked on the right. */
 .ann-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.6fr);
+  /* The form gets a fixed, comfortable width; the tables take the rest.
+     minmax(0, 1fr) lets the right column shrink instead of pushing the page wider. */
+  grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
   align-items: start;
-  gap: 14px;
+  gap: 16px;
 }
 .ann-right { display: grid; gap: 14px; min-width: 0; }
 
@@ -21,14 +23,21 @@
 }
 .ann-heading svg { color: var(--navy); flex: 0 0 auto; }
 
-.ann-form { display: grid; gap: 12px; }
-.ann-form .field { margin: 0; }
+/* minmax(0, 1fr) is the important part: without it the single grid column grows to the
+   minimum width of its inputs, and the fields spill out of the card. */
+.ann-form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; min-width: 0; }
+.ann-form > * { min-width: 0; }
+.ann-form .field { display: flex; flex-direction: column; min-width: 0; margin: 0; }
+.ann-form .field__input { min-width: 0; }
+/* The character counter (for example "0/150") sits under its input, not between label and input. */
+.ann-form .field .field__hint { order: 5; margin: 4px 0 0; font-size: 0.8rem; text-align: right; }
+.ann-form .field .field__error { order: 6; }
 .ann-form .field__label,
 .ann-audience legend { color: var(--text); font-size: 0.85rem; font-weight: 600; }
 .ann-textarea { min-height: 120px; padding: 10px 12px; resize: vertical; font: inherit; line-height: 1.45; }
 .ann-counter { margin-top: 3px; text-align: right; }
-.ann-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.ann-dates .field__input { min-width: 0; }
+.ann-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ann-dates .field__input { min-width: 0; padding-inline: 10px; font-size: 0.9rem; }
 .ann-editing {
   padding: 8px 10px;
   border: 1px solid var(--cream-line);
@@ -41,10 +50,14 @@
 .ann-audience label { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; }
 .ann-audience input { width: 17px; height: 17px; accent-color: var(--navy); }
 .ann-actions { margin-top: 4px; }
+.ann-actions .btn { flex: 1 1 auto; }
 
 /* Table */
-.ann-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.ann-filter-select { min-height: 38px; width: auto; min-width: 110px; padding-block: 6px; font-size: 0.82rem; }
+/* Title on its own line, then the search box and status filter side by side underneath. */
+.ann .admin-list-toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+.ann-filters { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; }
+.ann-filters .admin-search { flex: 1 1 160px; min-width: 0; }
+.ann-filter-select { flex: 0 0 auto; min-height: 38px; width: auto; min-width: 130px; padding-block: 6px; font-size: 0.82rem; }
 .ann-table th { background: #f3f6fb; }
 .ann-table td, .ann-table th { border-right: 1px solid #edf0f4; }
 .ann-table td:last-child, .ann-table th:last-child { border-right: 0; }
@@ -120,7 +133,46 @@
   .ann-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
-  .ann-dates { grid-template-columns: 1fr; }
+  .ann-dates { grid-template-columns: minmax(0, 1fr); }
+  .ann-filters { flex-wrap: wrap; }
   .ann-details__list > div { grid-template-columns: 1fr; gap: 2px; }
-  .ann-filters, .ann-filters .admin-search, .ann-filter-select { width: 100%; }
+  .ann-filters, .ann-filters .admin-search, .ann-filter-select { width: 100%; flex: 1 1 100%; }
+}
+
+/* Phones and small tablets: each table row becomes a small card, so nothing scrolls sideways.
+   The text in data-label (set in AdminAnnouncements.jsx) is shown in front of each value. */
+@media (max-width: 640px) {
+  .ann-table, .ann-table tbody, .ann-table tr, .ann-table td { display: block; width: 100%; }
+  .ann-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .ann-table tr {
+    margin-bottom: 10px;
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+  .ann-table td, .ann-table td:last-child {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 0;
+    border-right: 0;
+    border-bottom: 1px solid #edf0f4;
+  }
+  .ann-table td:last-child { border-bottom: 0; }
+  .ann-table td::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .ann-table td strong { display: block; }
+  /* Extra lines under a value (status badge, "Created · Admin") stay in the value column. */
+  .ann-table td > :nth-child(n + 2) { grid-column: 2; }
+  .ann-table td > .ann-state { justify-self: start; margin-top: 0; }
+  .ann-row-actions { gap: 6px 16px; }
 }

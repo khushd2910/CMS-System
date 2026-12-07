@@ -134,6 +134,13 @@ export function AuthProvider({ children }) {
     setUser(result.user);
     return result;
   }, []);
+  // The server signs out every other device when the password changes and returns a fresh token for this one.
+  const changePassword = useCallback(async (payload) => {
+    const result = await authService.changePassword(payload);
+    if (result.token) tokenStorage.set(result.token);
+    setUser((current) => ({ ...(current || {}), ...result.user }));
+    return result;
+  }, []);
   // Re-reads the signed-in person from the server (for example after their email was verified).
   const refreshUser = useCallback(async () => {
     const { user: freshUser } = await authService.me();
@@ -188,8 +195,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, refreshUser, logout,
-  }), [user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, refreshUser, logout]);
+    user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, changePassword, refreshUser, logout,
+  }), [user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, changePassword, refreshUser, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

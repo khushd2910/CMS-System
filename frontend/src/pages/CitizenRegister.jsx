@@ -11,6 +11,7 @@ import CaptchaField, { useCaptcha } from "../components/ui/CaptchaField";
 import { useAuth } from "../context/AuthContext";
 import { CITIZEN_HOME_PATH, homePathForRole } from "../config/auth.config";
 import { LOCATIONS } from "../data/locations";
+import { JURISDICTION_STATE } from "../config/locationDetails";
 import {
   passwordStrength,
   validateConfirmPassword,
@@ -40,7 +41,7 @@ const GENDERS = [
 const EMPTY_FORM = {
   name: "", dob: "", gender: "", email: "",
   password: "", confirm: "",
-  state: "", district: "", city: "", village: "", address: "", landmark: "", pin: "",
+  state: JURISDICTION_STATE, district: "", city: "", village: "", address: "", landmark: "", pin: "",
   agree: false, captchaAnswer: "",
 };
 

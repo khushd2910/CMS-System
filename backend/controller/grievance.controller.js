@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const { Grievance, StatusHistory, Department, User, Notification } = require("../models");
 const { sendGrievanceStatusEmail, sendGrievanceCreatedEmail } = require("../utils/email");
 const { recordAudit } = require("../utils/audit");
+const { statusLabel } = require("../utils/status-label");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { validateGrievanceInput } = require("../utils/grievance-input");
 const { endCurrentAssignments } = require("../utils/officer-assignment");
@@ -356,10 +357,12 @@ const getCitizenDashboard = async (req, res, next) => {
         const pending = (counts.submitted || 0) + (counts.under_review || 0) + (counts.assigned || 0);
         const inProgress = counts.in_progress || 0;
         const resolved = (counts.resolved || 0) + (counts.closed || 0);
-        const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+        const rejected = counts.rejected || 0;
+        // Every status lands in exactly one bucket, so pending + inProgress + resolved + rejected === total.
+        const total = pending + inProgress + resolved + rejected;
 
         return res.json({
-            stats: { total, pending, inProgress, resolved },
+            stats: { total, pending, inProgress, resolved, rejected },
             recentGrievances,
             recentNotifications,
             unreadCount,
@@ -699,17 +702,17 @@ const updateGrievanceStatus = async (req, res, next) => {
         if (!permittedRoles) {
             const options = Object.keys(TRANSITIONS[oldStatus] || {});
             return res.status(400).json({
-                message: `A grievance that is ${oldStatus} cannot be changed to ${status}.`,
+                message: `A grievance that is ${statusLabel(oldStatus)} cannot be changed to ${statusLabel(status)}.`,
                 allowedStatuses: options,
             });
         }
         if (!permittedRoles.includes(req.user.role)) {
             return res.status(403).json({
-                message: `Your role cannot change a grievance from ${oldStatus} to ${status}.`,
+                message: `Your role cannot change a grievance from ${statusLabel(oldStatus)} to ${statusLabel(status)}.`,
             });
         }
         if (remarksRequired(oldStatus, status) && !remarks) {
-            return res.status(400).json({ message: `Remarks are required to change status to ${status}.` });
+            return res.status(400).json({ message: `Remarks are required to change status to ${statusLabel(status)}.` });
         }
 
         grievance.status = status;
@@ -738,7 +741,7 @@ const updateGrievanceStatus = async (req, res, next) => {
             oldStatus,
             newStatus: status,
             remarks,
-            message: `Your grievance ${grievance.referenceNumber} changed from ${oldStatus} to ${status}.`,
+            message: `Your grievance ${grievance.referenceNumber} changed from ${statusLabel(oldStatus)} to ${statusLabel(status)}.`,
         });
         return res.json({
             grievance,
@@ -771,7 +774,7 @@ const assignDepartment = async (req, res, next) => {
         }
         if (!ASSIGNABLE_STATUSES.includes(grievance.status)) {
             return res.status(400).json({
-                message: `A grievance that is ${grievance.status} can no longer be assigned to a department.`,
+                message: `A grievance that is ${statusLabel(grievance.status)} can no longer be assigned to a department.`,
             });
         }
 
@@ -870,7 +873,7 @@ const updateGrievancePriority = async (req, res, next) => {
         }
         if (!PRIORITY_EDITABLE_STATUSES.includes(grievance.status)) {
             return res.status(400).json({
-                message: `Priority cannot be changed on a ${grievance.status} grievance.`,
+                message: `Priority cannot be changed on a ${statusLabel(grievance.status)} grievance.`,
             });
         }
         if (grievance.priority === priority) {
