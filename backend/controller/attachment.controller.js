@@ -6,10 +6,20 @@ const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
 
 const extensionTypes = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
+const fileExtension = (file) => String(file.originalname || "").split(".").pop().toLowerCase();
 const declaredOrExtensionType = (file) => {
-    if (file.mimetype && file.mimetype !== "application/octet-stream") return file.mimetype;
-    const extension = String(file.originalname || "").split(".").pop().toLowerCase();
-    return extensionTypes[extension] || file.mimetype;
+    const declared = String(file.mimetype || "").toLowerCase();
+    return declared && declared !== "application/octet-stream" ? declared : extensionTypes[fileExtension(file)];
+};
+const safeFileName = (fileName) => {
+    const cleaned = String(fileName || "")
+        .replace(/[\\/]/g, "_")
+        .replace(/[\u0000-\u001f\u007f]/g, "_")
+        .replace(/[^a-zA-Z0-9._() -]/g, "_")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 180);
+    return cleaned || "attachment";
 };
 
 const upload = multer({
@@ -17,10 +27,15 @@ const upload = multer({
     limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: (req, file, callback) => {
         const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-        if (!allowed.includes(declaredOrExtensionType(file))) {
+        const extension = fileExtension(file);
+        const type = declaredOrExtensionType(file);
+        if (!Object.prototype.hasOwnProperty.call(extensionTypes, extension) || !allowed.includes(type)) {
             return callback(new Error("Only JPG, PNG, WEBP, and PDF attachments are allowed."));
         }
-        file.mimetype = declaredOrExtensionType(file);
+        if (file.mimetype && file.mimetype !== "application/octet-stream" && extensionTypes[extension] !== type) {
+            return callback(new Error("The file extension does not match its declared type."));
+        }
+        file.mimetype = type;
         return callback(null, true);
     },
 });
@@ -106,7 +121,7 @@ const uploadAttachment = async (req, res, next) => {
             attachment = await Attachment.create({
                 grievanceId: grievance._id,
                 uploadedBy: req.user._id,
-                fileName: req.file.originalname,
+                fileName: safeFileName(req.file.originalname),
                 publicId: result.public_id,
                 fileType: req.file.mimetype,
                 resourceType: result.resource_type,
@@ -122,7 +137,7 @@ const uploadAttachment = async (req, res, next) => {
             event: "attachment_uploaded",
             targetType: "Grievance",
             targetId: grievance._id,
-            details: `${grievance.referenceNumber}: ${req.file.originalname}`,
+            details: `${grievance.referenceNumber}: ${safeFileName(req.file.originalname)}`,
         });
         return res.status(201).json({ attachment: { ...attachment.toObject(), fileUrl: signedDeliveryUrl(attachment) } });
     } catch (error) {

@@ -1,0 +1,74 @@
+/* Public home page. Uses the portal colour tokens only (navy, cream, burgundy, white panels on the pale page). */
+.home { display: grid; gap: 22px; padding-top: 6px; }
+
+.home-hero {
+  background: var(--navy);
+  color: #fff;
+  border-radius: var(--radius-lg);
+  padding: 38px 32px 32px;
+  --focus: var(--cream);
+}
+.home-hero h1 { font-size: 2.1rem; line-height: 1.2; font-weight: 700; color: var(--cream); max-width: 22ch; }
+.home-hero p { margin-top: 12px; max-width: 62ch; font-size: 1.05rem; line-height: 1.55; color: #eaf1f9; }
+.home-hero__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+.home-hero .home-btn-light { background: var(--cream); border-color: var(--cream); color: var(--navy); font-weight: 700; text-decoration: none; }
+.home-hero .home-btn-light:hover { background: #fff; }
+.home-hero .home-btn-outline { background: transparent; border-color: #fff; color: #fff; text-decoration: none; }
+.home-hero .home-btn-outline:hover { background: rgba(255, 255, 255, 0.12); }
+.home-hero__account { font-size: 0.92rem; }
+.home-hero__account a { color: var(--cream); text-decoration: underline; }
+
+.home-section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px 24px;
+  box-shadow: 0 2px 8px rgba(17, 60, 105, 0.06);
+}
+.home-section__title { color: var(--burgundy); font-size: 1.35rem; font-weight: 700; margin-bottom: 14px; }
+.home-section .ann-public { margin: 0; }
+.home-note { margin-top: 12px; color: var(--text-muted); font-size: 0.9rem; }
+
+.home-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.home-card {
+  display: grid; gap: 6px; height: 100%; padding: 16px 18px;
+  background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  color: var(--text); text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.home-card:hover { border-color: var(--navy); box-shadow: 0 2px 10px rgba(17, 60, 105, 0.12); }
+.home-card strong { color: var(--navy); font-size: 1.02rem; }
+.home-card span:last-child { color: var(--text-muted); font-size: 0.92rem; line-height: 1.45; }
+.home-card__icon { display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border-radius: 50%; background: var(--cream); color: var(--navy); }
+
+.home-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.home-step { display: grid; gap: 6px; align-content: start; padding: 16px 16px 18px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.home-step strong { color: var(--navy); }
+.home-step span:last-child { color: var(--text-muted); font-size: 0.92rem; line-height: 1.45; }
+.home-step__number { display: inline-flex; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 700; }
+
+.home-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.home-stat { display: grid; gap: 4px; justify-items: start; padding: 16px 18px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.home-stat__icon { color: var(--navy); }
+.home-stat__value { font-size: 1.9rem; line-height: 1.1; color: var(--navy); }
+.home-stat__label { color: var(--text-muted); font-size: 0.92rem; }
+
+.home-about { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.home-about__block { padding: 16px 18px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.home-about__block h3 { display: flex; align-items: center; gap: 8px; color: var(--burgundy); font-size: 1.05rem; margin-bottom: 8px; }
+.home-about__block p { line-height: 1.55; }
+
+.home-helpline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; background: var(--cream); border: 1px solid var(--cream-line); border-radius: var(--radius-lg); color: var(--navy-deep); }
+.home-helpline svg { flex: 0 0 auto; }
+
+@media (max-width: 900px) {
+  .home-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-steps, .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .home-hero { padding: 26px 18px 22px; }
+  .home-hero h1 { font-size: 1.6rem; }
+  .home-hero__actions .btn { width: 100%; }
+  .home-section { padding: 18px 16px 20px; }
+  .home-cards, .home-steps, .home-stats, .home-about { grid-template-columns: 1fr; }
+}

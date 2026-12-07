@@ -23,6 +23,7 @@ import "./styles/citizen-dashboard.css";
 import "./styles/attachments.css";
 import "./styles/grievance-wizard.css";
 import "./styles/public-pages.css";
+import "./styles/home.css";
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
 

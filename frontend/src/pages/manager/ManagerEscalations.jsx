@@ -152,6 +152,16 @@ export default function ManagerEscalations() {
     }
   }
 
+  // A grievance pre-selected from the Grievance Details link that is not open for escalation (or is not in the first
+  // list of eligible grievances) must not stay selected silently: clear it and say why.
+  useEffect(() => {
+    if (eligibleLoading || eligibleError || !form.grievanceId) return;
+    if (!eligible.some((item) => item.id === form.grievanceId)) {
+      setForm((current) => ({ ...current, grievanceId: "" }));
+      setErrors((current) => ({ ...current, grievanceId: "That grievance is not available for escalation. Only Assigned or In Progress grievances of your department can be escalated." }));
+    }
+  }, [eligible, eligibleLoading, eligibleError]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const selected = eligible.find((item) => item.id === form.grievanceId);
   const totalPages = list.pagination?.totalPages || 1;
   const hasFilters = Boolean(filters.search || filters.priority);

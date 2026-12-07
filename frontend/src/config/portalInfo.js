@@ -34,4 +34,5 @@ export const REQUIRED_INFORMATION = {
   officialPrivacyPolicy: "Official, approved privacy policy text",
   officialTerms: "Official, approved terms and conditions",
   dataRetentionPeriod: "How long grievance and account data is kept",
+  officialVision: "Official vision statement of the portal",
 };

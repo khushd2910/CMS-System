@@ -29,5 +29,7 @@ module.exports = {
     auditExportLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("audit-export") }),
     // Report exports (CSV / PDF) read many grievances at once.
     reportExportLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("report-export") }),
+    // Public landing-page statistics (no login): cheap counts, but still limited per visitor.
+    publicStatsLimiter: makeRateLimiter({ windowMs: 60 * 1000, max: 60, key: requestKey("public-stats") }),
     attachmentUploadLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, key: requestKey("attachment-upload") }),
 };

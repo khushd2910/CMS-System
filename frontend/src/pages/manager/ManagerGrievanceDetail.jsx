@@ -6,6 +6,7 @@ import AttachmentsPanel from "../../components/AttachmentsPanel";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import ConfirmDialog from "../../components/grievance/ConfirmDialog";
+import GrievanceEscalationHistory from "../../components/manager/GrievanceEscalationHistory";
 import { useAuth } from "../../context/AuthContext";
 import { managerService } from "../../services/managerService";
 import {
@@ -367,6 +368,11 @@ export default function ManagerGrievanceDetail() {
                     <p className="manager-detail__muted">No status history recorded yet.</p>
                   )}
                 </div>
+
+                <GrievanceEscalationHistory
+                  grievanceId={grievance._id}
+                  canEscalate={["assigned", "in_progress"].includes(grievance.status)}
+                />
               </div>
 
               {/* Right Column: Assigned Department, Manager Remarks & Actions, Priority */}
@@ -448,9 +454,10 @@ export default function ManagerGrievanceDetail() {
 
                   <div className="manager-detail__pending-actions">
                     <p className="manager-detail__muted">
-                      <strong>Pending PM Approval:</strong> Reassign Officer (Officer role removed) and Forward to
-                      Admin are unavailable. To record an escalation, use{" "}
+                      Assign or reassign an Officer in{" "}
+                      <Link to="/manager/officers">Officer Management</Link>. To record an escalation, use{" "}
                       <Link to={`/manager/escalations?grievanceId=${encodeURIComponent(grievance._id)}`}>Escalation Management</Link>.
+                      Forwarding to Admin is not available until the project manager approves it.
                     </p>
                   </div>
                 </div>

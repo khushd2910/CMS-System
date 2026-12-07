@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 
 const FOOTER_LINKS = [
-  { to: "/about", label: "About Portal" },
-  { to: "/services", label: "Quick Links" },
+  { to: "/about", label: "About Us" },
+  { to: "/services", label: "Services" },
   { to: "/policies", label: "Policies" },
   { to: "/contact", label: "Contact Us" },
 ];

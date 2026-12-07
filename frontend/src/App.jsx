@@ -28,6 +28,7 @@ import CitizenNotifications from "./pages/citizen/CitizenNotifications";
 import CitizenProfile from "./pages/citizen/CitizenProfile";
 import CitizenTrackGrievance from "./pages/citizen/CitizenTrackGrievance";
 import ComingSoon from "./pages/ComingSoon";
+import Home from "./pages/public/Home";
 import AboutUs from "./pages/public/AboutUs";
 import Services from "./pages/public/Services";
 import Policies from "./pages/public/Policies";
@@ -44,7 +45,7 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/" element={<Home />} />
       <Route path="/login" element={<CitizenLogin />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/verify-email-change/:token" element={<VerifyEmailChange />} />

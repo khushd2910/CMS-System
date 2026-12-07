@@ -885,4 +885,5 @@ module.exports = {
     updateGrievanceStatus,
     assignDepartment,
     updateGrievancePriority,
+    parseDateRangeQuery,
 };

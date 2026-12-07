@@ -12,6 +12,7 @@ const managerRoutes = require("./routes/manager.routes");
 const attachmentRoutes = require("./routes/attachment.routes");
 const notificationRoutes = require("./routes/notification.routes");
 const announcementRoutes = require("./routes/announcement.routes");
+const publicRoutes = require("./routes/public.routes");
 const errorHandler = require("./middleware/error-handler");
 const { parseTrustProxy } = require("./config/trust-proxy");
 
@@ -49,6 +50,7 @@ app.use("/api/manager", managerRoutes);
 app.use("/api", attachmentRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/announcements", announcementRoutes);
+app.use("/api/public", publicRoutes);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 3000;

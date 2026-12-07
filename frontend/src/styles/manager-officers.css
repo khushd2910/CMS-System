@@ -174,3 +174,33 @@
   .mo-dialog { padding: 14px; }
   .mo-dialog__actions .btn { flex: 1 1 100%; }
 }
+
+/* ---- Reports > Officer-wise performance and workload chart ---- */
+.officer-perf { margin-top: 14px; }
+.officer-perf__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.officer-perf__head h2 { color: var(--burgundy); font-size: 1.15rem; font-weight: 700; }
+.officer-perf__summary { margin: 10px 0; color: var(--text-muted); font-size: 0.92rem; }
+.officer-perf__sub { margin: 16px 0 8px; color: var(--burgundy); font-size: 1rem; }
+.officer-perf small { color: var(--text-muted); }
+.officer-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.officer-bars__row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 0.92rem; }
+.officer-bars__label { font-weight: 600; color: var(--navy); }
+.officer-bars__count { color: var(--text-muted); }
+.officer-bars__track { display: flex; height: 14px; margin-top: 4px; background: #e6ecf3; border-radius: 7px; overflow: hidden; }
+.officer-bars__track > span { display: block; height: 100%; }
+.officer-bars__none { color: var(--text-muted); font-size: 0.82rem; }
+.officer-perf__defs { margin-top: 12px; font-size: 0.9rem; }
+.officer-perf__defs summary { cursor: pointer; color: var(--link); font-weight: 600; }
+.officer-perf__defs dl { display: grid; gap: 8px; margin: 10px 0 0; }
+.officer-perf__defs dt { font-weight: 600; color: var(--text); }
+.officer-perf__defs dd { margin: 0; color: var(--text-muted); }
+
+.officer-perf .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Reports filter row: the selects must shrink on narrow screens instead of widening the page. */
+.manager-search-filters--reports .manager-filter-row label { min-width: 0; }
+.manager-search-filters--reports .manager-filter-row select,
+.manager-search-filters--reports .manager-filter-row input[type="date"] { width: 100%; min-width: 0; max-width: 100%; }
+/* The reports panel is a grid: let this block shrink to the screen and scroll its own table instead of widening the page. */
+.officer-perf { min-width: 0; max-width: 100%; }
+.officer-perf .manager-table-wrap { max-width: 100%; overflow-x: auto; }

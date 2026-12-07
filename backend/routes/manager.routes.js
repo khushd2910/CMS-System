@@ -11,6 +11,8 @@ const {
     assignGrievance,
     reassignGrievance,
 } = require("../controller/manager-officer.controller");
+const { getOfficerPerformance, exportOfficerPerformance } = require("../controller/manager-officer-report.controller");
+const { reportExportLimiter } = require("../middleware/rate-limit");
 const {
     getEscalationSummary,
     listEscalations,
@@ -26,6 +28,8 @@ router.use(authenticate, requireRole("manager"));
 // Officers. Fixed paths come before "/:id".
 router.get("/officers/active", listAssignableOfficers);
 router.get("/officers/workload", getWorkloadSummary);
+router.get("/officers/performance/export", reportExportLimiter, exportOfficerPerformance);
+router.get("/officers/performance", getOfficerPerformance);
 router.get("/officers", listOfficers);
 router.get("/officers/:id", getOfficer);
 // Officer-level assignment of the department's grievances.

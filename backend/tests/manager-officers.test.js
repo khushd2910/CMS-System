@@ -255,7 +255,10 @@ const ids = (list) => list.map((item) => item.officerId || item.referenceNumber)
         assert.equal(first.args.length, 2); // authenticate, requireRole("manager")
         const table = routes.map((entry) => `${entry.method.toUpperCase()} ${entry.args[0]}`);
         assert.deepEqual(table, [
-            "GET /officers/active", "GET /officers/workload", "GET /officers", "GET /officers/:id",
+            "GET /officers/active", "GET /officers/workload",
+            // Reports > Officer-wise performance (tested in tests/officer-performance.test.js).
+            "GET /officers/performance/export", "GET /officers/performance",
+            "GET /officers", "GET /officers/:id",
             "GET /assignments/eligible", "GET /assignments/assigned", "GET /assignments/history",
             "POST /assignments/reassign", "POST /assignments",
             // Escalation Management routes (tested in tests/manager-escalations.test.js).

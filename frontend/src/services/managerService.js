@@ -35,6 +35,20 @@ export const managerService = {
   escalationHistory: (params) => request(`/manager/escalations/history${queryString(params)}`, { auth: true }),
   escalatableGrievances: (params) => request(`/manager/escalations/eligible${queryString(params)}`, { auth: true }),
   createEscalation: (payload) => request("/manager/escalations", { method: "POST", auth: true, body: payload }),
+  // Reports > Officer-wise performance (real officer assignment records of the manager's own department).
+  officerPerformance: (params) => request(`/manager/officers/performance${queryString(params)}`, { auth: true }),
+  exportOfficerPerformance: async (params) => {
+    const token = tokenStorage.get();
+    const response = await fetch(`${BASE_URL}/manager/officers/performance/export${queryString(params)}`, {
+      method: "GET",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.message || "Could not export officer performance.");
+    }
+    return response.blob();
+  },
   exportGrievances: async (params) => {
     const token = tokenStorage.get();
     const response = await fetch(`${BASE_URL}/grievances/export${queryString(params)}`, {

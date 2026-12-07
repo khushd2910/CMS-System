@@ -3,21 +3,7 @@ import { Compass, HeartHandshake, Landmark, Target } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { InfoSection, OrgValue } from "../../components/public/InfoBlocks";
 import { PORTAL_INFO, PORTAL_NAME } from "../../config/portalInfo";
-
-const OBJECTIVES = [
-  "Give every citizen one clear place to register a grievance with a government service.",
-  "Send each grievance to the department responsible for it, and keep a record of who handled it.",
-  "Let citizens follow the progress of their grievance without having to visit an office.",
-  "Keep the handling of each grievance transparent, with a visible status and a dated history of actions.",
-  "Protect personal details and supporting documents, and allow only authorised staff to see them.",
-];
-
-const BENEFITS = [
-  { title: "One reference number", text: "Every grievance gets a reference number when you submit it. Use it to track the case at any time." },
-  { title: "Status you can follow", text: "See whether your grievance is submitted, under review, assigned to a department, in progress, resolved, closed or rejected." },
-  { title: "Notifications", text: "Updates on your grievance appear in the portal's notification list, and some updates are also sent to your registered email address." },
-  { title: "A record of your cases", text: "Your grievance history stays in your account so you can look back at earlier submissions and outcomes." },
-];
+import { BENEFITS, OBJECTIVES, PURPOSE_TEXT } from "../../config/aboutContent";
 
 export default function AboutUs() {
   return (
@@ -43,9 +29,7 @@ export default function AboutUs() {
         </InfoSection>
 
         <InfoSection id="purpose" title="Purpose of the grievance management system" icon={Compass}>
-          <p>
-            The purpose of the system is to make it simple and accountable to raise a problem with a public service: the complaint is recorded once, reaches the right department, and stays traceable from submission to closure.
-          </p>
+          <p>{PURPOSE_TEXT}</p>
         </InfoSection>
 
         <InfoSection id="objectives" title="Objectives" icon={Target}>
