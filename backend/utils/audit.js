@@ -36,6 +36,8 @@ const EVENTS = [
     "officer_created",
     "officer_updated",
     "officer_status_changed",
+    "officer_assigned",
+    "officer_reassigned",
 ];
 const OUTCOMES = ["success", "failure", "blocked"];
 
@@ -68,6 +70,8 @@ const EVENT_LABELS = {
     officer_created: "Officer record created",
     officer_updated: "Officer record updated",
     officer_status_changed: "Officer activated / deactivated",
+    officer_assigned: "Grievance assigned to officer",
+    officer_reassigned: "Grievance reassigned to another officer",
 };
 // The kinds of record the application writes into targetType today.
 const TARGET_TYPES = ["Grievance", "User", "Department", "AuditLog", "Announcement", "Officer"];

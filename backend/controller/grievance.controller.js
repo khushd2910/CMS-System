@@ -4,6 +4,7 @@ const { sendGrievanceStatusEmail, sendGrievanceCreatedEmail } = require("../util
 const { recordAudit } = require("../utils/audit");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { validateGrievanceInput } = require("../utils/grievance-input");
+const { endCurrentAssignments } = require("../utils/officer-assignment");
 const {
     STATUSES,
     PRIORITIES,
@@ -764,6 +765,12 @@ const assignDepartment = async (req, res, next) => {
         grievance.status = "assigned";
         if (priority !== undefined) grievance.priority = priority;
         await grievance.save();
+        // The officer belongs to the OLD department, so that officer assignment ends here (kept as history).
+        if (isReassignment) {
+            await endCurrentAssignments(grievance._id, req.user._id, "department_changed").catch((endError) =>
+                console.error(`[officer-assignment] could not end assignment of ${grievance.referenceNumber}: ${endError.message}`)
+            );
+        }
 
         const details = [
             previousDepartment

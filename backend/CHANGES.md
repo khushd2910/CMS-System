@@ -186,3 +186,7 @@ Screen: Admin dashboard -> **Activity Logs** (`frontend/src/pages/admin/AdminAct
 # Officer Management (staff directory)
 Admin-only CRUD for officer **records** (not accounts). See `docs/OFFICER_MANAGEMENT_MODULE.md`.
 New collections `officers` and `counters`. The `officer` login role is still gone; `User.role` enum unchanged.
+
+# Department Manager: Officer Management & Work Distribution
+Officer-level assignment of department grievances by the Department Manager. See `docs/MANAGER_OFFICER_WORK_DISTRIBUTION.md`.
+New collection `officerassignments` (history kept, one current assignment per grievance via partial unique index); new routes `/api/manager/officers*` and `/api/manager/assignments*` (manager only, department taken from the account); audit events `officer_assigned` / `officer_reassigned`; `assignDepartment` closes the old officer assignment when a grievance changes department. Grievance statuses, status history and department-level assignment are unchanged. Test: `npm run test:manager-officers` (offline).

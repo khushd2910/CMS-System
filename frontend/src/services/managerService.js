@@ -19,6 +19,16 @@ export const managerService = {
     request(`/grievances/${encodeURIComponent(id)}/status`, { method: "PATCH", auth: true, body: payload }),
   updateGrievancePriority: (id, payload) =>
     request(`/grievances/${encodeURIComponent(id)}/priority`, { method: "PATCH", auth: true, body: payload }),
+  // Officer Management & Work Distribution (every call is limited to the signed-in manager's own department by the server).
+  officers: (params) => request(`/manager/officers${queryString(params)}`, { auth: true }),
+  assignableOfficers: () => request("/manager/officers/active", { auth: true }),
+  officerWorkload: () => request("/manager/officers/workload", { auth: true }),
+  officer: (id) => request(`/manager/officers/${encodeURIComponent(id)}`, { auth: true }),
+  eligibleGrievances: (params) => request(`/manager/assignments/eligible${queryString(params)}`, { auth: true }),
+  assignedGrievances: (params) => request(`/manager/assignments/assigned${queryString(params)}`, { auth: true }),
+  assignmentHistory: (params) => request(`/manager/assignments/history${queryString(params)}`, { auth: true }),
+  assignGrievance: (payload) => request("/manager/assignments", { method: "POST", auth: true, body: payload }),
+  reassignGrievance: (payload) => request("/manager/assignments/reassign", { method: "POST", auth: true, body: payload }),
   exportGrievances: async (params) => {
     const token = tokenStorage.get();
     const response = await fetch(`${BASE_URL}/grievances/export${queryString(params)}`, {

@@ -17,6 +17,7 @@ import "./styles/admin-departments.css";
 import "./styles/admin-officers.css";
 import "./styles/announcements.css";
 import "./styles/manager-dashboard.css";
+import "./styles/manager-officers.css";
 import "./styles/citizen-dashboard.css";
 import "./styles/attachments.css";
 import "./styles/grievance-wizard.css";

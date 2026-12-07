@@ -354,19 +354,15 @@ export default function ManagerDashboard() {
 
                   <button
                     type="button"
-                    className="manager-quick-action manager-quick-action--limited"
-                    onClick={() =>
-                      setActionNotice(
-                        "View Officer Workload requires Project Manager approval: the Officer role was removed in the current three-role architecture (Citizen, Admin, Manager)."
-                      )
-                    }
+                    className="manager-quick-action"
+                    onClick={() => navigate("/manager/officers")}
                   >
                     <span className="manager-quick-action__icon" aria-hidden="true">
                       <UserCheck size={19} />
                     </span>
                     <span className="manager-quick-action__text">
-                      <strong>View Officer Workload</strong>
-                      <small>Pending PM approval (Officer role removed)</small>
+                      <strong>Officer Management &amp; Work Distribution</strong>
+                      <small>Officer workloads, assign &amp; reassign grievances</small>
                     </span>
                   </button>
 
