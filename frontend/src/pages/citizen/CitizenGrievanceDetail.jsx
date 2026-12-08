@@ -33,8 +33,12 @@ export default function CitizenGrievanceDetail() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [attachedCount, setAttachedCount] = useState(null); // filled once the attachment list has loaded
 
-  const reload = () => citizenService.grievance(id).then(setResult);
+  // Refreshes the page after an action. A failed refresh shows a message instead of an unhandled error.
+  const reload = () => citizenService.grievance(id)
+    .then((data) => { setResult(data); setErrorMessage(""); })
+    .catch((error) => setErrorMessage(error.message || "Could not refresh this grievance. Reload the page."));
 
   useEffect(() => {
     let active = true;
@@ -56,6 +60,10 @@ export default function CitizenGrievanceDetail() {
   }, [id]);
 
   const grievance = result?.grievance;
+  // Files are uploaded after the grievance is saved. If fewer arrived than the citizen chose, say so for as long as
+  // files can still be added (this survives reloads, unlike the message on the submission screen).
+  const expectedFiles = grievance?.expectedAttachmentCount || 0;
+  const missingFiles = attachedCount !== null && canAttachFiles(grievance?.status) ? expectedFiles - attachedCount : 0;
   const categoryDetails = grievance?.categoryDetails || {};
   const submission = grievance?.submissionDetails || {};
   const incidentLocation = grievance?.incidentLocation || {};
@@ -96,6 +104,12 @@ export default function CitizenGrievanceDetail() {
           </Alert>
         )}
         {errorMessage && <Alert title="Grievance unavailable">{errorMessage}</Alert>}
+        {missingFiles > 0 && (
+          <Alert title="Some of your files are missing">
+            You chose {expectedFiles} file{expectedFiles === 1 ? "" : "s"} when you submitted, but only {attachedCount} {attachedCount === 1 ? "is" : "are"} attached.
+            Add the missing {missingFiles === 1 ? "file" : "files"} in the Attachments section below.
+          </Alert>
+        )}
         {loading ? (
           <p className="citizen-empty" role="status">Loading grievance details…</p>
         ) : grievance ? (
@@ -138,6 +152,9 @@ export default function CitizenGrievanceDetail() {
                           <p>{item.oldStatus && item.oldStatus !== item.newStatus
                             ? `Status: ${statusLabel(item.oldStatus)} → ${statusLabel(item.newStatus)}`
                             : `Status: ${statusLabel(item.newStatus)}`}</p>
+                          {item.remarks && (
+                            <p className="citizen-timeline__remarks"><strong>{item.changedBy?.name === "You" ? "Your note" : "Remarks from staff"}:</strong> {item.remarks}</p>
+                          )}
                           <small>{item.changedBy?.name || "Portal staff"} · {formatDate(item.createdAt)}</small>
                         </div>
                       </li>
@@ -153,6 +170,7 @@ export default function CitizenGrievanceDetail() {
               currentUserId={user?.id}
               userRole={user?.role}
               grievanceStatus={grievance.status}
+              onLoaded={setAttachedCount}
             />
             <div className="citizen-page__actions">
               <Link to="/citizen/grievances">Back to grievance history</Link>

@@ -34,8 +34,16 @@ const publicUser = (user) => ({
     departmentId: user.departmentId,
 });
 
-const createToken = (user) =>
-    jwt.sign({ userId: user._id.toString(), role: user.role, tv: user.tokenVersion || 0 }, getSecret(), {
+// "sat" = when the person really signed in (seconds). A refreshed token keeps the original value, so a session
+// can be extended while the person is active but never beyond MAX_SESSION_SECONDS in total.
+const MAX_SESSION_SECONDS = 8 * 60 * 60;
+const createToken = (user, sessionStartedAt) =>
+    jwt.sign({
+        userId: user._id.toString(),
+        role: user.role,
+        tv: user.tokenVersion || 0,
+        sat: sessionStartedAt || Math.floor(Date.now() / 1000),
+    }, getSecret(), {
         expiresIn: ACCESS_TOKEN_TTL,
     });
 
@@ -157,9 +165,9 @@ const citizenProfile = (user) => ({
     gender: user.gender || "",
 });
 
-const authResponse = (user) => ({
+const authResponse = (user, sessionStartedAt) => ({
     user: publicUser(user),
-    token: createToken(user),
+    token: createToken(user, sessionStartedAt),
     tokenType: "Bearer",
     expiresIn: ACCESS_TOKEN_TTL,
 });
@@ -957,6 +965,25 @@ const verifyEmailChange = async (req, res, next) => {
     }
 };
 
+// Gives an ACTIVE citizen a fresh 30-minute token, so a long form (five steps plus file uploads) is not cut off
+// half way. The old token must still be valid (authenticate checked it, including tokenVersion), and the session
+// can never be extended past MAX_SESSION_SECONDS after the original sign-in.
+const refreshSession = async (req, res, next) => {
+    try {
+        const startedAt = Number(req.authPayload?.sat || req.authPayload?.iat || 0);
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        if (!startedAt || nowSeconds - startedAt >= MAX_SESSION_SECONDS) {
+            return res.status(401).json({
+                message: "Your session has reached its maximum length. Please sign in again.",
+                code: "SESSION_MAX_AGE",
+            });
+        }
+        return res.json(authResponse(req.user, startedAt));
+    } catch (error) {
+        return next(error);
+    }
+};
+
 const logout = async (req, res, next) => {
     try {
     if (req.user && req.user.role !== "citizen") await recordAudit(req, { event: "staff_logout" });
@@ -1409,6 +1436,7 @@ const adminLogin = createStaffLogin("admin", "Invalid Admin ID or Password.");
 const managerLogin = createStaffLogin("manager", "Invalid Manager ID or Password.");
 
 module.exports = {
+    refreshSession,
     register, login, getMe, logout, forgotPassword, forgotStaffPassword, resetPassword, resetStaffPassword,
     getCaptcha, adminLogin, managerLogin, updateCitizenProfile,
     verifyEmailCode, resendVerification, verifyAdminLoginOtp, resendAdminLoginOtp,

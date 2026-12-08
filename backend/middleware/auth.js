@@ -42,6 +42,7 @@ const authenticate = async (req, res, next) => {
         }
 
         req.user = user;
+        req.authPayload = payload; // lets /auth/refresh read when this login first started
         return next();
     } catch (error) {
         if (error.name === "TokenExpiredError" || error.name === "JsonWebTokenError") {

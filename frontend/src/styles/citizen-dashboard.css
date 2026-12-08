@@ -747,6 +747,15 @@
   font-size: 0.8rem;
 }
 
+.citizen-timeline .citizen-timeline__remarks {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-left: 3px solid #1f3a5f;
+  background: rgba(31, 58, 95, 0.06);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .citizen-timeline small {
   display: block;
   margin-top: 3px;

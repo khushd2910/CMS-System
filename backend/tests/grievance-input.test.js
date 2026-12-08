@@ -31,6 +31,17 @@ for (const body of [undefined, null, "text", 42, [], [good]]) {
     assert(validateGrievanceInput(body).error, `rejects ${JSON.stringify(body)}`);
 }
 
+// Citizen address confirmed in Step 1 and the number of files chosen (both optional)
+assert.strictEqual(run({ citizenAddress: "  12  Park Lane,\n Bavla " }).values.citizenAddress, "12 Park Lane, Bavla", "address is trimmed and collapsed");
+assert(!("citizenAddress" in run({}).values), "no address sent: nothing stored");
+assert(!("citizenAddress" in run({ citizenAddress: "   " }).values), "blank address is ignored");
+assert(errorOf({ citizenAddress: "x".repeat(501) }), "address over 500 characters is rejected");
+assert(!errorOf({ citizenAddress: "x".repeat(500) }), "500 characters is allowed");
+assert(errorOf({ citizenAddress: { $gt: "" } }), "an object is not an address");
+assert.strictEqual(run({ attachmentCount: 3 }).values.expectedAttachmentCount, 3);
+assert.strictEqual(run({ attachmentCount: 0 }).values.expectedAttachmentCount, 0);
+for (const bad of [-1, 6, 1.5, "2", {}]) assert(errorOf({ attachmentCount: bad }), `attachmentCount ${JSON.stringify(bad)} is rejected`);
+
 // Title
 assert(errorOf({ title: undefined }), "title required");
 assert(errorOf({ title: "Hi" }), "title too short");

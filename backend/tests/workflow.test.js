@@ -239,7 +239,12 @@ const check = async (name, fn) => {
         const citizenHistory = (await call("GET", `/api/grievances/${g1._id}/history`, T.a)).body.history;
         assert.ok(citizenHistory.every((x) => x.changedBy?.email === undefined), "citizens do not receive staff email addresses");
         assert.ok(citizenHistory.every((x) => x.changedBy?.name === "You" || x.changedBy?.name === "Portal staff"));
-        assert.ok(citizenHistory.every((x) => x.details === undefined), "staff remarks and internal action details stay private");
+        assert.ok(citizenHistory.every((x) => x.details === undefined), "internal action details stay private");
+        // Remarks written with a status change (reject / resolve / send back) are shown to the citizen; remarks on other
+        // staff actions (e.g. the reason for a department reassignment) are not.
+        assert.ok(citizenHistory.filter((x) => x.action !== "status_changed" && x.changedBy?.name !== "You").every((x) => x.remarks === undefined), "internal remarks stay private");
+        const resolvedEntry = citizenHistory.find((x) => x.newStatus === "resolved");
+        assert.ok(resolvedEntry?.remarks, "the resolution note is visible to the citizen");
     });
 
     console.log("Admin review, rejection, reassignment, priority");

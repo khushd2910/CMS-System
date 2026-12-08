@@ -69,6 +69,10 @@ export const authService = {
   deleteAccount: ({ password, confirm }) =>
     request("/auth/me", { method: "DELETE", auth: true, body: { password, confirm } }),
 
+  // Active citizen: swaps the current token for a fresh 30-minute one (limited to 8 hours after sign-in in total).
+  // -> same shape as login. Status 401 = the session is over (expired, revoked, or at its maximum length).
+  refresh: () => request("/auth/refresh", { method: "POST", auth: true }),
+
   // -> { message }
   logout: () => request("/auth/logout", { method: "POST", auth: true, notifyOnExpiry: false }),
 };

@@ -20,6 +20,8 @@ const LIMITS = {
     descriptionMax: 2000,
 };
 const INCIDENT_MAX_AGE_YEARS = 5;
+const CITIZEN_ADDRESS_MAX = 500; // same limit as the address check in the browser (validateAddressText)
+const MAX_EXPECTED_ATTACHMENTS = 5; // same limit as the per-grievance attachment cap
 const OTHER_DETAILS_MIN = 5;
 const OTHER_DETAILS_MAX = 200;
 const OTHER_SUBCATEGORIES = ["Other Unclassified Issues", "Other Government-Related Complaint", "Unlisted Issue"];
@@ -199,6 +201,27 @@ const validateGrievanceInput = (body, { canSetPriority = false } = {}) => {
             return { error: "Submission key is invalid." };
         }
         values.idempotencyKey = body.idempotencyKey;
+    }
+
+    // The residential address the citizen confirmed in Step 1 (it may differ from the saved profile address).
+    // It is kept on this grievance only (citizenSnapshot.address); the account profile is not changed.
+    if (body.citizenAddress !== undefined && body.citizenAddress !== null && body.citizenAddress !== "") {
+        if (typeof body.citizenAddress !== "string") return { error: "Your address must be text." };
+        const citizenAddress = body.citizenAddress.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+        if (citizenAddress.length > CITIZEN_ADDRESS_MAX) {
+            return { error: `Your address must be ${CITIZEN_ADDRESS_MAX} characters or fewer.` };
+        }
+        if (citizenAddress) values.citizenAddress = citizenAddress;
+    }
+
+    // How many files the citizen chose to attach. Files are uploaded AFTER the grievance is saved, so this lets the
+    // portal tell the citizen later if some of them never arrived.
+    if (body.attachmentCount !== undefined && body.attachmentCount !== null) {
+        const count = body.attachmentCount;
+        if (!Number.isInteger(count) || count < 0 || count > MAX_EXPECTED_ATTACHMENTS) {
+            return { error: `Attachment count must be a whole number from 0 to ${MAX_EXPECTED_ATTACHMENTS}.` };
+        }
+        values.expectedAttachmentCount = count;
     }
 
     if (!isPlainObject(body.location)) return { error: "Incident address is required." };

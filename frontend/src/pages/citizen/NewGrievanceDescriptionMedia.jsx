@@ -9,6 +9,7 @@ import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import FileDropZone from "../../components/grievance/FileDropZone";
 import PendingFileItem from "../../components/grievance/PendingFileItem";
 import { useAuth } from "../../context/AuthContext";
+import { useUnloadWarning } from "../../hooks/useUnloadWarning";
 import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
 import {
   DESCRIPTION_MAX,
@@ -51,6 +52,7 @@ export default function NewGrievanceDescriptionMedia() {
     evidenceDescription: saved.evidenceDescription || "",
   });
   const [files, setFiles] = useState(() => getPendingFiles(user?.id));
+  useUnloadWarning(files.length > 0); // files live in page memory only: warn before a reload would lose them
   const [fileProblems, setFileProblems] = useState([]);
   const [errors, setErrors] = useState({});
   const [confirmingCancel, setConfirmingCancel] = useState(false);

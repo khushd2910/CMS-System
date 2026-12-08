@@ -40,14 +40,28 @@ const loadOwn = async (req, res) => {
     return grievance;
 };
 
-// Tells the managers of the grievance's department (or every admin if it has none yet) in the portal.
+// Tells the managers of the grievance's department in the portal. If the grievance has no department yet, or its
+// department has no ACTIVE manager (vacant post, all deactivated), every active admin is told instead, so a citizen's
+// message, review request or reopen is never silently dropped.
 const notifyStaff = async (grievance, message) => {
-    const filter = grievance.departmentId
-        ? { role: "manager", departmentId: grievance.departmentId, isActive: { $ne: false } }
-        : { role: "admin", isActive: { $ne: false } };
-    const staff = await User.find(filter).select("_id");
-    if (!staff.length) return;
-    await Notification.insertMany(staff.map((member) => ({ userId: member._id, grievanceId: grievance._id, message })));
+    const activeOnly = { isActive: { $ne: false } };
+    let staff = [];
+    if (grievance.departmentId) {
+        staff = await User.find({ role: "manager", departmentId: grievance.departmentId, ...activeOnly }).select("_id");
+    }
+    let fellBackToAdmins = false;
+    if (!staff.length) {
+        staff = await User.find({ role: "admin", ...activeOnly }).select("_id");
+        fellBackToAdmins = Boolean(grievance.departmentId);
+    }
+    if (!staff.length) {
+        console.warn(`[notify] No active manager or admin to notify about ${grievance.referenceNumber}.`);
+        return;
+    }
+    const text = fellBackToAdmins
+        ? `${message} (The department has no active manager, so this was sent to the administrators.)`
+        : message;
+    await Notification.insertMany(staff.map((member) => ({ userId: member._id, grievanceId: grievance._id, message: text })));
 };
 
 const log = (grievance, req, action, newStatus, remarks, details) =>

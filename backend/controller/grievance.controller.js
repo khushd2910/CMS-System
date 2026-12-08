@@ -84,6 +84,14 @@ const withRelations = (query, citizenFields = "name email") =>
         .populate("departmentId", "name")
         .populate("requestedDepartmentId", "name");
 
+// What a citizen may read in a history entry's "remarks":
+//   - the reason or note staff wrote when they CHANGED THE STATUS (rejection reason, resolution note, why a resolved
+//     case was sent back). The citizen already receives these by e-mail, so the portal must show them too.
+//   - the citizen's own messages (withdraw reason, reopen reason, requests, feedback comment).
+// Remarks on other staff actions (for example the reason for a department reassignment) stay internal.
+const citizenCanReadRemarks = (entry) =>
+    Boolean(entry.remarks) && (entry.action === "status_changed" || entry.changedBy?.role === "citizen");
+
 const citizenSafeHistory = (history) =>
     history
         .filter((entry) => CITIZEN_VISIBLE_HISTORY_ACTIONS.has(entry.action))
@@ -93,6 +101,7 @@ const citizenSafeHistory = (history) =>
             oldStatus: entry.oldStatus,
             newStatus: entry.newStatus,
             createdAt: entry.createdAt,
+            ...(citizenCanReadRemarks(entry) ? { remarks: entry.remarks } : {}),
             changedBy: { name: entry.changedBy?.role === "citizen" ? "You" : "Portal staff" },
         }));
 
@@ -112,18 +121,21 @@ const createGrievance = async (req, res, next) => {
             return res.status(400).json({ message: "Selected department is not active or does not exist." });
         }
         const address = req.user.address || {};
+        const profileAddress = [
+            address.line,
+            address.villageOrWard,
+            address.cityOrTaluka,
+            address.district,
+            address.state,
+            address.pinCode,
+        ].filter(Boolean).join(", ");
         values.citizenSnapshot = {
             name: req.user.name,
             email: req.user.email,
-            address: [
-                address.line,
-                address.villageOrWard,
-                address.cityOrTaluka,
-                address.district,
-                address.state,
-                address.pinCode,
-            ].filter(Boolean).join(", "),
+            // The address confirmed in Step 1 of the form wins; the saved profile address is the fallback.
+            address: values.citizenAddress || profileAddress,
         };
+        delete values.citizenAddress; // not a grievance field of its own
 
         // The reference number is random, so two grievances could (very rarely) get the same one.
         // The database refuses the second, and we simply try again with a new number.

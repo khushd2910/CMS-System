@@ -22,7 +22,7 @@ import { formatDateTime as formatDate } from "../utils/dateTime";
 // The BACKEND decides who may really see, add or delete files; these props only decide which buttons to show.
 export default function AttachmentsPanel({
   grievanceId, canUpload = false, uploadBlockedReason = "", canDeleteAny = false, currentUserId, detailedView = false,
-  userRole = "", grievanceStatus = "",
+  userRole = "", grievanceStatus = "", onLoaded,
 }) {
   const [attachments, setAttachments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,12 +40,14 @@ export default function AttachmentsPanel({
     try {
       const result = await attachmentService.list(grievanceId);
       setAttachments(result.attachments || []);
+      onLoaded?.(result.pagination?.total ?? (result.attachments || []).length);
       setErrorMessage("");
     } catch (error) {
       setErrorMessage(error.message || "Could not load attachments.");
     } finally {
       setLoading(false);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- onLoaded is a plain callback and must not reload the list
   }, [grievanceId]);
 
   useEffect(() => {

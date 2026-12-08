@@ -54,6 +54,14 @@ try {
   assert.equal(payload.categoryDetails.incidentDate, incidentDate, "submission keeps the date in ISO form for server validation");
   assert.equal(payload.location.city, "Bavla");
   assert.equal(payload.incidentLocation.district, "Ahmedabad");
+  assert.equal(payload.citizenAddress, "10 Main Road", "the address confirmed in Step 1 is sent with the grievance");
+  assert.equal(payload.attachmentCount, 0, "no files chosen");
+  const lost = buildSubmission({
+    personalDetails: { fullName: "Citizen Name", email: "citizen@example.test", address: "" },
+    descriptionMedia: { attachmentCount: 3 },
+  }, []);
+  assert.equal(lost.payload.attachmentCount, 3, "the number chosen in Step 4 is kept even if the files were lost on reload");
+  assert.ok(!("citizenAddress" in lost.payload), "a blank address is not sent");
   assert.deepEqual(validateLocationDetails({
     district: "Ahmedabad", cityOrTaluka: "Bavla", address: "10 Main Road", pinCode: "382220",
   }, LOCATIONS.Gujarat), {}, "citizens can submit a manually entered PIN");

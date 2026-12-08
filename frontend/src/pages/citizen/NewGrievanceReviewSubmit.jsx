@@ -10,6 +10,7 @@ import PendingFileItem from "../../components/grievance/PendingFileItem";
 import SubmissionSuccess from "../../components/grievance/SubmissionSuccess";
 import { useAuth } from "../../context/AuthContext";
 import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
+import { useUnloadWarning } from "../../hooks/useUnloadWarning";
 import { attachmentService } from "../../services/attachmentService";
 import { citizenService } from "../../services/citizenService";
 import { isDocumentFile, isImageFile, isVideoFile, formatIncidentDate } from "../../utils/descriptionMedia";
@@ -67,6 +68,8 @@ export default function NewGrievanceReviewSubmit() {
     getDraftFiles(user.id).then((savedFiles) => { if (savedFiles.length) setFiles(savedFiles); });
   }, [user?.id, files.length]);
   const { payload, problems } = useMemo(() => buildSubmission(draft, files), [draft, files]);
+  // Files exist only in page memory: warn before a reload or tab close would lose them (not needed once saved).
+  useUnloadWarning(files.length > 0 && !result);
 
   // After a successful save the draft is cleared, so show the success screen before any "earlier steps first" check.
   if (result) {

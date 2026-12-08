@@ -92,6 +92,9 @@ const grievanceSchema = new mongoose.Schema(
         submissionDetails: submissionDetailsSchema,
         citizenSnapshot: citizenSnapshotSchema,
         declarations: declarationSchema,
+        // How many files the citizen chose to attach when submitting. Files upload after the grievance is saved,
+        // so this lets the citizen page show a persistent "some files are missing" notice if an upload failed.
+        expectedAttachmentCount: { type: Number, min: 0, max: 5, default: 0 },
         // Stable client-generated key used to make retries safe.
         idempotencyKey: { type: String, trim: true, select: false },
         citizenId: {

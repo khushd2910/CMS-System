@@ -26,6 +26,7 @@ const {
     requestEmailChange,
     verifyEmailChange,
     changePassword,
+    refreshSession,
 } = require("../controller/auth.controller");
 const { deleteAccount } = require("../controller/citizen-actions.controller");
 
@@ -46,6 +47,7 @@ router.post("/me/email-change", authenticate, requireRole("citizen"), requestEma
 router.delete("/me", authenticate, requireRole("citizen"), deleteAccount);
 router.post("/me/change-password", authenticate, requireRole("citizen"), changePassword);
 router.post("/verify-email-change/:token", verifyEmailChange);
+router.post("/refresh", authenticate, requireRole("citizen"), refreshSession);
 router.post("/logout", authenticate, logout);
 router.post("/forgot-password", passwordResetLimiter, forgotPassword);
 router.post("/staff/forgot-password", passwordResetLimiter, forgotStaffPassword);

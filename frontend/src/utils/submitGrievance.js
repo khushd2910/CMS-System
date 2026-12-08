@@ -94,6 +94,11 @@ export function buildSubmission(draft, files) {
     category: category.category,
     description,
     ...(category.departmentId ? { requestedDepartmentId: category.departmentId } : {}),
+    // The residential address confirmed in Step 1 (kept on this grievance only; the profile is not changed).
+    ...(String(personal.address || "").trim() ? { citizenAddress: String(personal.address).trim() } : {}),
+    // Files upload after the grievance is saved. If the files were lost on reload, the number the citizen chose in
+    // Step 4 is still sent, so the portal can say later that files are missing.
+    attachmentCount: Math.min(5, Math.max(files?.length || 0, Number(media.attachmentCount) || 0)),
     categoryDetails: {
       subcategory: category.subcategory,
       otherDetails: category.otherDetails,

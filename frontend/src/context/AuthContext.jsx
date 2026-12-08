@@ -1,10 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "../services/authService";
 import { tokenStorage } from "../services/tokenStorage";
 import { onSessionEnded } from "../services/apiClient";
 import { tokenExpiryMs } from "../utils/jwt";
 import { ADMIN_PORTAL_ROLES, CITIZEN_PORTAL_ROLES, MANAGER_PORTAL_ROLES } from "../config/auth.config";
 import { clearAllGrievanceDrafts } from "../hooks/useGrievanceDraft";
+import { clearAllPendingFiles } from "../utils/pendingAttachments";
+
+// While a citizen is working (typing, clicking), the 30-minute login is renewed shortly before it ends, so the
+// five-step grievance form and its file uploads are not cut off half way. Idle people are still signed out.
+const REFRESH_WINDOW_MS = 10 * 60 * 1000; // renew when less than this is left
+const ACTIVE_WITHIN_MS = 10 * 60 * 1000; // "active" = used the page within this time
+const REFRESH_CHECK_MS = 60 * 1000;
 
 const AuthContext = createContext(null);
 
@@ -16,10 +23,16 @@ export function AuthProvider({ children }) {
   const [status, setStatus] = useState(() => (tokenStorage.get() ? "checking" : "anonymous"));
   // true after a saved login stopped working (expired, or ended by a password reset). Login pages show a notice.
   const [sessionExpired, setSessionExpired] = useState(false);
+  // Bumped whenever the saved token is replaced, so the "sign out when it expires" timer re-arms for the new expiry.
+  const [tokenTick, setTokenTick] = useState(0);
+  const lastActivityRef = useRef(Date.now());
 
   // Signs the person out on screen WITHOUT calling the server (the server already said the token is dead).
   const endSession = useCallback(() => {
-    clearAllGrievanceDrafts();
+    // An expired login must not throw away what a citizen typed in the grievance form: the typed answers stay in
+    // this tab's sessionStorage under the citizen's own id and come back after signing in again. Files stay
+    // memory-only (security hardening) and are dropped here. Signing out on purpose (logout) clears everything.
+    clearAllPendingFiles();
     tokenStorage.clear();
     setUser(null);
     setStatus("anonymous");
@@ -45,7 +58,47 @@ export function AuthProvider({ children }) {
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [status, endSession]);
+  }, [status, endSession, tokenTick]);
+
+  // 2b) Keep an ACTIVE citizen signed in: renew the token shortly before it ends.
+  const isCitizenSession = status === "authenticated" && user?.role === "citizen";
+  useEffect(() => {
+    if (!isCitizenSession) return undefined;
+    const markActive = () => { lastActivityRef.current = Date.now(); };
+    const events = ["pointerdown", "keydown", "touchstart", "scroll"];
+    events.forEach((name) => window.addEventListener(name, markActive, { passive: true }));
+    let renewing = false;
+    async function renewIfNeeded() {
+      if (renewing) return;
+      const sentToken = tokenStorage.get();
+      const expiresAt = tokenExpiryMs(sentToken);
+      if (expiresAt === null) return;
+      const timeLeft = expiresAt - Date.now();
+      const active = Date.now() - lastActivityRef.current < ACTIVE_WITHIN_MS;
+      if (timeLeft <= 0 || timeLeft > REFRESH_WINDOW_MS || !active) return;
+      renewing = true;
+      try {
+        const result = await authService.refresh();
+        // Only swap if nothing else replaced the token (sign-out, another sign-in) while we waited.
+        if (result?.token && tokenStorage.get() === sentToken) {
+          tokenStorage.set(result.token);
+          setTokenTick((tick) => tick + 1);
+        }
+      } catch {
+        // A 401 ends the session through the API client; any other failure is retried on the next check.
+      } finally {
+        renewing = false;
+      }
+    }
+    const timer = setInterval(renewIfNeeded, REFRESH_CHECK_MS);
+    const onVisible = () => { if (document.visibilityState === "visible") renewIfNeeded(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      events.forEach((name) => window.removeEventListener(name, markActive));
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isCitizenSession]);
 
   // On first load: if a token was saved earlier, confirm it with GET /api/auth/me.
   useEffect(() => {
@@ -137,7 +190,10 @@ export function AuthProvider({ children }) {
   // The server signs out every other device when the password changes and returns a fresh token for this one.
   const changePassword = useCallback(async (payload) => {
     const result = await authService.changePassword(payload);
-    if (result.token) tokenStorage.set(result.token);
+    if (result.token) {
+      tokenStorage.set(result.token);
+      setTokenTick((tick) => tick + 1);
+    }
     setUser((current) => ({ ...(current || {}), ...result.user }));
     return result;
   }, []);
