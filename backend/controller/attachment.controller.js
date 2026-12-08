@@ -6,7 +6,20 @@ const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
 const { scanBuffer } = require("../utils/malware-scan");
 
-const extensionTypes = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
+const extensionTypes = {
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+    pdf: "application/pdf",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    mp4: "video/mp4",
+    webm: "video/webm",
+    mov: "video/quicktime",
+};
+const ALLOWED_ATTACHMENT_TYPES = Object.values(extensionTypes).filter((type, index, all) => all.indexOf(type) === index);
+const REJECTED_TYPE_MESSAGE = "Only JPG, PNG, WEBP, PDF, DOC, DOCX, MP4, WEBM, and MOV attachments are allowed.";
 const fileExtension = (file) => String(file.originalname || "").split(".").pop().toLowerCase();
 const declaredOrExtensionType = (file) => {
     const declared = String(file.mimetype || "").toLowerCase();
@@ -27,11 +40,10 @@ const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: (req, file, callback) => {
-        const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
         const extension = fileExtension(file);
         const type = declaredOrExtensionType(file);
-        if (!Object.prototype.hasOwnProperty.call(extensionTypes, extension) || !allowed.includes(type)) {
-            return callback(new Error("Only JPG, PNG, WEBP, and PDF attachments are allowed."));
+        if (!Object.prototype.hasOwnProperty.call(extensionTypes, extension) || !ALLOWED_ATTACHMENT_TYPES.includes(type)) {
+            return callback(new Error(REJECTED_TYPE_MESSAGE));
         }
         if (file.mimetype && file.mimetype !== "application/octet-stream" && extensionTypes[extension] !== type) {
             return callback(new Error("The file extension does not match its declared type."));
@@ -41,12 +53,25 @@ const upload = multer({
     },
 });
 
+const startsWith = (buffer, bytes) => buffer.length >= bytes.length && buffer.subarray(0, bytes.length).equals(Buffer.from(bytes));
+const hasFtyp = (buffer) => buffer.length >= 12 && buffer.subarray(4, 8).toString("ascii") === "ftyp";
+
 const hasValidSignature = (buffer, mimetype) => {
     if (!Buffer.isBuffer(buffer) || buffer.length < 4) return false;
     if (mimetype === "image/jpeg") return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-    if (mimetype === "image/png") return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    if (mimetype === "image/png") return startsWith(buffer, [137, 80, 78, 71, 13, 10, 26, 10]);
     if (mimetype === "image/webp") return buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP";
     if (mimetype === "application/pdf") return buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+    if (mimetype === "video/mp4" || mimetype === "video/quicktime") return hasFtyp(buffer);
+    if (mimetype === "video/webm") return startsWith(buffer, [0x1a, 0x45, 0xdf, 0xa3]);
+    if (mimetype === "application/msword") {
+        return startsWith(buffer, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
+            && buffer.includes(Buffer.from("WordDocument", "utf16le"));
+    }
+    if (mimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+        return (startsWith(buffer, [0x50, 0x4b, 0x03, 0x04]) || startsWith(buffer, [0x50, 0x4b, 0x05, 0x06]) || startsWith(buffer, [0x50, 0x4b, 0x07, 0x08]))
+            && buffer.includes(Buffer.from("word/"));
+    }
     return false;
 };
 

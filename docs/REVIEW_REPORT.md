@@ -10,6 +10,7 @@ Test environment: MongoDB 7.0 started locally and used only through a database n
 | # | Area | Finding | Category |
 |---|------|---------|----------|
 | 1 | Roles | Three login roles remain consistent. The Department Manager dashboard and grievance, officer-work, escalation-record and reporting screens are implemented. Officer records can be assigned work but Officers do not log in. | Implemented; separate Officer login remains policy-dependent |
+| 1b | Statuses | The 7-status workflow (`submitted`, `under_review`, `assigned`, `in_progress`, `resolved`, `rejected`, `closed`) is explicitly retained over the 5-status summary so Admin rejection (`rejected`) and post-resolution closure (`closed`) continue working without breaking the lifecycle. | Decision recorded |
 | 2 | Escalation | The system records manager escalations and shows oldest open cases at the 7-day age threshold. This is an attention indicator, not an approved SLA. Escalations still have no recipient or response workflow. | A fixed (list / wording) / B (recipient and escalation policy) |
 | 3 | Priority | Stored values are `low/medium/high/urgent`; labels now render consistently. The wireframe's "Critical" wording still needs product approval. | A fixed / B (rename) |
 | 4 | Public pages | About, Services, Policies and Contact are implemented. The contact form is now connected to a rate-limited endpoint and administrator inbox. Official organisation details and policy text are still placeholders. | A fixed / C (official text) |

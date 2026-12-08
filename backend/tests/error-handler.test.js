@@ -17,7 +17,7 @@ const run = (error) => {
 
 // Every message thrown by the attachment upload filter must be a 400, never a 500.
 for (const message of [
-    "Only JPG, PNG, WEBP, and PDF attachments are allowed.",
+    "Only JPG, PNG, WEBP, PDF, DOC, DOCX, MP4, WEBM, and MOV attachments are allowed.",
     "An attachment file is required.",
     "The file extension does not match its declared type.",
 ]) {

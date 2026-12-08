@@ -5,10 +5,8 @@ import Button from "../../components/ui/Button";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { humanizeStatusText } from "../../utils/statusText";
 import { citizenService, notifyNotificationsUpdated } from "../../services/citizenService";
+import { formatDateTime as formatDate } from "../../utils/dateTime";
 
-const formatDate = (value) => value
-  ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-  : "—";
 
 export default function CitizenNotifications() {
   const navigate = useNavigate();
@@ -52,8 +50,8 @@ export default function CitizenNotifications() {
         await citizenService.markNotificationRead(notification._id);
         notifyNotificationsUpdated();
       } catch (error) {
+        // Same as the dashboard: a failed "mark as read" must not stop the citizen from opening the grievance.
         setErrorMessage(error.message || "Could not update this notification.");
-        return;
       }
     }
     if (notification.grievanceId?._id) navigate(`/citizen/grievances/${notification.grievanceId._id}`);

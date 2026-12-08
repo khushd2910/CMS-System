@@ -2,16 +2,29 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import Alert from "../../components/ui/Alert";
 import AttachmentsPanel from "../../components/AttachmentsPanel";
+import CitizenGrievanceActions from "../../components/CitizenGrievanceActions";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { useAuth } from "../../context/AuthContext";
 import { citizenService } from "../../services/citizenService";
 import { formatLocationSummary } from "../../utils/locationDetails";
-import { canAttachFiles } from "../../utils/grievanceRules";
+import { canAttachFiles, priorityLabel } from "../../utils/grievanceRules";
+import { formatDateTime as formatDate } from "../../utils/dateTime";
+import { formatIncidentDate } from "../../utils/descriptionMedia";
 
-const formatDate = (value) => value
-  ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-  : "—";
 const statusLabel = (status) => String(status || "").replaceAll("_", " ");
+const shown = (value) => {
+  const text = String(value ?? "").trim();
+  return text || "Not provided";
+};
+const ACTION_TITLES = {
+  department_assigned: "Department assignment updated",
+  withdrawn: "Withdrawn by you",
+  edited: "You edited the grievance",
+  reopened: "You reopened the grievance",
+  information_requested: "You sent a message to the staff",
+  review_requested: "You asked for a review",
+  feedback_given: "You rated the handling",
+};
 
 export default function CitizenGrievanceDetail() {
   const { id } = useParams();
@@ -20,6 +33,8 @@ export default function CitizenGrievanceDetail() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+
+  const reload = () => citizenService.grievance(id).then(setResult);
 
   useEffect(() => {
     let active = true;
@@ -41,6 +56,8 @@ export default function CitizenGrievanceDetail() {
   }, [id]);
 
   const grievance = result?.grievance;
+  const categoryDetails = grievance?.categoryDetails || {};
+  const submission = grievance?.submissionDetails || {};
   const incidentLocation = grievance?.incidentLocation || {};
   const locationSummary = formatLocationSummary({
     address: grievance?.location?.address,
@@ -92,12 +109,26 @@ export default function CitizenGrievanceDetail() {
                 <h2>Grievance information</h2>
                 <dl className="citizen-detail-list">
                   <div><dt>Category</dt><dd>{grievance.category}</dd></div>
-                  <div><dt>Department</dt><dd>{grievance.departmentId?.name || "Awaiting assignment"}</dd></div>
+                  <div><dt>Subcategory</dt><dd>{shown(categoryDetails.subcategory)}</dd></div>
+                  {categoryDetails.otherDetails && (
+                    <div><dt>Other details</dt><dd>{categoryDetails.otherDetails}</dd></div>
+                  )}
+                  <div><dt>Nature of grievance</dt><dd>{shown(categoryDetails.natureOfGrievance)}</dd></div>
+                  <div><dt>Incident date</dt><dd>{shown(formatIncidentDate(categoryDetails.incidentDate))}</dd></div>
+                  <div><dt>Requested department</dt><dd>{shown(grievance.requestedDepartmentId?.name)}</dd></div>
+                  <div><dt>Assigned department</dt><dd>{grievance.departmentId?.name || "Awaiting assignment"}</dd></div>
+                  <div><dt>Priority</dt><dd>{priorityLabel(grievance.priority) || "Medium"}</dd></div>
                   <div><dt>Incident location</dt><dd>{locationSummary || "Not provided"}</dd></div>
                   <div><dt>Last updated</dt><dd>{formatDate(grievance.updatedAt)}</dd></div>
                 </dl>
                 <h3>Description</h3>
                 <p className="citizen-detail__description">{grievance.description}</p>
+                <h3>Expected resolution</h3>
+                <p className="citizen-detail__description">{shown(submission.expectedResolution)}</p>
+                <h3>Additional remarks</h3>
+                <p className="citizen-detail__description">{shown(submission.additionalRemarks)}</p>
+                <h3>Evidence description</h3>
+                <p className="citizen-detail__description">{shown(submission.evidenceDescription)}</p>
               </section>
               <section className="citizen-panel" aria-labelledby="citizen-timeline-title">
                 <h2 id="citizen-timeline-title">Status History</h2>
@@ -107,10 +138,8 @@ export default function CitizenGrievanceDetail() {
                       <li key={item._id}>
                         <span className="citizen-timeline__dot" aria-hidden="true" />
                         <div>
-                          <strong>{item.action === "department_assigned"
-                            ? "Department assignment updated"
-                            : statusLabel(item.newStatus)}</strong>
-                          <p>{item.oldStatus
+                          <strong>{ACTION_TITLES[item.action] || statusLabel(item.newStatus)}</strong>
+                          <p>{item.oldStatus && item.oldStatus !== item.newStatus
                             ? `Status: ${statusLabel(item.oldStatus)} → ${statusLabel(item.newStatus)}`
                             : `Status: ${statusLabel(item.newStatus)}`}</p>
                           <small>{item.changedBy?.name || "Portal staff"} · {formatDate(item.createdAt)}</small>
@@ -121,6 +150,7 @@ export default function CitizenGrievanceDetail() {
                 ) : <p className="citizen-empty">No status updates have been recorded yet.</p>}
               </section>
             </div>
+            <CitizenGrievanceActions grievance={grievance} onChanged={reload} />
             <AttachmentsPanel
               grievanceId={grievance._id}
               canUpload={canAttachFiles(grievance.status)}

@@ -30,7 +30,7 @@ import { publicService } from "../../services/publicService";
 
 const SERVICES = [
   { icon: FilePlus2, title: "Submit New Grievance", text: "File a grievance in five guided steps.", to: "/citizen/grievances/new" },
-  { icon: Search, title: "Track Grievance", text: "Check the status of a grievance with its reference number.", to: "/citizen/track" },
+  { icon: Search, title: "Track Grievance", text: "Check the status of a grievance with its reference number. No sign-in needed.", to: "/track" },
   { icon: History, title: "My Grievances", text: "See every grievance you have submitted and its history.", to: "/citizen/grievances" },
   { icon: Bell, title: "Notifications", text: "Read updates about your grievances.", to: "/citizen/notifications" },
   { icon: Megaphone, title: "Public Announcements", text: "Read notices published by the portal.", to: "/announcements" },
@@ -116,7 +116,7 @@ export default function Home() {
             ) : (
               <>
                 <Link className="btn btn--primary home-btn-light" to="/citizen/grievances/new">Submit a Grievance</Link>
-                <Link className="btn btn--secondary home-btn-outline" to="/citizen/track">Track Your Grievance</Link>
+                <Link className="btn btn--secondary home-btn-outline" to="/track">Track Your Grievance</Link>
               </>
             )}
           </div>

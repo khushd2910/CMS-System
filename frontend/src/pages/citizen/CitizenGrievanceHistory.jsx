@@ -4,11 +4,11 @@ import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { citizenService } from "../../services/citizenService";
+import { formatDate } from "../../utils/dateTime";
 
 const STATUSES = ["", "submitted", "under_review", "assigned", "in_progress", "resolved", "rejected", "closed"];
 const statusClass = (status) => `citizen-status citizen-status--${String(status || "").replaceAll("_", "-")}`;
 const statusLabel = (status) => String(status || "").replaceAll("_", " ");
-const formatDate = (value) => value ? new Date(value).toLocaleDateString() : "—";
 
 export default function CitizenGrievanceHistory() {
   const [query, setQuery] = useState("");

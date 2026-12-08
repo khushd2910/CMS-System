@@ -74,7 +74,7 @@ export default function Policies() {
 
         <InfoSection id="uploads" title="Acceptable document uploads" icon={Paperclip}>
           <ul className="info-list">
-            <li>Accepted file types: JPG, PNG, WEBP and PDF.</li>
+            <li>Accepted file types: JPG, PNG, WEBP, PDF, Word (DOC, DOCX), and video (MP4, WEBM, MOV).</li>
             <li>Maximum size: {maxMb} MB per file.</li>
             <li>Maximum number of files: {MAX_ATTACHMENTS_PER_GRIEVANCE} per grievance.</li>
             <li>The file's content is checked against its type, so a renamed file of another type is refused.</li>

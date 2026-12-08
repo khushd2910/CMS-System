@@ -18,6 +18,7 @@ import AnnouncementsPanel from "../components/public/AnnouncementsPanel";
 import { useAuth } from "../context/AuthContext";
 import { citizenService, notifyNotificationsUpdated } from "../services/citizenService";
 import { humanizeStatusText } from "../utils/statusText";
+import { formatDate } from "../utils/dateTime";
 
 const BREADCRUMB = [{ label: "Home", to: "/citizen/dashboard" }, { label: "Citizen Dashboard" }];
 const METRICS = [
@@ -26,6 +27,7 @@ const METRICS = [
   { key: "inProgress", label: "In Progress", icon: Search, color: "orange" },
   { key: "resolved", label: "Resolved", icon: CheckCircle2, color: "green" },
   { key: "rejected", label: "Rejected", icon: XCircle, color: "grey" },
+  { key: "withdrawn", label: "Withdrawn", icon: XCircle, color: "grey" },
 ];
 const QUICK_SERVICES = [
   { label: "File New Grievance", description: "Tell us about a civic issue", to: "/citizen/grievances/new/personal-details", icon: FilePlus2 },
@@ -34,9 +36,6 @@ const QUICK_SERVICES = [
   { label: "Update Profile", description: "Keep your details up to date", to: "/citizen/profile", icon: UserRound },
 ];
 
-const formatDate = (value) => value
-  ? new Date(value).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })
-  : "—";
 
 const statusClass = (status) => `citizen-status citizen-status--${String(status || "submitted").replaceAll("_", "-")}`;
 const statusLabel = (status) => String(status || "submitted").replaceAll("_", " ");

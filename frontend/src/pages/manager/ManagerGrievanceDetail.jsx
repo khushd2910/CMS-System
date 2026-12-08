@@ -300,6 +300,8 @@ export default function ManagerGrievanceDetail() {
                     <DetailField label="Title" value={grievance.title} />
                     <DetailField label="Category" value={grievance.category} />
                     <DetailField label="Subcategory" value={grievance.categoryDetails?.subcategory} />
+                    <DetailField label="Requested Department" value={grievance.requestedDepartmentId?.name} />
+                    <DetailField label="Priority" value={priorityLabel(grievance.priority)} />
                     <DetailField label="Nature of Grievance" value={grievance.categoryDetails?.natureOfGrievance} />
                     <DetailField
                       label="Incident Date"

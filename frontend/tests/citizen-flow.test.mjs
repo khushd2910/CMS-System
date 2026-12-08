@@ -12,10 +12,10 @@ const vite = await createServer({
 try {
   const { canAttachFiles } = await vite.ssrLoadModule("/src/utils/grievanceRules.js");
   const { buildSubmission } = await vite.ssrLoadModule("/src/utils/submitGrievance.js");
-  const { isValidDateInput } = await vite.ssrLoadModule("/src/utils/categoryDepartment.js");
+  const { isValidDateInput, incidentDateLimits } = await vite.ssrLoadModule("/src/utils/categoryDepartment.js");
   const { LOCATIONS } = await vite.ssrLoadModule("/src/data/locations.js");
   const { formatLocationSummary, validateLocationDetails } = await vite.ssrLoadModule("/src/utils/locationDetails.js");
-  const { validateNewPassword } = await vite.ssrLoadModule("/src/utils/validators.js");
+  const { validateNewPassword, validateDob } = await vite.ssrLoadModule("/src/utils/validators.js");
 
   assert.equal(canAttachFiles("submitted"), true);
   assert.equal(canAttachFiles("in_progress"), true);
@@ -39,7 +39,6 @@ try {
       departmentName: "Public Services",
       otherDetails: "This issue is not listed elsewhere.",
       incidentDate,
-      description: "This is a sufficiently detailed description of the reported issue for the department to review.",
     },
     locationDetails: {
       state: "Gujarat",
@@ -48,7 +47,7 @@ try {
       address: "10 Main Road, near the community hall",
       pinCode: "382220",
     },
-    descriptionMedia: {},
+    descriptionMedia: { description: "This is a sufficiently detailed description of the reported issue for the department to review." },
   }, []);
 
   assert.deepEqual(problems, []);
@@ -71,17 +70,32 @@ try {
     categoryDepartment: {
       title: "Unlisted government service", category: "Other Government Services", subcategory: "Other Unclassified Issues",
       departmentId: "507f1f77bcf86cd799439011", otherDetails: "This issue is not listed elsewhere.",
-      description: "This is a sufficiently detailed description of the reported issue for the department to review.",
       ...overrides.categoryDepartment,
     },
     locationDetails: { state: "Gujarat", district: "Ahmedabad", cityOrTaluka: "Bavla", address: "10 Main Road, near the community hall", pinCode: "382220" },
-    descriptionMedia: { ...overrides.descriptionMedia },
+    descriptionMedia: { description: "This is a sufficiently detailed description of the reported issue for the department to review.", ...overrides.descriptionMedia },
   });
   assert.deepEqual(stepsFor(baseDraft({ categoryDepartment: { title: "" } })), [2], "a missing title is fixed in Step 2");
-  assert.deepEqual(stepsFor(baseDraft({ categoryDepartment: { description: "short" } })), [2], "a short description is fixed in Step 2");
-  assert.deepEqual(stepsFor(baseDraft({ categoryDepartment: { description: "x".repeat(2001) } })), [2, 2], "an over-long description is fixed in Step 2");
+  assert.deepEqual(stepsFor(baseDraft({ descriptionMedia: { description: "short" } })), [4], "a short description is fixed in Step 4");
+  assert.deepEqual(stepsFor(baseDraft({ descriptionMedia: { description: "x".repeat(2001) } })), [4, 4], "an over-long description is fixed in Step 4");
   assert.deepEqual(stepsFor(baseDraft({ descriptionMedia: { additionalRemarks: "x".repeat(5000) } })), [4], "over-long remarks are fixed in Step 4");
   console.log("citizen flow review-step routing: 4 checks passed");
+
+  // Dates follow India time (the server's day), not the browser's time zone.
+  const { todayIST, yearsAgoIST, formatDate, formatDateTime } = await vite.ssrLoadModule("/src/utils/dateTime.js");
+  const lateUtc = new Date("2026-12-07T20:00:00Z"); // already 8 Dec, 01:30 in India
+  assert.equal(todayIST(lateUtc), "2026-12-08");
+  assert.deepEqual(incidentDateLimits(lateUtc), { min: "2021-12-08", max: "2026-12-08" });
+  assert.equal(yearsAgoIST(5, new Date("2028-02-29T06:00:00Z")), "2023-02-28", "29 Feb falls back like the server");
+  assert.equal(formatDate("2026-12-07T20:00:00Z"), "08 Dec 2026");
+  assert.equal(formatDateTime("2026-12-07T20:00:00Z"), "08 Dec 2026, 1:30 am");
+  assert.equal(formatDate("nonsense"), "—");
+  assert.equal(validateDob("2999-01-01"), "Enter a valid date of birth.");
+  assert.equal(validateDob("1990-05-17"), "");
+  assert.equal(validateDob(""), "");
+  assert.equal(validateDob(yearsAgoIST(18)), "");
+  assert.equal(validateDob(yearsAgoIST(17)), "You must be at least 18 years old.");
+  console.log("citizen flow IST dates: 11 checks passed");
 
   // Raw status names must never reach the screen, including in notifications saved before the server was fixed.
   const { humanizeStatusText } = await vite.ssrLoadModule("/src/utils/statusText.js");

@@ -1,4 +1,4 @@
-import { request } from "./apiClient";
+import { request, requestBlob } from "./apiClient";
 
 export const NOTIFICATIONS_UPDATED_EVENT = "cms:citizen-notifications-updated";
 
@@ -26,5 +26,12 @@ export const citizenService = {
   notifications: (params) => request(`/notifications${queryString(params)}`, { auth: true }),
   markNotificationRead: (id) =>
     request(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH", auth: true }),
+  // Self-service on the citizen's own grievances.
+  editGrievance: (id, payload) => request(`/grievances/${encodeURIComponent(id)}/edit`, { method: "PATCH", auth: true, body: payload }),
+  withdrawGrievance: (id, reason) => request(`/grievances/${encodeURIComponent(id)}/withdraw`, { method: "POST", auth: true, body: { reason } }),
+  reopenGrievance: (id, reason) => request(`/grievances/${encodeURIComponent(id)}/reopen`, { method: "POST", auth: true, body: { reason } }),
+  submitFeedback: (id, payload) => request(`/grievances/${encodeURIComponent(id)}/feedback`, { method: "POST", auth: true, body: payload }),
+  sendRequest: (id, payload) => request(`/grievances/${encodeURIComponent(id)}/request`, { method: "POST", auth: true, body: payload }),
+  receipt: (id) => requestBlob(`/grievances/${encodeURIComponent(id)}/receipt`),
   markAllNotificationsRead: () => request("/notifications/read-all", { method: "POST", auth: true }),
 };

@@ -36,6 +36,8 @@ module.exports = {
     reportExportLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("report-export") }),
     // Public landing-page statistics (no login): cheap counts, but still limited per visitor.
     publicStatsLimiter: makeRateLimiter({ windowMs: 60 * 1000, max: 60, key: requestKey("public-stats") }),
+    // Public tracking: needs reference number + e-mail, so guessing is limited hard per visitor.
+    publicTrackLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("public-track") }),
     contactSubmitLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 5, key: requestKey("contact-submit") }),
     attachmentUploadLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, key: requestKey("attachment-upload") }),
     captchaLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, key: requestKey("auth-captcha") }),

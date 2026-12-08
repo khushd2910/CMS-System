@@ -4,10 +4,11 @@ import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { useAuth } from "../../context/AuthContext";
+import { yearsAgoIST } from "../../utils/dateTime";
 import { authService } from "../../services/authService";
 import { JURISDICTION_STATE } from "../../config/locationDetails";
 import { LOCATIONS } from "../../data/locations";
-import { validateDob, validateEmail, validateNewPassword, validatePin } from "../../utils/validators";
+import { MIN_CITIZEN_AGE_YEARS, validateDob, validateEmail, validateNewPassword, validatePin } from "../../utils/validators";
 
 const EMPTY_ADDRESS = {
   state: JURISDICTION_STATE,
@@ -24,7 +25,7 @@ const GENDERS = [
   { value: "other", text: "Other" },
   { value: "prefer_not_to_say", text: "Prefer not to say" },
 ];
-const TODAY = new Date().toISOString().slice(0, 10);
+const LATEST_DOB = yearsAgoIST(MIN_CITIZEN_AGE_YEARS);
 const DISTRICTS = LOCATIONS[JURISDICTION_STATE] || {};
 
 // Update Profile.
@@ -34,7 +35,7 @@ const DISTRICTS = LOCATIONS[JURISDICTION_STATE] || {};
 //   3. Password (needs the current password; other devices are signed out)           -> POST /api/auth/me/change-password
 // The portal serves Gujarat only, so State is fixed and District / Taluka are lists (the server rejects other values).
 export default function CitizenProfile() {
-  const { user, updateProfile, changePassword } = useAuth();
+  const { user, updateProfile, changePassword, logout } = useAuth();
   const [name, setName] = useState(user?.name || "");
   const [dob, setDob] = useState("");
   const [gender, setGender] = useState("");
@@ -54,6 +55,9 @@ export default function CitizenProfile() {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordNotice, setPasswordNotice] = useState("");
+  const [deleteForm, setDeleteForm] = useState({ password: "", confirm: "" });
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -147,6 +151,24 @@ export default function CitizenProfile() {
     }
   }
 
+  async function handleDeleteSubmit(event) {
+    event.preventDefault();
+    if (deleteBusy) return;
+    if (!deleteForm.password) return setDeleteError("Enter your password.");
+    if (deleteForm.confirm !== "DELETE") return setDeleteError("Type DELETE to confirm.");
+    if (!window.confirm("Delete your account permanently? This cannot be undone.")) return undefined;
+    setDeleteBusy(true);
+    setDeleteError("");
+    try {
+      await authService.deleteAccount(deleteForm);
+      await logout();
+    } catch (error) {
+      setDeleteError(error.message || "The account could not be deleted.");
+      setDeleteBusy(false);
+    }
+    return undefined;
+  }
+
   async function handlePasswordSubmit(event) {
     event.preventDefault();
     if (passwordBusy) return;
@@ -202,8 +224,8 @@ export default function CitizenProfile() {
                 <input value={name} onChange={(event) => { setName(event.target.value); touchProfile(); }} minLength={2} maxLength={120} required />
               </label>
               <label>
-                <span>Date of birth <small>(optional)</small></span>
-                <input type="date" value={dob} max={TODAY} min="1900-01-01" autoComplete="bday" onChange={(event) => { setDob(event.target.value); touchProfile(); }} />
+                <span>Date of birth <small>(optional, {MIN_CITIZEN_AGE_YEARS} or older)</small></span>
+                <input type="date" value={dob} max={LATEST_DOB} min="1900-01-01" autoComplete="bday" onChange={(event) => { setDob(event.target.value); touchProfile(); }} />
               </label>
               <label>
                 <span>Gender <small>(optional)</small></span>
@@ -294,6 +316,26 @@ export default function CitizenProfile() {
               </label>
               <div className="citizen-form__actions">
                 <Button type="submit" variant="secondary" loading={passwordBusy} loadingText="Changing password…">Change password</Button>
+              </div>
+            </form>
+
+            <form className="citizen-form danger-zone" onSubmit={handleDeleteSubmit} aria-labelledby="profile-delete-title">
+              <h2 id="profile-delete-title" className="citizen-profile__heading">Delete account</h2>
+              <p className="citizen-profile__hint">
+                This removes your name, address, contact details and notifications and signs you out for good. Your past grievances
+                stay on record without your personal details. You cannot delete the account while a grievance is still open.
+              </p>
+              {deleteError && <Alert title="Delete account">{deleteError}</Alert>}
+              <label>
+                <span>Password <b aria-hidden="true">*</b></span>
+                <input type="password" value={deleteForm.password} onChange={(e) => setDeleteForm((c) => ({ ...c, password: e.target.value }))} autoComplete="current-password" />
+              </label>
+              <label>
+                <span>Type DELETE to confirm <b aria-hidden="true">*</b></span>
+                <input type="text" value={deleteForm.confirm} onChange={(e) => setDeleteForm((c) => ({ ...c, confirm: e.target.value }))} autoComplete="off" />
+              </label>
+              <div className="citizen-form__actions">
+                <Button type="submit" variant="secondary" loading={deleteBusy} loadingText="Deleting…">Delete my account</Button>
               </div>
             </form>
           </>

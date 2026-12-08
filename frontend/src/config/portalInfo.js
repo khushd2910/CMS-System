@@ -2,13 +2,13 @@
 //
 // IMPORTANT: nothing here may be invented. A value of `null` means "the organisation has not supplied this yet":
 // the public pages then show a clearly labelled "to be provided" placeholder instead of made-up text.
-// Fill a field in below once the official information is approved; the pages pick it up automatically.
+// The helpline is filled in. Fill the other fields in below once the official information is approved; the pages pick it up automatically.
 //
 export const PORTAL_NAME = "National Grievance Redressal Portal – Demo";
 export const DEMO_NOTICE = "Demonstration Portal – Not an Official Government Website";
 
 export const PORTAL_INFO = {
-  helpline: null,
+  helpline: "1947", // national helpline given in the project specification (also quoted in the account-security email)
   // ---- To be supplied by the organisation (leave null until approved) ----
   organisationName: null,
   supportEmail: null,

@@ -5,7 +5,7 @@ const listNotifications = async (req, res, next) => {
     try {
         const unreadOnly = req.query.unread === "true";
         const filter = { userId: req.user._id };
-        if (unreadOnly) filter.isRead = false;
+        if (unreadOnly) filter.readAt = null;
         const pagination = getPagination(req.query);
         const total = await Notification.countDocuments(filter);
         const notifications = await Notification.find(filter)
@@ -13,7 +13,7 @@ const listNotifications = async (req, res, next) => {
             .sort({ createdAt: -1 })
             .skip(pagination.skip)
             .limit(pagination.limit);
-        const unreadCount = await Notification.countDocuments({ userId: req.user._id, isRead: false });
+        const unreadCount = await Notification.countDocuments({ userId: req.user._id, readAt: null });
         return res.json({
             notifications,
             unreadCount,
@@ -28,7 +28,7 @@ const markNotificationRead = async (req, res, next) => {
     try {
         const notification = await Notification.findOneAndUpdate(
             { _id: req.params.id, userId: req.user._id },
-            { $set: { isRead: true, readAt: new Date() } },
+            { $set: { readAt: new Date() } },
             { returnDocument: "after" }
         );
         if (!notification) {
@@ -43,8 +43,8 @@ const markNotificationRead = async (req, res, next) => {
 const markAllNotificationsRead = async (req, res, next) => {
     try {
         const result = await Notification.updateMany(
-            { userId: req.user._id, isRead: false },
-            { $set: { isRead: true, readAt: new Date() } }
+            { userId: req.user._id, readAt: null },
+            { $set: { readAt: new Date() } }
         );
         return res.json({ updatedCount: result.modifiedCount });
     } catch (error) {

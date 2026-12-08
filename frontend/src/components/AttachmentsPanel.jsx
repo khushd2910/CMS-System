@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Image as ImageIcon, Paperclip, Trash2 } from "lucide-react";
+import { FileText, Image as ImageIcon, Paperclip, Trash2, Video } from "lucide-react";
 import Alert from "./ui/Alert";
 import Button from "./ui/Button";
 import ConfirmDialog from "./grievance/ConfirmDialog";
 import { attachmentService } from "../services/attachmentService";
 import { ATTACHMENT_MUTABLE_STATUSES } from "../utils/grievanceRules";
-import { ACCEPT_ATTRIBUTE, MAX_ATTACHMENTS_PER_GRIEVANCE, checkAttachmentFile, formatFileSize, typeLabel } from "../utils/attachmentRules";
+import { ACCEPT_ATTRIBUTE, ALLOWED_TYPES_SUMMARY, MAX_ATTACHMENTS_PER_GRIEVANCE, checkAttachmentFile, formatFileSize, isVideoType, typeLabel } from "../utils/attachmentRules";
+import { formatDateTime as formatDate } from "../utils/dateTime";
 
-const formatDate = (value) => (value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 
 // Lists the files attached to a grievance and lets the person add or remove them.
 //  - canUpload:       show the "add a file" form.
@@ -148,7 +148,8 @@ export default function AttachmentsPanel({
 
   const renderItem = (attachment) => {
     const isImage = attachment.fileType?.startsWith("image/");
-    const Icon = isImage ? ImageIcon : FileText;
+    const isVideo = isVideoType(attachment.fileType);
+    const Icon = isImage ? ImageIcon : isVideo ? Video : FileText;
     return (
       <li key={attachment._id}>
         <Icon size={20} aria-hidden="true" className="attachments__icon" />
@@ -177,7 +178,8 @@ export default function AttachmentsPanel({
   };
 
   const images = attachments.filter((attachment) => attachment.fileType?.startsWith("image/"));
-  const documents = attachments.filter((attachment) => !attachment.fileType?.startsWith("image/"));
+  const videos = attachments.filter((attachment) => isVideoType(attachment.fileType));
+  const documents = attachments.filter((attachment) => !attachment.fileType?.startsWith("image/") && !isVideoType(attachment.fileType));
 
   return (
     <section className="attachments" aria-labelledby={`attachments-title-${grievanceId}`}>
@@ -202,6 +204,12 @@ export default function AttachmentsPanel({
               <ul className="attachments__list">{images.map(renderItem)}</ul>
             </>
           )}
+          {videos.length > 0 && (
+            <>
+              <h3 className="attachments__group">Uploaded videos ({videos.length})</h3>
+              <ul className="attachments__list">{videos.map(renderItem)}</ul>
+            </>
+          )}
           {documents.length > 0 && (
             <>
               <h3 className="attachments__group">Supporting documents ({documents.length})</h3>
@@ -221,9 +229,9 @@ export default function AttachmentsPanel({
       )}
       {canUpload && !uploadBlockedReason && !limitReached && (
         <div className="attachments__upload">
-          <label htmlFor={`attachment-file-${grievanceId}`}>Add a photo or PDF</label>
+          <label htmlFor={`attachment-file-${grievanceId}`}>Add a photo, document or video</label>
           <input id={`attachment-file-${grievanceId}`} ref={inputRef} type="file" accept={ACCEPT_ATTRIBUTE} onChange={chooseFile} disabled={uploading} />
-          <small>JPG, PNG, WEBP or PDF, up to 10 MB. Files are malware-scanned before storage.</small>
+          <small>{ALLOWED_TYPES_SUMMARY}, up to 10 MB. Files are malware-scanned before storage.</small>
           {uploading && (
             <div className="attachments__progress" role="status">
               <progress max="1" value={uploadProgress} aria-label="Upload progress" />

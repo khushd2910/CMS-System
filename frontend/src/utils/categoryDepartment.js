@@ -2,8 +2,6 @@
 import {
   CATEGORIES,
   DEPARTMENT_REQUIRED,
-  DESCRIPTION_MAX,
-  DESCRIPTION_MIN,
   INCIDENT_MAX_AGE_YEARS,
   NATURE_OF_GRIEVANCE,
   OTHER_CATEGORY,
@@ -13,11 +11,12 @@ import {
   TITLE_MAX,
   TITLE_MIN,
 } from "../config/grievanceCategories";
+import { todayIST, yearsAgoIST } from "./dateTime.js";
 import { CATEGORY_DEPARTMENT_CODES, SUBCATEGORY_DEPARTMENT_CODES } from "../config/departmentMapping";
 
 const pad = (number) => String(number).padStart(2, "0");
 
-// "YYYY-MM-DD" for a date, in the browser's own time zone (what <input type="date"> uses).
+// "YYYY-MM-DD" for a Date, in the browser's own time zone. Kept for callers that need it; date LIMITS use India time.
 export const toDateInputValue = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 export function isValidDateInput(value) {
@@ -26,9 +25,9 @@ export function isValidDateInput(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+// Same limits as the server (India time), whatever time zone the browser is in.
 export function incidentDateLimits(now = new Date()) {
-  const oldest = new Date(now.getFullYear() - INCIDENT_MAX_AGE_YEARS, now.getMonth(), now.getDate());
-  return { min: toDateInputValue(oldest), max: toDateInputValue(now) };
+  return { min: yearsAgoIST(INCIDENT_MAX_AGE_YEARS, now), max: todayIST(now) };
 }
 
 export const isOtherSelection = (category, subcategory) =>
@@ -70,15 +69,12 @@ export function validateCategoryDepartment(form, { departments, candidates }) {
     found.otherDetails = `Briefly explain the issue (at least ${OTHER_DETAILS_MIN} characters).`;
   }
 
-  if (DEPARTMENT_REQUIRED && departments.length > 0) {
+  if (DEPARTMENT_REQUIRED) {
     if (!form.departmentId) found.departmentId = "Select the concerned department.";
-    else if (!candidates.some((item) => item._id === form.departmentId)) found.departmentId = "Select a department from the list.";
+    else if (departments.length > 0 && !candidates.some((item) => item._id === form.departmentId)) {
+      found.departmentId = "Select a department from the list.";
+    }
   }
-
-  const description = form.description.trim();
-  if (!description) found.description = "Describe your grievance.";
-  else if (description.length < DESCRIPTION_MIN) found.description = `Please give more detail (at least ${DESCRIPTION_MIN} characters).`;
-  else if (description.length > DESCRIPTION_MAX) found.description = `The description must be ${DESCRIPTION_MAX} characters or fewer.`;
 
   if (form.incidentDate) {
     const { min, max } = incidentDateLimits();

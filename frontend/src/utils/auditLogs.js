@@ -1,3 +1,4 @@
+import { formatDateTime } from "./dateTime.js";
 // Small, framework-free helpers for the admin Activity Logs screen (so they can be tested without a browser).
 
 export const ROLE_LABELS = { admin: "Administrator", manager: "Department Manager", citizen: "Citizen" };
@@ -36,7 +37,7 @@ export function toQuery(filters, now = new Date()) {
 
 export const hasActiveFilters = (filters) => Object.values(filters).some((value) => typeof value === "string" && value.trim() !== "");
 
-export const formatWhen = (value) => (value ? new Date(value).toLocaleString() : "—");
+export const formatWhen = formatDateTime;
 
 // Who did it: the signed-in user's e-mail, or the e-mail that was typed on a sign-in form.
 export function userIdentifier(log) {

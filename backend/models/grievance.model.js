@@ -99,7 +99,7 @@ const grievanceSchema = new mongoose.Schema(
             ref: "User",
             required: true,
         },
-        // Department the citizen asked for (optional hint for the admin).
+        // Department the citizen asked for. Required on new submissions; still only a hint.
         // It gives the department's manager NO access to the grievance.
         requestedDepartmentId: {
             type: mongoose.Schema.Types.ObjectId,
@@ -122,6 +122,16 @@ const grievanceSchema = new mongoose.Schema(
             default: "medium",
         },
         resolvedAt: Date,
+        // Set when the citizen withdraws the grievance (status becomes "closed"; no new status is added).
+        withdrawnAt: Date,
+        // Set when the citizen edits the title/description before staff have started reviewing.
+        editedAt: Date,
+        // One citizen rating once the grievance is resolved or closed.
+        feedback: {
+            rating: { type: Number, min: 1, max: 5 },
+            comment: { type: String, trim: true, maxlength: 1000 },
+            submittedAt: Date,
+        },
     },
     { timestamps: true }
 );

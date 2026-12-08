@@ -11,8 +11,12 @@ const errorHandler = (error, req, res, next) => {
     }
 
     if (error.code === 11000) {
+        const fields = Object.keys(error.keyPattern || {}).join(", ");
         return res.status(409).json({
-            message: `A record with the same ${Object.keys(error.keyPattern).join(", ")} already exists.`,
+            message: fields
+                ? `A record with the same ${fields} already exists. If you just submitted this, refresh the page to see it.`
+                : "This record already exists. Refresh the page and try again.",
+            code: "DUPLICATE",
         });
     }
 
@@ -34,7 +38,7 @@ const errorHandler = (error, req, res, next) => {
     }
 
     if (error.message && [
-        "Only JPG, PNG, WEBP, and PDF attachments are allowed.",
+        "Only JPG, PNG, WEBP, PDF, DOC, DOCX, MP4, WEBM, and MOV attachments are allowed.",
         "An attachment file is required.",
         "The file extension does not match its declared type.",
     ].includes(error.message)) {

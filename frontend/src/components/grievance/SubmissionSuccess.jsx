@@ -6,9 +6,9 @@ import Button from "../ui/Button";
 import { attachmentService } from "../../services/attachmentService";
 import { describeUploadError } from "../../utils/uploadErrors";
 import { clearFailedUploads, getFailedUploads, saveFailedUploads } from "../../utils/pendingAttachments";
+import { formatDateTime } from "../../utils/dateTime";
 
 const statusLabel = (status) => String(status || "").replaceAll("_", " ");
-const formatDateTime = (value) => (value ? new Date(value).toLocaleString() : "—");
 
 // Shown after the backend has saved the grievance. Everything here comes from the backend's response
 // (reference number, status, date) or from the citizen's own answers; nothing is made up in the browser.

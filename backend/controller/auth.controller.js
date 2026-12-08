@@ -106,13 +106,43 @@ const gujaratLocationError = (address) => {
     return null;
 };
 
+const MIN_CITIZEN_AGE_YEARS = 18;
+
+const istDay = (now = new Date()) => {
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Kolkata",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+        })
+            .formatToParts(now)
+            .filter(({ type }) => ["year", "month", "day"].includes(type))
+            .map(({ type, value }) => [type, value])
+    );
+    return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+// The latest birth date on which someone is already `years` years old, in India time (29 Feb falls back to 28 Feb).
+const latestBirthDate = (years, now = new Date()) => {
+    const [year, month, day] = istDay(now).split("-").map(Number);
+    const birthYear = year - years;
+    const birthDay = Math.min(day, new Date(Date.UTC(birthYear, month, 0)).getUTCDate());
+    return `${birthYear}-${String(month).padStart(2, "0")}-${String(birthDay).padStart(2, "0")}`;
+};
+
 // Date of birth: empty means "not given". Returns { value } (a Date, or null for empty) or { error }.
 const parseDateOfBirth = (raw) => {
     if (raw === null || (typeof raw === "string" && !raw.trim())) return { value: null };
     if (typeof raw !== "string") return { error: "Date of birth is not valid." };
-    const dob = new Date(raw);
-    if (Number.isNaN(dob.getTime()) || dob > new Date() || dob.getFullYear() < 1900) {
+    const iso = raw.trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { error: "Date of birth is not valid." };
+    const dob = new Date(`${iso}T00:00:00.000Z`);
+    if (Number.isNaN(dob.getTime()) || dob.toISOString().slice(0, 10) !== iso || iso < "1900-01-01" || iso > istDay()) {
         return { error: "Date of birth is not valid." };
+    }
+    if (iso > latestBirthDate(MIN_CITIZEN_AGE_YEARS)) {
+        return { error: `You must be at least ${MIN_CITIZEN_AGE_YEARS} years old.` };
     }
     return { value: dob };
 };
@@ -454,6 +484,15 @@ const verifyEmailCode = async (req, res, next) => {
                 });
             } catch (error) {
                 if (error.code === 11000) {
+                    // Two verify requests at the same moment (double click, two tabs): the other one created the
+                    // account. If it is the same person (same password just submitted, created moments ago), answer
+                    // with success instead of a false failure.
+                    const created = await User.findOne({ email: pending.email, role: "citizen", emailVerified: true }).select("+password");
+                    const justCreated = created && Date.now() - new Date(created.createdAt).getTime() < 2 * 60 * 1000;
+                    if (justCreated && (await bcrypt.compare(details.password, created.password))) {
+                        await PendingRegistration.deleteOne({ _id: pending._id });
+                        return res.json(authResponse(created));
+                    }
                     await PendingRegistration.deleteOne({ _id: pending._id });
                     return res.status(400).json(invalidResponse);
                 }

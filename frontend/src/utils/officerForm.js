@@ -52,4 +52,4 @@ export function validateOfficerForm(form) {
 
 export const statusLabel = (status) => (status === "inactive" ? "Inactive" : "Active");
 
-export const formatDateTime = (value) => (value ? new Date(value).toLocaleString() : "—");
+export { formatDateTime } from "./dateTime.js";

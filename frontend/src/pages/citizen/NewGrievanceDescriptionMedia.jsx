@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { FileText, Image as ImageIcon, ShieldCheck } from "lucide-react";
+import { FileText, Image as ImageIcon, ShieldCheck, Video } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import FormErrorSummary from "../../components/ui/FormErrorSummary";
@@ -11,13 +11,15 @@ import PendingFileItem from "../../components/grievance/PendingFileItem";
 import { useAuth } from "../../context/AuthContext";
 import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
 import {
+  DESCRIPTION_MAX,
+  DESCRIPTION_MIN,
   EVIDENCE_DESCRIPTION_MAX,
   EXPECTED_RESOLUTION_MAX,
   REMARKS_MAX,
 } from "../../config/descriptionMedia";
-import { MAX_BYTES, MAX_FILES_ON_NEW_GRIEVANCE, checkAttachmentFile } from "../../utils/attachmentRules";
-import { isImageFile, validateDescriptionMedia } from "../../utils/descriptionMedia";
-import { getDraftFiles, getPendingFiles, setPendingFiles } from "../../utils/pendingAttachments";
+import { ACCEPT_ATTRIBUTE, ALLOWED_TYPES_SUMMARY, MAX_BYTES, MAX_FILES_ON_NEW_GRIEVANCE, checkAttachmentFile } from "../../utils/attachmentRules";
+import { isDocumentFile, isImageFile, isVideoFile, validateDescriptionMedia } from "../../utils/descriptionMedia";
+import { getPendingFiles, setPendingFiles } from "../../utils/pendingAttachments";
 import { STEP1_PATH } from "./NewGrievancePersonalDetails";
 import { STEP2_PATH } from "./NewGrievanceCategoryDepartment";
 import { STEP3_PATH } from "./NewGrievanceLocationDetails";
@@ -29,11 +31,11 @@ const MAX_MB = MAX_BYTES / (1024 * 1024);
 const sameFile = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 
 // Step 4 of 5: Description & Media.
-// The title, description and incident date are asked in Step 2 only. They are NOT editable here: the Review step
-// sends the citizen back to Step 2 for those. This step holds the remarks, expected resolution, evidence note and files.
+// The title and incident date are asked in Step 2. This step holds the grievance description (written here, as in the
+// wireframe), the remarks, expected resolution, evidence note and files.
 //
 // Files are NOT uploaded here: the backend can only attach a file to a grievance that already exists, so the chosen
-// files wait in memory while the wizard is open (failed post-submit files are persisted in IndexedDB) and Step 5
+// files wait in memory while the wizard is open (nothing is written to IndexedDB any more) and Step 5
 // uploads them right after the grievance is created.
 export default function NewGrievanceDescriptionMedia() {
   const navigate = useNavigate();
@@ -41,7 +43,9 @@ export default function NewGrievanceDescriptionMedia() {
   const { draft, saveStep, clearDraft } = useGrievanceDraft(user?.id);
   const saved = draft[DRAFT_KEY] || {};
 
+  // Drafts saved before the description moved here still have it under Step 2, so fall back to that.
   const [form, setForm] = useState({
+    description: saved.description ?? draft.categoryDepartment?.description ?? "",
     additionalRemarks: saved.additionalRemarks || "",
     expectedResolution: saved.expectedResolution || "",
     evidenceDescription: saved.evidenceDescription || "",
@@ -54,16 +58,14 @@ export default function NewGrievanceDescriptionMedia() {
   const replaceInputRef = useRef(null);
   const replaceIndexRef = useRef(-1);
   const refs = {
-    additionalRemarks: useRef(null),
+    description: useRef(null), additionalRemarks: useRef(null),
     expectedResolution: useRef(null), evidenceDescription: useRef(null), files: useRef(null),
   };
   // Evidence is kept only in memory. A saved count lets the page explain when files were lost on reload.
   const [lostFiles, setLostFiles] = useState(() => (saved.attachmentCount || 0) > 0 && getPendingFiles(user?.id).length === 0);
 
-  useEffect(() => {
-    if (!user?.id || files.length) return;
-    getDraftFiles(user.id).then((savedFiles) => { if (savedFiles.length) { setFiles(savedFiles); setLostFiles(false); } });
-  }, [user?.id]);
+  // The waiting files are read synchronously from memory in the useState above, BEFORE the save effect below can run,
+  // so there is nothing to restore later and no way for an empty first render to overwrite them.
 
   // Keep the waiting list in step with what is on screen, so the files survive moving between steps.
   useEffect(() => {
@@ -78,7 +80,8 @@ export default function NewGrievanceDescriptionMedia() {
   }
 
   const images = files.filter(isImageFile);
-  const documents = files.filter((file) => !isImageFile(file));
+  const videos = files.filter(isVideoFile);
+  const documents = files.filter(isDocumentFile);
 
   function change(event) {
     const { name, value } = event.target;
@@ -86,12 +89,13 @@ export default function NewGrievanceDescriptionMedia() {
     setErrors((current) => ({ ...current, [name]: "" }));
   }
 
-  // kind is "image" or "document": which box the files were dropped on.
+  // kind is "image", "video" or "document": which box the files were dropped on.
   function problemWith(file, kind) {
     const general = checkAttachmentFile(file);
     if (general) return general;
-    if (kind === "image" && !isImageFile(file)) return `${file.name}: this box takes images only. Add PDF files in the documents box.`;
-    if (kind === "document" && isImageFile(file)) return `${file.name}: this box takes PDF files only. Add pictures in the images box.`;
+    if (kind === "image" && !isImageFile(file)) return `${file.name}: this box takes images only. Add documents or videos in the other boxes.`;
+    if (kind === "video" && !isVideoFile(file)) return `${file.name}: this box takes videos only (MP4, WEBM or MOV).`;
+    if (kind === "document" && !isDocumentFile(file)) return `${file.name}: this box takes PDF and Word files only.`;
     return "";
   }
 
@@ -131,7 +135,7 @@ export default function NewGrievanceDescriptionMedia() {
     event.target.value = "";
     const index = replaceIndexRef.current;
     if (!chosen || index < 0 || !files[index]) return;
-    const kind = isImageFile(files[index]) ? "image" : "document";
+    const kind = isImageFile(files[index]) ? "image" : isVideoFile(files[index]) ? "video" : "document";
     const problem = problemWith(chosen, kind);
     if (problem) { setFileProblems([problem]); return; }
     if (files.some((item, i) => i !== index && sameFile(item, chosen))) { setFileProblems([`${chosen.name} is already attached.`]); return; }
@@ -141,6 +145,7 @@ export default function NewGrievanceDescriptionMedia() {
 
   function saveAll() {
     saveStep(DRAFT_KEY, {
+      description: form.description.trim(),
       additionalRemarks: form.additionalRemarks.trim(),
       expectedResolution: form.expectedResolution.trim(),
       evidenceDescription: form.evidenceDescription.trim(),
@@ -151,9 +156,9 @@ export default function NewGrievanceDescriptionMedia() {
 
   function handleSubmit(event) {
     event.preventDefault();
-    const found = validateDescriptionMedia(form, files, { validateCore: false });
+    const found = validateDescriptionMedia(form, files, { validateCore: false, validateDescription: true });
     setErrors(found);
-    const firstInvalid = ["additionalRemarks", "expectedResolution", "evidenceDescription", "files"].find((field) => found[field]);
+    const firstInvalid = ["description", "additionalRemarks", "expectedResolution", "evidenceDescription", "files"].find((field) => found[field]);
     if (firstInvalid) {
       refs[firstInvalid].current?.focus();
       return;
@@ -200,6 +205,17 @@ export default function NewGrievanceDescriptionMedia() {
             <legend>Complaint Information</legend>
             <div className="gw-grid">
               <div className="gw-field gw-field--wide">
+                <label htmlFor="gw-description">Grievance Description <b aria-hidden="true">*</b></label>
+                <textarea id="gw-description" name="description" ref={refs.description} rows={8} maxLength={DESCRIPTION_MAX}
+                  value={form.description} onChange={change}
+                  placeholder="Explain your problem in detail: what happened, where and since when it has been happening, who is affected, any application or reference number, and anything you have already done to resolve it."
+                  aria-required="true" aria-invalid={invalid("description")} aria-describedby={describedBy("description", "gw-description-count")} />
+                {fieldError("description")}
+                {counter(form.description, DESCRIPTION_MAX, "gw-description-count")}
+                <p className="gw-note">Minimum {DESCRIPTION_MIN} characters.</p>
+              </div>
+
+              <div className="gw-field gw-field--wide">
                 <label htmlFor="gw-additionalRemarks">Additional Remarks</label>
                 <textarea id="gw-additionalRemarks" name="additionalRemarks" ref={refs.additionalRemarks} rows={3} maxLength={REMARKS_MAX}
                   value={form.additionalRemarks} onChange={change} placeholder="Anything else that may be relevant to your complaint."
@@ -228,9 +244,8 @@ export default function NewGrievanceDescriptionMedia() {
                 <li>Upload only documents related to your grievance.</li>
                 <li>Make sure photographs and documents are clear and readable.</li>
                 <li>Do not upload unrelated or sensitive personal information.</li>
-                <li>Accepted: images (JPG, PNG, WEBP) and PDF documents, up to {MAX_MB} MB each.</li>
+                <li>Accepted: {ALLOWED_TYPES_SUMMARY}, up to {MAX_MB} MB each.</li>
                 <li>You can attach up to {MAX_FILES_ON_NEW_GRIEVANCE} files in total.</li>
-                <li>Word documents (DOC, DOCX) and videos are not supported by the portal at present.</li>
               </ul>
             </div>
 
@@ -247,8 +262,11 @@ export default function NewGrievanceDescriptionMedia() {
               <FileDropZone title="Upload Images / Photographs" icon={ImageIcon} accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                 hint={`JPG, PNG or WEBP, up to ${MAX_MB} MB each`} onFiles={(incoming) => addFiles(incoming, "image")}
                 disabled={files.length >= MAX_FILES_ON_NEW_GRIEVANCE} />
-              <FileDropZone title="Upload Supporting Documents" icon={FileText} accept=".pdf,application/pdf"
-                hint={`PDF only, up to ${MAX_MB} MB each`} onFiles={(incoming) => addFiles(incoming, "document")}
+              <FileDropZone title="Upload Supporting Documents" icon={FileText} accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                hint={`PDF, DOC or DOCX, up to ${MAX_MB} MB each`} onFiles={(incoming) => addFiles(incoming, "document")}
+                disabled={files.length >= MAX_FILES_ON_NEW_GRIEVANCE} />
+              <FileDropZone title="Upload Videos" icon={Video} accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime"
+                hint={`MP4, WEBM or MOV, up to ${MAX_MB} MB each`} onFiles={(incoming) => addFiles(incoming, "video")}
                 disabled={files.length >= MAX_FILES_ON_NEW_GRIEVANCE} />
             </div>
 
@@ -257,9 +275,10 @@ export default function NewGrievanceDescriptionMedia() {
             </p>
             {fieldError("files")}
             {images.length > 0 && <><h4 className="gw-subhead">Images</h4>{list(images)}</>}
+            {videos.length > 0 && <><h4 className="gw-subhead">Videos</h4>{list(videos)}</>}
             {documents.length > 0 && <><h4 className="gw-subhead">Documents</h4>{list(documents)}</>}
             <input ref={replaceInputRef} className="visually-hidden" type="file" tabIndex={-1} aria-hidden="true"
-              accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={handleReplace} />
+              accept={ACCEPT_ATTRIBUTE} onChange={handleReplace} />
 
             <div className="gw-field">
               <label htmlFor="gw-evidenceDescription">Document / Evidence Description</label>

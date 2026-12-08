@@ -23,7 +23,7 @@ const SERVICES = { to: "/services", label: "Services" };
 const ANNOUNCEMENTS = { to: "/announcements", label: "Announcements" };
 const CONTACT = { to: "/contact", label: "Contact Us" };
 
-const VISITOR_MAIN = [HOME, ABOUT, SERVICES, ANNOUNCEMENTS, CONTACT];
+const VISITOR_MAIN = [HOME, { to: "/track", label: "Track Grievance" }, ABOUT, SERVICES, ANNOUNCEMENTS, CONTACT];
 
 const CITIZEN_MAIN = [
   HOME,

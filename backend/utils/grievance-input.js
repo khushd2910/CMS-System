@@ -226,12 +226,14 @@ const validateGrievanceInput = (body, { canSetPriority = false } = {}) => {
     // Only the four fields above are kept; anything else in the location is dropped.
     values.location = location;
 
-    if (body.requestedDepartmentId !== undefined && body.requestedDepartmentId !== null && body.requestedDepartmentId !== "") {
-        if (typeof body.requestedDepartmentId !== "string" || !OBJECT_ID_PATTERN.test(body.requestedDepartmentId)) {
-            return { error: "Selected department is not valid." };
-        }
-        values.requestedDepartmentId = body.requestedDepartmentId;
+    // The citizen form requires a department (DEPARTMENT_REQUIRED). A direct API call must not skip it.
+    if (body.requestedDepartmentId === undefined || body.requestedDepartmentId === null || body.requestedDepartmentId === "") {
+        return { error: "Select the concerned department." };
     }
+    if (typeof body.requestedDepartmentId !== "string" || !OBJECT_ID_PATTERN.test(body.requestedDepartmentId)) {
+        return { error: "Selected department is not valid." };
+    }
+    values.requestedDepartmentId = body.requestedDepartmentId;
 
     // Priority is staff-only. A citizen's value is ignored (the grievance starts as "medium").
     if (canSetPriority && body.priority !== undefined) {

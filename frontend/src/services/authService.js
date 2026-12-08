@@ -64,6 +64,11 @@ export const authService = {
   verifyEmailChange: (token) =>
     request(`/auth/verify-email-change/${encodeURIComponent(token)}`, { method: "POST", notifyOnExpiry: false }),
 
+  // Deletes (anonymises) the citizen account. Needs the password and confirm: "DELETE".
+  // 409 while open grievances exist.
+  deleteAccount: ({ password, confirm }) =>
+    request("/auth/me", { method: "DELETE", auth: true, body: { password, confirm } }),
+
   // -> { message }
   logout: () => request("/auth/logout", { method: "POST", auth: true, notifyOnExpiry: false }),
 };

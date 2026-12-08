@@ -10,11 +10,13 @@ import Alert from "../components/ui/Alert";
 import CaptchaField, { useCaptcha } from "../components/ui/CaptchaField";
 import { useAuth } from "../context/AuthContext";
 import { CITIZEN_HOME_PATH, homePathForRole } from "../config/auth.config";
+import { yearsAgoIST } from "../utils/dateTime";
 import { LOCATIONS } from "../data/locations";
 import { JURISDICTION_STATE } from "../config/locationDetails";
 import {
   passwordStrength,
   validateConfirmPassword,
+  MIN_CITIZEN_AGE_YEARS,
   validateDob,
   validateEmail,
   validateFullName,
@@ -265,7 +267,8 @@ export default function CitizenRegister() {
                   />
                   <TextField
                     id="dob" name="dob" label="Date of Birth" type="date" autoComplete="bday"
-                    max={new Date().toISOString().slice(0, 10)}
+                    min="1900-01-01" max={yearsAgoIST(MIN_CITIZEN_AGE_YEARS)}
+                    hint={`Optional. You must be at least ${MIN_CITIZEN_AGE_YEARS} years old.`}
                     value={form.dob} onChange={handleChange} readOnly={submitting} error={errors.dob}
                   />
                   <SelectField

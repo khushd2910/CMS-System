@@ -12,8 +12,6 @@ import { citizenService } from "../../services/citizenService";
 import {
   CATEGORIES,
   DEPARTMENT_REQUIRED,
-  DESCRIPTION_MAX,
-  DESCRIPTION_MIN,
   NATURE_OF_GRIEVANCE,
   OTHER_DETAILS_MAX,
   SUBCATEGORIES,
@@ -30,9 +28,9 @@ import { STEP1_PATH } from "./NewGrievancePersonalDetails";
 export const STEP2_PATH = "/citizen/grievances/new/category";
 export const NEXT_STEP_PATH = "/citizen/grievances/new/location";
 const DRAFT_KEY = "categoryDepartment";
-const FIELD_ORDER = ["category", "subcategory", "departmentId", "natureOfGrievance", "otherDetails", "title", "incidentDate", "description"];
+const FIELD_ORDER = ["category", "subcategory", "departmentId", "natureOfGrievance", "otherDetails", "title", "incidentDate"];
 
-// Step 2 of 5: Category & Department (plus the title, description, incident date and nature of the grievance).
+// Step 2 of 5: Category & Department (plus the title, incident date and nature of the grievance; the description is written in Step 4).
 // Categories, subcategories and limits come from config/grievanceCategories.js. Departments are loaded from the
 // backend (GET /api/departments?active=true). config/departmentMapping.js says which department codes normally
 // handle a category; they are matched against those real records, and when nothing matches the citizen picks
@@ -51,7 +49,6 @@ export default function NewGrievanceCategoryDepartment() {
     otherDetails: saved.otherDetails || "",
     title: saved.title || "",
     incidentDate: saved.incidentDate || "",
-    description: saved.description || "",
   });
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -62,7 +59,7 @@ export default function NewGrievanceCategoryDepartment() {
   const leavingRef = useRef(false); // true once the citizen cancelled, so the "Step 1 first" guard stays out of the way
   const refs = {
     category: useRef(null), subcategory: useRef(null), departmentId: useRef(null), natureOfGrievance: useRef(null),
-    otherDetails: useRef(null), title: useRef(null), incidentDate: useRef(null), description: useRef(null),
+    otherDetails: useRef(null), title: useRef(null), incidentDate: useRef(null),
   };
 
   useEffect(() => {
@@ -89,7 +86,7 @@ export default function NewGrievanceCategoryDepartment() {
     () => resolveDepartments(form.category, form.subcategory, departments),
     [form.category, form.subcategory, departments]
   );
-  const departmentRequired = DEPARTMENT_REQUIRED && departments.length > 0;
+  const departmentRequired = DEPARTMENT_REQUIRED;
   const selectedDepartment = departments.find((item) => item._id === form.departmentId);
   const dateLimits = incidentDateLimits();
 
@@ -137,7 +134,6 @@ export default function NewGrievanceCategoryDepartment() {
       natureOfGrievance: form.natureOfGrievance,
       otherDetails: showOther ? form.otherDetails.trim() : "",
       incidentDate: form.incidentDate,
-      description: form.description.trim(),
     };
   }
 
@@ -237,7 +233,7 @@ export default function NewGrievanceCategoryDepartment() {
                     {fieldError("departmentId") || (
                       <p className="gw-note" id="gw-department-note">
                         {noDepartments
-                          ? "No departments are available right now. You can continue; the portal staff will route your grievance."
+                          ? "No departments are available right now. A concerned department is required before you can continue."
                           : routing.mode === "choose"
                             ? "More than one department can handle this category. Choose the closest one."
                             : "We could not identify the department automatically, so please choose it from the list."}
@@ -289,18 +285,6 @@ export default function NewGrievanceCategoryDepartment() {
                   min={dateLimits.min} max={dateLimits.max}
                   aria-invalid={invalid("incidentDate")} aria-describedby={describedBy("incidentDate", "gw-incidentDate-note")} />
                 {fieldError("incidentDate") || <p className="gw-note" id="gw-incidentDate-note">When did the issue happen or start? Future dates are not allowed.</p>}
-              </div>
-
-              <div className="gw-field gw-field--wide">
-                <label htmlFor="gw-description">Grievance Description <b aria-hidden="true">*</b></label>
-                <textarea id="gw-description" name="description" ref={refs.description} rows={8} maxLength={DESCRIPTION_MAX}
-                  value={form.description} onChange={change}
-                  placeholder="Explain your problem in detail: what happened, where and since when it has been happening, who is affected, any application or reference number, and anything you have already done to resolve it."
-                  aria-required="true" aria-invalid={invalid("description")} aria-describedby={describedBy("description", "gw-description-count")} />
-                {fieldError("description")}
-                <p className={counterClass(form.description.length, DESCRIPTION_MAX)} id="gw-description-count">
-                  {form.description.length}/{DESCRIPTION_MAX} characters (minimum {DESCRIPTION_MIN})
-                </p>
               </div>
             </div>
           </fieldset>

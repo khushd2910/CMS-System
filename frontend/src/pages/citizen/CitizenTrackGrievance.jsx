@@ -5,8 +5,8 @@ import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { citizenService } from "../../services/citizenService";
+import { formatDate } from "../../utils/dateTime";
 
-const formatDate = (value) => value ? new Date(value).toLocaleDateString() : "—";
 
 export default function CitizenTrackGrievance() {
   const [referenceNumber, setReferenceNumber] = useState("");
@@ -27,8 +27,9 @@ export default function CitizenTrackGrievance() {
     setGrievance(null);
     setSearched(true);
     try {
-      const result = await citizenService.grievances({ search: reference, limit: 100 });
-      setGrievance(result.grievances.find((item) => item.referenceNumber.toUpperCase() === reference) || null);
+      // Exact lookup on the server (still limited to this citizen's own grievances).
+      const result = await citizenService.grievances({ referenceNumber: reference, limit: 1 });
+      setGrievance(result.grievances[0] || null);
     } catch (error) {
       setErrorMessage(error.message || "Could not search for that grievance.");
     } finally {

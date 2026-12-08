@@ -27,6 +27,7 @@ import NewGrievanceReviewSubmit from "./pages/citizen/NewGrievanceReviewSubmit";
 import CitizenNotifications from "./pages/citizen/CitizenNotifications";
 import CitizenProfile from "./pages/citizen/CitizenProfile";
 import CitizenTrackGrievance from "./pages/citizen/CitizenTrackGrievance";
+import PublicTrack from "./pages/public/PublicTrack";
 import ComingSoon from "./pages/ComingSoon";
 import Home from "./pages/public/Home";
 import AboutUs from "./pages/public/AboutUs";
@@ -48,6 +49,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<CitizenLogin />} />
+      <Route path="/track" element={<PublicTrack />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/verify-email-change/:token" element={<VerifyEmailChange />} />
       <Route

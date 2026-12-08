@@ -1,5 +1,8 @@
 import { SUPPORTS_ADMIN_ID_LOGIN, SUPPORTS_MANAGER_ID_LOGIN } from "../config/auth.config";
 import { validateNewPassword as validatePasswordRules } from "./passwordRules";
+import { todayIST, yearsAgoIST } from "./dateTime.js";
+
+export const MIN_CITIZEN_AGE_YEARS = 18;
 
 // Same rule the backend uses for email (backend/controller/auth.controller.js).
 const EMAIL_PATTERN = /^[^\s@]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
@@ -29,9 +32,12 @@ export function validateFullName(raw) {
 
 export function validateDob(value) {
   if (!value) return ""; // optional
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime()) || date > new Date()) return "Enter a valid date of birth.";
-  if (date.getFullYear() < 1900) return "Enter a valid date of birth.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Enter a valid date of birth.";
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return "Enter a valid date of birth.";
+  // Plain YYYY-MM-DD strings compare correctly; "today" is India's today, the same as the server.
+  if (value > todayIST() || value < "1900-01-01") return "Enter a valid date of birth.";
+  if (value > yearsAgoIST(MIN_CITIZEN_AGE_YEARS)) return `You must be at least ${MIN_CITIZEN_AGE_YEARS} years old.`;
   return "";
 }
 

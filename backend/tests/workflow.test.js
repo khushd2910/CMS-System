@@ -110,6 +110,7 @@ const check = async (name, fn) => {
             description: "The streetlight on my road has not worked for a week",
             category: "Electricity",
             declarations: { truth: true, review: true },
+            requestedDepartmentId: String(water._id),
             incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
             location: { address: "10 Main Road", city: "Bavla", state: "Gujarat", postalCode: "382220" },
         };
@@ -123,6 +124,7 @@ const check = async (name, fn) => {
         assert.equal(await bad({ declarations: undefined }), 400, "submission declarations are required");
         assert.equal(await bad({ title: { $gt: "" } }), 400, "title must be text");
         assert.equal(await bad({ requestedDepartmentId: "not-an-id" }), 400, "department id format");
+        assert.equal(await bad({ requestedDepartmentId: "" }), 400, "department is required");
         assert.equal(await bad({ location: "Ahmedabad" }), 400, "location must be an object");
         assert.equal(await bad({ location: { city: "x".repeat(101) } }), 400, "city too long");
         assert.equal(await call("POST", "/api/grievances", T.a, good).then((r) => r.status), 201, "a good one still works");
@@ -244,6 +246,7 @@ const check = async (name, fn) => {
             description: "Loud noise every night from a factory is disturbing nearby residents and families",
             category: "Other",
             declarations: { truth: true, review: true },
+            requestedDepartmentId: String(water._id),
             categoryDetails: { subcategory: "Unlisted Issue", otherDetails: "Industrial noise after hours" },
             incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
             location: { address: "10 Main Road", city: "Bavla", state: "Gujarat" },
@@ -260,6 +263,7 @@ const check = async (name, fn) => {
             description: "Large potholes on the road near the school are creating a serious safety risk",
             category: "Roads and Infrastructure",
             declarations: { truth: true, review: true },
+            requestedDepartmentId: String(roads._id),
             incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
             location: { address: "10 Main Road", city: "Bavla", state: "Gujarat" },
         })).body.grievance;
@@ -281,6 +285,7 @@ const check = async (name, fn) => {
             description: "A grievance used to test priority changes through the staff workflow",
             category: "Other",
             declarations: { truth: true, review: true },
+            requestedDepartmentId: String(water._id),
             categoryDetails: { subcategory: "Unlisted Issue", otherDetails: "A priority change test" },
             incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
             location: { address: "10 Main Road", city: "Bavla", state: "Gujarat" },

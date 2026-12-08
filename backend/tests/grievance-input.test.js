@@ -3,6 +3,7 @@ const assert = require("assert");
 const { validateGrievanceInput, incidentDateLimits } = require("../utils/grievance-input");
 const { CATEGORIES } = require("../utils/grievance-rules");
 
+const departmentId = "507f1f77bcf86cd799439011";
 const good = {
     title: "Broken streetlight",
     description: "The streetlight on my road has not worked for a week",
@@ -10,6 +11,7 @@ const good = {
     declarations: { truth: true, review: true },
     incidentLocation: { district: "Ahmedabad", cityOrTaluka: "Bavla" },
     location: { address: "10 Main Road", city: "Bavla", state: "Gujarat" },
+    requestedDepartmentId: departmentId,
 };
 const run = (change, options) => validateGrievanceInput({ ...good, ...change }, options);
 const errorOf = (change, options) => run(change, options).error;
@@ -118,10 +120,11 @@ assert(!errorOf({
     location: { address: "10 Main Road", state: "Gujarat", city: "Bavla", postalCode: "382220" },
 }), "a PIN code is format-checked instead of rejected by coarse district prefixes");
 
-// Requested department
-const id = "507f1f77bcf86cd799439011";
+// Requested department is required, matching DEPARTMENT_REQUIRED on the citizen form.
+const id = departmentId;
 assert.strictEqual(run({ requestedDepartmentId: id }).values.requestedDepartmentId, id);
-assert.strictEqual(run({ requestedDepartmentId: "" }).values.requestedDepartmentId, undefined, "empty = no suggestion");
+assert.strictEqual(errorOf({ requestedDepartmentId: "" }), "Select the concerned department.", "empty department is rejected");
+assert.strictEqual(errorOf({ requestedDepartmentId: undefined }), "Select the concerned department.", "missing department is rejected");
 assert(errorOf({ requestedDepartmentId: "not-an-id" }), "bad id format");
 assert(errorOf({ requestedDepartmentId: { $ne: null } }), "object id");
 
@@ -133,6 +136,6 @@ assert(errorOf({ priority: "critical" }, { canSetPriority: true }), "unknown pri
 
 // Other fields a caller might sneak in are never returned
 const sneaky = validateGrievanceInput({ ...good, status: "resolved", citizenId: "x", departmentId: id, referenceNumber: "GRV-1" }).values;
-assert.deepStrictEqual(Object.keys(sneaky).sort(), ["category", "declarations", "description", "incidentLocation", "location", "title"]);
+assert.deepStrictEqual(Object.keys(sneaky).sort(), ["category", "declarations", "description", "incidentLocation", "location", "requestedDepartmentId", "title"]);
 
 console.log("grievance input checks passed");

@@ -8,9 +8,12 @@ import {
   TITLE_MAX,
   TITLE_MIN,
 } from "../config/descriptionMedia";
-import { MAX_FILES_ON_NEW_GRIEVANCE, checkAttachmentFile, fileMimeType } from "./attachmentRules";
+import { MAX_FILES_ON_NEW_GRIEVANCE, checkAttachmentFile, fileMimeType, isVideoType, isWordType } from "./attachmentRules";
 
 export const isImageFile = (file) => fileMimeType(file).startsWith("image/");
+export const isVideoFile = (file) => isVideoType(fileMimeType(file));
+export const isWordFile = (file) => isWordType(fileMimeType(file));
+export const isDocumentFile = (file) => fileMimeType(file) === "application/pdf" || isWordFile(file);
 
 // "2026-12-02" -> "02 Dec 2026" (read by hand so the browser's time zone cannot shift the day).
 export function formatIncidentDate(value) {
@@ -20,14 +23,16 @@ export function formatIncidentDate(value) {
   return `${match[3]} ${months[Number(match[2]) - 1]} ${match[1]}`;
 }
 
-export function validateDescriptionMedia(form, files, { validateCore = true } = {}) {
+export function validateDescriptionMedia(form, files, { validateCore = true, validateDescription = true } = {}) {
   const found = {};
   if (validateCore) {
     const title = form.title.trim();
     if (!title) found.title = "Enter a title for your grievance.";
     else if (title.length < TITLE_MIN) found.title = `The title must be at least ${TITLE_MIN} characters.`;
     else if (title.length > TITLE_MAX) found.title = `The title must be ${TITLE_MAX} characters or fewer.`;
-    const description = form.description.trim();
+  }
+  if (validateDescription) {
+    const description = String(form.description || "").trim();
     if (!description) found.description = "Describe your grievance in detail.";
     else if (description.length < DESCRIPTION_MIN) found.description = `Please give more detail (at least ${DESCRIPTION_MIN} characters).`;
     else if (description.length > DESCRIPTION_MAX) found.description = `The description must be ${DESCRIPTION_MAX} characters or fewer.`;

@@ -12,10 +12,10 @@ import { useAuth } from "../../context/AuthContext";
 import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
 import { attachmentService } from "../../services/attachmentService";
 import { citizenService } from "../../services/citizenService";
-import { isImageFile, formatIncidentDate } from "../../utils/descriptionMedia";
+import { isDocumentFile, isImageFile, isVideoFile, formatIncidentDate } from "../../utils/descriptionMedia";
 import { getDraftFiles, getPendingFiles, saveFailedUploads, setPendingFiles } from "../../utils/pendingAttachments";
 import { describeUploadError } from "../../utils/uploadErrors";
-import { buildSubmission } from "../../utils/submitGrievance";
+import { buildSubmission, composeDescription } from "../../utils/submitGrievance";
 import { STEP1_PATH } from "./NewGrievancePersonalDetails";
 import { STEP2_PATH } from "./NewGrievanceCategoryDepartment";
 import { STEP3_PATH } from "./NewGrievanceLocationDetails";
@@ -91,7 +91,8 @@ export default function NewGrievanceReviewSubmit() {
   const location = draft.locationDetails || {};
   const media = draft.descriptionMedia || {};
   const images = files.filter(isImageFile);
-  const documents = files.filter((file) => !isImageFile(file));
+  const videos = files.filter(isVideoFile);
+  const documents = files.filter(isDocumentFile);
   const filesLost = (media.attachmentCount || 0) > 0 && files.length === 0;
   const canSubmit = problems.length === 0 && declared.truth && declared.review && !busy;
   const submitBlockReason = problems.length
@@ -213,9 +214,8 @@ export default function NewGrievanceReviewSubmit() {
             { label: "Residential Address", value: personal.address, wide: true },
           ]} />
 
-          <ReviewSection title="Category, Title & Description" editLabel="Edit category, title and description" onEdit={go(2)} rows={[
+          <ReviewSection title="Category & Title" editLabel="Edit category and title" onEdit={go(2)} rows={[
             { label: "Grievance Title", value: category.title, wide: true },
-            { label: "Detailed Grievance Description", value: category.description, wide: true },
             { label: "Grievance Category", value: category.category },
             { label: "Grievance Subcategory", value: category.subcategory },
             { label: "Concerned Department", value: category.departmentName },
@@ -236,7 +236,8 @@ export default function NewGrievanceReviewSubmit() {
             { label: "Additional Location Details", value: location.additionalDetails, wide: true },
           ]} />
 
-          <ReviewSection title="Remarks & Supporting Media" editLabel="Edit remarks and supporting media" onEdit={go(4)} rows={[
+          <ReviewSection title="Description & Supporting Media" editLabel="Edit description and supporting media" onEdit={go(4)} rows={[
+            { label: "Detailed Grievance Description", value: composeDescription(draft), wide: true },
             { label: "Expected Resolution", value: media.expectedResolution, wide: true },
             { label: "Additional Remarks", value: media.additionalRemarks, wide: true },
             { label: "Evidence Description", value: media.evidenceDescription, wide: true },
@@ -247,6 +248,7 @@ export default function NewGrievanceReviewSubmit() {
               </Alert>
             )}
             {images.length > 0 && <><h4 className="gw-subhead">Uploaded Images</h4>{fileList(images)}</>}
+            {videos.length > 0 && <><h4 className="gw-subhead">Uploaded Videos</h4>{fileList(videos)}</>}
             {documents.length > 0 && <><h4 className="gw-subhead">Uploaded Documents</h4>{fileList(documents)}</>}
             {files.length === 0 && !filesLost && <p className="gw-note">No files attached.</p>}
           </ReviewSection>

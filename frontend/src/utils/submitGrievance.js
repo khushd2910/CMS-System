@@ -14,11 +14,12 @@ import { validateLocationDetails } from "./locationDetails";
 export const BACKEND_DESCRIPTION_MAX = 2000; // backend/utils/grievance-input.js LIMITS.descriptionMax
 
 export function composeDescription(draft) {
-  return String(draft.categoryDepartment?.description || "").trim();
+  // The description is written in Step 4. Older drafts kept it under Step 2, so fall back to that.
+  return String(draft.descriptionMedia?.description ?? draft.categoryDepartment?.description ?? "").trim();
 }
 
 // Returns { payload, problems }. problems is a list of { step, message } for anything still missing or invalid;
-// step (1-4) says which earlier step fixes it (title and description belong to Step 2).
+// step (1-4) says which earlier step fixes it (the title belongs to Step 2, the description to Step 4).
 export function buildSubmission(draft, files) {
   const personal = draft.personalDetails || {};
   const category = draft.categoryDepartment || {};
@@ -57,17 +58,17 @@ export function buildSubmission(draft, files) {
     }
   }
 
-  // Title and description are typed in Step 2; remarks, expected resolution, evidence text and files are Step 4.
+  // The title is typed in Step 2; the description, remarks, expected resolution, evidence text and files are Step 4.
   // Each message must point at the step that really has the field, or the "Edit step" link is a dead end.
   const mediaProblems = validateDescriptionMedia({
     title: category.title || "",
-    description: category.description || "",
+    description: composeDescription(draft),
     additionalRemarks: media.additionalRemarks || "",
     expectedResolution: media.expectedResolution || "",
     evidenceDescription: media.evidenceDescription || "",
   }, files);
   Object.entries(mediaProblems).forEach(([field, message]) => {
-    problems.push({ step: field === "title" || field === "description" ? 2 : 4, message });
+    problems.push({ step: field === "title" ? 2 : 4, message });
   });
 
   // Re-check against the canonical location list, never a list reconstructed from the draft itself.
@@ -85,7 +86,7 @@ export function buildSubmission(draft, files) {
 
   const description = composeDescription(draft);
   if (description.length > BACKEND_DESCRIPTION_MAX) {
-    problems.push({ step: 2, message: `The description is too long (${description.length} of ${BACKEND_DESCRIPTION_MAX} characters). Shorten the description.` });
+    problems.push({ step: 4, message: `The description is too long (${description.length} of ${BACKEND_DESCRIPTION_MAX} characters). Shorten the description.` });
   }
 
   const payload = {

@@ -40,6 +40,10 @@ const EVENTS = [
     "officer_assigned",
     "officer_reassigned",
     "grievance_escalated",
+    "grievance_edited_by_citizen",
+    "grievance_withdrawn",
+    "grievance_reopened_by_citizen",
+    "citizen_account_deleted",
 ];
 const OUTCOMES = ["success", "failure", "blocked"];
 
@@ -55,6 +59,10 @@ const EVENT_LABELS = {
     citizen_password_changed: "Citizen password changed",
     grievance_assigned: "Grievance assigned to department",
     grievance_created: "Grievance submitted",
+    grievance_edited_by_citizen: "Grievance edited by citizen",
+    grievance_withdrawn: "Grievance withdrawn by citizen",
+    grievance_reopened_by_citizen: "Grievance reopened by citizen",
+    citizen_account_deleted: "Citizen account deleted",
     grievance_status_changed: "Grievance status changed",
     grievance_priority_changed: "Grievance priority changed",
     user_created: "User account created",

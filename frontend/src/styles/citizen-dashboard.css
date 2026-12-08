@@ -71,7 +71,7 @@
 
 .citizen-metrics {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -684,7 +684,7 @@
 
 .citizen-detail-list > div {
   display: grid;
-  grid-template-columns: minmax(95px, 0.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(140px, 0.4fr) minmax(0, 1fr);
   gap: 10px;
   padding-bottom: 8px;
   border-bottom: 1px solid #edf0f4;
@@ -934,4 +934,18 @@
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+/* ---------- Citizen actions on one grievance ---------- */
+.citizen-actions__buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 12px; }
+.citizen-actions__buttons .btn { display: inline-flex; align-items: center; gap: 6px; }
+.citizen-actions .citizen-form { margin-top: 16px; max-width: 640px; }
+.citizen-actions select, .citizen-actions textarea, .citizen-actions input[type="text"] { width: 100%; }
+.citizen-rating { border: 0; padding: 0; margin: 0 0 12px; }
+.citizen-rating label { display: inline-flex; gap: 4px; margin-right: 14px; }
+.citizen-note { margin-block: 8px; color: var(--text-muted); }
+.danger-zone { border: 1px solid var(--error); }
+
+@media print {
+  .portal-header, .nav-bar, .portal-footer, .citizen-actions, .citizen-page__actions, .attachments-panel, .breadcrumb { display: none !important; }
 }

@@ -57,6 +57,8 @@ const goodAddress = { state: "Gujarat", district: "Ahmedabad", cityOrTaluka: "Ba
     // --- profile: date of birth and gender can be edited and cleared
     r = await call(updateCitizenProfile, { dateOfBirth: "2999-01-01" }, user);
     assert.equal(r.status, 400); assert.match(r.body.message, /Date of birth/);
+    r = await call(updateCitizenProfile, { dateOfBirth: "2015-06-01" }, user);
+    assert.equal(r.status, 400); assert.match(r.body.message, /18 years old/);
     r = await call(updateCitizenProfile, { gender: "robot" }, user);
     assert.equal(r.status, 400); assert.match(r.body.message, /Gender/);
     r = await call(updateCitizenProfile, { dateOfBirth: "1999-04-05", gender: "female", address: goodAddress }, user);

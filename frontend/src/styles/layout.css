@@ -35,6 +35,21 @@
   padding-block: 14px;
 }
 
+.portal-header__helpline {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  text-decoration: none;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.portal-header__helpline:hover strong {
+  text-decoration: underline;
+}
+
 .portal-header__brand {
   display: flex;
   align-items: center;
@@ -400,6 +415,20 @@ html { scroll-padding-top: calc(var(--nav-sticky-height) + 8px); }
 
 .portal-footer__links a:hover {
   text-decoration: underline;
+}
+
+.portal-footer__helpline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 12px 0;
+  font-size: 0.95rem;
+  color: #fff;
+}
+
+.portal-footer__helpline a {
+  color: #fff;
+  font-weight: 700;
 }
 
 .portal-footer__legal {

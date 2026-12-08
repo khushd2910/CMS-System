@@ -204,3 +204,9 @@ New collection `officerassignments` (history kept, one current assignment per gr
 - Status wording: notifications, the status-change email and the status error messages say "under review" / "in progress" instead of `under_review` / `in_progress` (new `utils/status-label.js`). Notifications saved earlier are cleaned up when shown.
 - Profile page: State/District/Taluka are lists (Gujarat only), date of birth and gender can be edited, email can be changed from the page (verification link to the new address), and there is a Change password form. New endpoint: `POST /api/auth/me/change-password` (needs the current password, signs out other devices, returns a fresh token). `GET/PATCH /api/auth/me` now include `dateOfBirth` and `gender`.
 - Registration: removed the sample states (Maharashtra, Rajasthan, Delhi). The server now rejects any address outside Gujarat for registration and profile updates.
+
+## Requirement fixes (see docs/REQUIREMENT_FIXES.md)
+- Notification read state is `readAt` only; `isRead` is computed in the API. Migration: `npm run migrate:notification-read-state`.
+- New citizen routes: edit, withdraw, reopen, feedback, request, receipt, `DELETE /api/auth/me`, and public `POST /api/public/track`.
+- Statuses stay at 7 (no status added). New history actions: withdrawn, edited, reopened, information_requested, review_requested, feedback_given.
+- `GET /api/grievances?referenceNumber=` exact lookup; duplicate submissions return the first grievance; history is retried, notification/audit/e-mail are best-effort; friendlier 409 (`DUPLICATE`); registration verify is idempotent for parallel requests.

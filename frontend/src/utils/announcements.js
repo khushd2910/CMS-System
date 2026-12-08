@@ -1,3 +1,4 @@
+import { formatDateTime } from "./dateTime.js";
 // Small, framework-free helpers for the admin Notifications & Announcements screen (testable without a browser).
 // The server repeats every one of these checks; they only give the administrator quick feedback.
 
@@ -37,7 +38,7 @@ export function formatDay(value) {
   return isRealDay(value) ? value.split("-").reverse().join("-") : "—";
 }
 
-export const formatWhen = (value) => (value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—");
+export const formatWhen = formatDateTime;
 
 // checkStart / checkEnd: whether the publication / expiry date must not be in the past. True when the announcement
 // is being published, or when a published announcement's date is being changed. A draft may keep older dates.

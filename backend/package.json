@@ -30,6 +30,7 @@
     "test:all": "npm run test:unit && npm run test:captcha && npm run test:malware-scan && npm run test:attachments && npm run test:email-templates && npm run test:scope && npm test && npm run test:citizen && npm run test:staff && npm run test:session && npm run test:audit && npm run test:activity && npm run test:announcements && npm run test:contacts && npm run test:reports && npm run test:departments && npm run test:officers && npm run test:manager-officers && npm run test:escalations && npm run test:officer-performance",
     "migrate:remove-mobile-data": "node scripts/remove-mobile-data.js",
     "test-email": "node scripts/test-email.js",
+    "migrate:notification-read-state": "node scripts/migrate-notification-read-state.js",
     "test:audit": "node tests/audit-hardening.test.js",
     "test:activity": "node tests/audit-logs-module.test.js",
     "test:scope": "node tests/grievance-list-scope.test.js",

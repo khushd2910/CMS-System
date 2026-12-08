@@ -28,7 +28,10 @@ const statusHistorySchema = new mongoose.Schema({
     // What kind of change this entry records. Older entries without it are status changes.
     action: {
         type: String,
-        enum: ["created", "status_changed", "department_assigned", "priority_changed"],
+        enum: [
+            "created", "status_changed", "department_assigned", "priority_changed",
+            "withdrawn", "edited", "reopened", "information_requested", "review_requested", "feedback_given",
+        ],
         default: "status_changed",
     },
     // Readable detail for non-status changes, e.g. "Department: Water Supply".

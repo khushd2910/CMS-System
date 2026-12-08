@@ -29,6 +29,43 @@ const makeReferenceNumber = () => {
     return `GRV-${parts.year}${parts.month}${parts.day}-${crypto.randomBytes(4).toString("hex").slice(0, 6).toUpperCase()}`;
 };
 
+// MongoDB here is a single server (no multi-document transactions), so a grievance and its history entry cannot be
+// saved atomically. The rule instead: the grievance write is the one that decides success. The HISTORY entry is retried
+// once and, if it still fails, is logged loudly and repaired later (see ensureCreatedHistory); notifications, audit
+// and e-mail are best-effort. A late failure therefore never turns an already-saved change into a 500 that makes the
+// person retry (a retry would be refused or would duplicate the change).
+const retryWrite = async (task, label) => {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+            await task();
+            return true;
+        } catch (error) {
+            console.error(`[partial-write] ${label} failed (attempt ${attempt}): ${error.message}`);
+        }
+    }
+    return false;
+};
+const bestEffort = async (task, label) => {
+    try {
+        await task();
+    } catch (error) {
+        console.error(`[partial-write] ${label} failed: ${error.message}`);
+    }
+};
+
+// A grievance that exists must have a "created" history entry. Called when a retry finds the grievance already saved.
+const ensureCreatedHistory = async (grievance, userId) => {
+    if (await StatusHistory.exists({ grievanceId: grievance._id, action: "created" })) return;
+    await retryWrite(() => StatusHistory.create({
+        grievanceId: grievance._id,
+        oldStatus: "new",
+        newStatus: grievance.status,
+        changedBy: userId,
+        action: "created",
+        details: "Grievance submitted",
+    }), `created-history for ${grievance.referenceNumber}`);
+};
+
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
@@ -37,7 +74,10 @@ const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 
 // Only the admin screen needs the citizen's phone number and saved address; everyone else keeps name + email.
 const CITIZEN_FIELDS_FOR_ADMIN = "name email contactNumber address";
-const CITIZEN_VISIBLE_HISTORY_ACTIONS = new Set(["created", "status_changed", "department_assigned"]);
+const CITIZEN_VISIBLE_HISTORY_ACTIONS = new Set([
+    "created", "status_changed", "department_assigned",
+    "withdrawn", "edited", "reopened", "information_requested", "review_requested", "feedback_given",
+]);
 
 const withRelations = (query, citizenFields = "name email") =>
     query
@@ -97,34 +137,38 @@ const createGrievance = async (req, res, next) => {
                     citizenId: req.user._id,
                 });
             } catch (createError) {
-                const isDuplicateSubmission = createError.code === 11000 && createError.keyPattern?.citizenId && createError.keyPattern?.idempotencyKey;
+                const isDuplicateSubmission = createError.code === 11000 && (
+                    (createError.keyPattern?.citizenId && createError.keyPattern?.idempotencyKey) ||
+                    /idempotencyKey/.test(createError.message || "")
+                );
                 if (isDuplicateSubmission && values.idempotencyKey) {
-                    grievance = await Grievance.findOne({ citizenId: req.user._id, idempotencyKey: values.idempotencyKey });
-                    if (grievance) return res.status(200).json({ grievance, duplicate: true });
+                    // A second copy of the same submission (double click, retry, two tabs) gets the first one's answer.
+                    // The first request may still be writing, so look a few times before giving up.
+                    for (let look = 0; look < 5 && !grievance; look += 1) {
+                        grievance = await Grievance.findOne({ citizenId: req.user._id, idempotencyKey: values.idempotencyKey });
+                        if (!grievance) await new Promise((resolve) => setTimeout(resolve, 100));
+                    }
+                    if (grievance) {
+                        await ensureCreatedHistory(grievance, req.user._id);
+                        return res.status(200).json({ grievance, duplicate: true });
+                    }
                 }
                 const isReferenceClash = createError.code === 11000 && createError.keyPattern?.referenceNumber;
                 if (!isReferenceClash || attempt >= 3) throw createError;
             }
         }
-        await StatusHistory.create({
-            grievanceId: grievance._id,
-            oldStatus: "new",
-            newStatus: grievance.status,
-            changedBy: req.user._id,
-            action: "created",
-            details: "Grievance submitted",
-        });
-        await Notification.create({
+        await ensureCreatedHistory(grievance, req.user._id);
+        await bestEffort(() => Notification.create({
             userId: req.user._id,
             grievanceId: grievance._id,
             message: `Your grievance ${grievance.referenceNumber} has been submitted successfully.`,
-        });
-        await recordAudit(req, {
+        }), `submit notification for ${grievance.referenceNumber}`);
+        await bestEffort(() => recordAudit(req, {
             event: "grievance_created",
             targetType: "Grievance",
             targetId: grievance._id,
             details: `${grievance.referenceNumber}: submitted`,
-        });
+        }), `submit audit for ${grievance.referenceNumber}`);
         if (req.user.role === "citizen" && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS && req.user.email) {
             sendGrievanceCreatedEmail({
                 citizenEmail: req.user.email,
@@ -222,6 +266,10 @@ const buildGrievanceListFilter = async (req) => {
             return { errorStatus: 400, errorMessage: "Invalid department filter." };
         }
         narrowing.departmentId = req.query.departmentId;
+    }
+    // Exact lookup by reference number (the citizen Track page). Case-insensitive, whole value, no substring match.
+    if (typeof req.query.referenceNumber === "string" && req.query.referenceNumber.trim()) {
+        narrowing.referenceNumber = req.query.referenceNumber.trim().toUpperCase();
     }
     if (typeof req.query.search === "string" && req.query.search.trim()) {
         const trimmedSearch = req.query.search.trim();
@@ -341,7 +389,7 @@ const getCitizenDashboard = async (req, res, next) => {
         const [statusCounts, recentGrievances, recentNotifications, unreadCount] = await Promise.all([
             Grievance.aggregate([
                 { $match: { citizenId } },
-                { $group: { _id: "$status", count: { $sum: 1 } } },
+                { $group: { _id: { $cond: [{ $ifNull: ["$withdrawnAt", false] }, "withdrawn", "$status"] }, count: { $sum: 1 } } },
             ]),
             Grievance.find({ citizenId })
                 .populate("departmentId", "name")
@@ -351,18 +399,20 @@ const getCitizenDashboard = async (req, res, next) => {
                 .populate("grievanceId", "referenceNumber title status")
                 .sort({ createdAt: -1 })
                 .limit(3),
-            Notification.countDocuments({ userId: citizenId, isRead: false }),
+            Notification.countDocuments({ userId: citizenId, readAt: null }),
         ]);
         const counts = Object.fromEntries(statusCounts.map(({ _id, count }) => [_id, count]));
         const pending = (counts.submitted || 0) + (counts.under_review || 0) + (counts.assigned || 0);
         const inProgress = counts.in_progress || 0;
         const resolved = (counts.resolved || 0) + (counts.closed || 0);
         const rejected = counts.rejected || 0;
-        // Every status lands in exactly one bucket, so pending + inProgress + resolved + rejected === total.
-        const total = pending + inProgress + resolved + rejected;
+        // Grievances the citizen withdrew are "closed" in the database but are not "resolved": own bucket.
+        const withdrawn = counts.withdrawn || 0;
+        // Every grievance lands in exactly one bucket, so pending + inProgress + resolved + rejected + withdrawn === total.
+        const total = pending + inProgress + resolved + rejected + withdrawn;
 
         return res.json({
-            stats: { total, pending, inProgress, resolved, rejected },
+            stats: { total, pending, inProgress, resolved, rejected, withdrawn },
             recentGrievances,
             recentNotifications,
             unreadCount,
@@ -723,26 +773,26 @@ const updateGrievanceStatus = async (req, res, next) => {
         } // resolved -> closed keeps the original resolution date
         await grievance.save();
 
-        await StatusHistory.create({
+        await retryWrite(() => StatusHistory.create({
             grievanceId: grievance._id,
             oldStatus,
             newStatus: status,
             changedBy: req.user._id,
             remarks: remarks || undefined,
             action: "status_changed",
-        });
-        await recordAudit(req, {
+        }), `status history for ${grievance.referenceNumber}`);
+        await bestEffort(() => recordAudit(req, {
             event: "grievance_status_changed",
             targetType: "Grievance",
             targetId: grievance._id,
             details: `${grievance.referenceNumber}: ${oldStatus} -> ${status}`,
-        });
-        await notifyCitizen(grievance, {
+        }), `status audit for ${grievance.referenceNumber}`);
+        await bestEffort(() => notifyCitizen(grievance, {
             oldStatus,
             newStatus: status,
             remarks,
             message: `Your grievance ${grievance.referenceNumber} changed from ${statusLabel(oldStatus)} to ${statusLabel(status)}.`,
-        });
+        }), `status notification for ${grievance.referenceNumber}`);
         return res.json({
             grievance,
             allowedTransitions: getAllowedTransitions(grievance, req.user),
@@ -813,7 +863,7 @@ const assignDepartment = async (req, res, next) => {
         ]
             .filter(Boolean)
             .join(". ");
-        await StatusHistory.create({
+        await retryWrite(() => StatusHistory.create({
             grievanceId: grievance._id,
             oldStatus,
             newStatus: "assigned",
@@ -821,30 +871,32 @@ const assignDepartment = async (req, res, next) => {
             remarks: remarks || undefined,
             action: "department_assigned",
             details,
-        });
-        await recordAudit(req, {
+        }), `assignment history for ${grievance.referenceNumber}`);
+        await bestEffort(() => recordAudit(req, {
             event: "grievance_assigned",
             targetType: "Grievance",
             targetId: grievance._id,
             details: `${grievance.referenceNumber}: ${details}`,
-        });
+        }), `assignment audit for ${grievance.referenceNumber}`);
 
-        await notifyCitizen(grievance, {
+        await bestEffort(() => notifyCitizen(grievance, {
             oldStatus,
             newStatus: "assigned",
             remarks,
             message: `Your grievance ${grievance.referenceNumber} has been assigned to the ${department.name} department.`,
-        });
-        const managers = await User.find({ role: "manager", departmentId: department._id }).select("_id");
-        if (managers.length) {
-            await Notification.insertMany(
-                managers.map((manager) => ({
-                    userId: manager._id,
-                    grievanceId: grievance._id,
-                    message: `Grievance ${grievance.referenceNumber} has been assigned to your department.`,
-                }))
-            );
-        }
+        }), `assignment notification for ${grievance.referenceNumber}`);
+        await bestEffort(async () => {
+            const managers = await User.find({ role: "manager", departmentId: department._id }).select("_id");
+            if (managers.length) {
+                await Notification.insertMany(
+                    managers.map((manager) => ({
+                        userId: manager._id,
+                        grievanceId: grievance._id,
+                        message: `Grievance ${grievance.referenceNumber} has been assigned to your department.`,
+                    }))
+                );
+            }
+        }, `manager notifications for ${grievance.referenceNumber}`);
 
         await grievance.populate([
             { path: "departmentId", select: "name" },
@@ -883,7 +935,7 @@ const updateGrievancePriority = async (req, res, next) => {
         const oldPriority = grievance.priority;
         grievance.priority = priority;
         await grievance.save();
-        await StatusHistory.create({
+        await retryWrite(() => StatusHistory.create({
             grievanceId: grievance._id,
             oldStatus: grievance.status,
             newStatus: grievance.status,
@@ -891,13 +943,13 @@ const updateGrievancePriority = async (req, res, next) => {
             remarks: remarks || undefined,
             action: "priority_changed",
             details: `Priority changed from ${oldPriority} to ${priority}`,
-        });
-        await recordAudit(req, {
+        }), `priority history for ${grievance.referenceNumber}`);
+        await bestEffort(() => recordAudit(req, {
             event: "grievance_priority_changed",
             targetType: "Grievance",
             targetId: grievance._id,
             details: `${grievance.referenceNumber}: priority ${oldPriority} -> ${priority}`,
-        });
+        }), `priority audit for ${grievance.referenceNumber}`);
         return res.json({ grievance });
     } catch (error) {
         return next(error);

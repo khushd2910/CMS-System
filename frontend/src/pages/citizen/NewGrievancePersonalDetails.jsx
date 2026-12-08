@@ -34,6 +34,7 @@ export default function NewGrievancePersonalDetails() {
   const { user, updateProfile, refreshUser } = useAuth();
   const { draft, saveStep, clearDraft } = useGrievanceDraft(user?.id);
 
+  const profileAddressRef = useRef(""); // the profile address the draft address is based on
   const [saved, setSaved] = useState(null); // what is on record: { name, email, address }
   const [form, setForm] = useState({ name: "", email: "", address: "" });
   const [loading, setLoading] = useState(true);
@@ -60,8 +61,12 @@ export default function NewGrievancePersonalDetails() {
     authService
       .me({ signal: controller.signal })
       .then(({ user: me }) => {
-        // An address confirmed earlier (kept in the draft) wins, so it survives going to Step 2 and back.
-        const address = draft.personalDetails?.address ?? formatProfileAddress(me.address);
+        // An address confirmed earlier (kept in the draft) survives going to Step 2 and back, but only while the
+        // profile address is still the one it was based on. If the profile changed since, the new profile wins.
+        const profileAddress = formatProfileAddress(me.address);
+        profileAddressRef.current = profileAddress;
+        const draftIsCurrent = draft.personalDetails?.profileAddress === profileAddress;
+        const address = draftIsCurrent ? draft.personalDetails.address : profileAddress;
         const record = { name: me.name || "", email: me.email || "", address };
         setSaved(record);
         setForm(record);
@@ -83,7 +88,7 @@ export default function NewGrievancePersonalDetails() {
   async function finish(values, { nameChanged, emailChanged }) {
     if (nameChanged) await updateProfile({ name: values.name }); // also refreshes the signed-in user
     else if (emailChanged) await refreshUser();
-    saveStep("personalDetails", { fullName: values.name, email: values.email, address: values.address });
+    saveStep("personalDetails", { fullName: values.name, email: values.email, address: values.address, profileAddress: profileAddressRef.current });
     saveStep("emailVerification", null);
     navigate(NEXT_STEP_PATH);
   }
