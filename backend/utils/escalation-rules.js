@@ -3,7 +3,7 @@
 // Only the rules below are implemented. Everything under "NOT DECIDED" has no approved business rule, so the code
 // does not guess: it is shown as "Pending approval" in the screen and nothing in the backend depends on it.
 
-// Remarks written by the manager are mandatory; this is only the upper size limit (same size as officer remarks).
+// Remarks written by the manager are mandatory; this is only the upper size limit.
 const REMARKS_MAX = 500;
 
 // PROVISIONAL (needs project-manager approval): a grievance can be escalated only while it is open at department level.

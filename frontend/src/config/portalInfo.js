@@ -15,7 +15,6 @@ export const PORTAL_INFO = {
   supportPhone: null, // a number other than the helpline above, if any
   postalAddress: null,
   officeHours: null,
-  grievanceOfficer: null, // name / designation of the nodal or appellate authority
   officialPrivacyPolicy: null, // official privacy policy text (or a link) approved by the organisation
   officialTerms: null, // official terms and conditions text (or a link)
   dataRetentionPeriod: null,
@@ -29,7 +28,6 @@ export const REQUIRED_INFORMATION = {
   supportPhone: "Official support telephone number (if different from the helpline)",
   postalAddress: "Official postal address of the grievance cell / nodal office",
   officeHours: "Office or helpline hours",
-  grievanceOfficer: "Name and designation of the nodal / appellate grievance authority",
   officialPrivacyPolicy: "Official, approved privacy policy text",
   officialTerms: "Official, approved terms and conditions",
   dataRetentionPeriod: "How long grievance and account data is kept",

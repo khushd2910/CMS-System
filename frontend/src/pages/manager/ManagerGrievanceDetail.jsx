@@ -452,8 +452,7 @@ export default function ManagerGrievanceDetail() {
 
                   <div className="manager-detail__pending-actions">
                     <p className="manager-detail__muted">
-                      Assign or reassign an Officer in{" "}
-                      <Link to="/manager/officers">Officer Management</Link>. To record an escalation, use{" "}
+                      To record an escalation, use{" "}
                       <Link to={`/manager/escalations?grievanceId=${encodeURIComponent(grievance._id)}`}>Escalation Management</Link>.
                       Forwarding to Admin is not available until the project manager approves it.
                     </p>

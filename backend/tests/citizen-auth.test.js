@@ -130,7 +130,7 @@ const check = async (name, fn) => {
         assert.equal((await call("GET", "/api/grievances/dashboard")).status, 401);
         const response = await call("GET", "/api/grievances/dashboard", undefined, undefined, citizenToken);
         assert.equal(response.status, 200);
-        assert.deepEqual(response.body.stats, { total: 4, pending: 2, inProgress: 1, resolved: 1 });
+        assert.deepEqual(response.body.stats, { total: 4, pending: 2, inProgress: 1, resolved: 1, rejected: 0, withdrawn: 0 });
         assert.equal(response.body.recentGrievances.length, 3);
         assert.equal(response.body.recentGrievances.some((item) => item.referenceNumber === "GRV-OTHER-001"), false);
         assert.equal(response.body.recentNotifications.length, 1);

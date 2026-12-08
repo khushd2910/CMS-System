@@ -10,7 +10,6 @@ import {
   Play,
   RefreshCw,
   Search,
-  UserCheck,
   UserRound,
 } from "lucide-react";
 import PortalLayout from "../components/layout/PortalLayout";
@@ -348,20 +347,6 @@ export default function ManagerDashboard() {
                     <span className="manager-quick-action__text">
                       <strong>Grievance Progress Monitoring</strong>
                       <small>Track department status &amp; updates</small>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="manager-quick-action"
-                    onClick={() => navigate("/manager/officers")}
-                  >
-                    <span className="manager-quick-action__icon" aria-hidden="true">
-                      <UserCheck size={19} />
-                    </span>
-                    <span className="manager-quick-action__text">
-                      <strong>Officer Management &amp; Work Distribution</strong>
-                      <small>Officer workloads, assign &amp; reassign grievances</small>
                     </span>
                   </button>
 

@@ -22,7 +22,7 @@ export default function SubmissionSuccess({ userId, grievance, citizenName, cate
   useEffect(() => {
     if (pending.length || !userId) return;
     getFailedUploads(userId, grievance._id).then((saved) => setPending(saved));
-  }, [grievance._id, userId]);
+  }, [grievance._id, pending.length, userId]);
 
   async function retryUploads() {
     setRetrying(true);

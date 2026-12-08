@@ -176,54 +176,6 @@ const sendAdminLoginOtpEmail = async ({ email, name, code }) => {
     return sendEmail({ to: email, subject, text, html });
 };
 
-const sendOfficerAccountEmail = async ({ email, name, officerId, departmentName, temporaryPassword, loginUrl }) => {
-    const subject = "Your Officer portal account";
-    const text = [
-        `Hello ${name || "Officer"},`,
-        "",
-        `An Officer portal account was created for ${officerId}.`,
-        `Department: ${departmentName || "Not assigned"}`,
-        `Temporary password: ${temporaryPassword}`,
-        `Sign in at: ${loginUrl}`,
-        "",
-        "For security, change this temporary password after your first sign-in.",
-        "If you did not expect this account, contact your administrator.",
-        "",
-        "Grievance Management System",
-    ].join("\n");
-    const html = `
-        <p>Hello ${escapeHtml(name || "Officer")},</p>
-        <p>An Officer portal account was created for <strong>${escapeHtml(officerId)}</strong>.</p>
-        <p>Department: <strong>${escapeHtml(departmentName || "Not assigned")}</strong></p>
-        <p><strong>Temporary password:</strong> ${escapeHtml(temporaryPassword)}</p>
-        <p><a href="${escapeHtml(loginUrl)}">Sign in to the Officer portal</a></p>
-        <p>Change this temporary password after your first sign-in.</p>
-        <p>If you did not expect this account, contact your administrator.</p>
-    `;
-    return sendEmail({ to: email, subject, text, html });
-};
-
-const sendOfficerAssignmentEmail = async ({ email, name, officerId, referenceNumber, title, action, remarks }) => {
-    const subject = `Grievance ${referenceNumber} ${action}`;
-    const text = [
-        `Hello ${name || "Officer"},`,
-        "",
-        `The grievance ${referenceNumber}${title ? ` — ${title}` : ""} was ${action} to officer ${officerId}.`,
-        remarks ? `Remarks: ${remarks}` : null,
-        "",
-        "Sign in to the Officer portal to view your assigned work.",
-        "",
-        "Grievance Management System",
-    ].filter(Boolean).join("\n");
-    const html = `
-        <p>Hello ${escapeHtml(name || "Officer")},</p>
-        <p>The grievance <strong>${escapeHtml(referenceNumber)}</strong>${title ? ` — ${escapeHtml(title)}` : ""} was ${escapeHtml(action)} to officer <strong>${escapeHtml(officerId)}</strong>.</p>
-        ${remarks ? `<p><strong>Remarks:</strong> ${escapeHtml(remarks)}</p>` : ""}
-        <p>Sign in to the Officer portal to view your assigned work.</p>
-    `;
-    return sendEmail({ to: email, subject, text, html });
-};
-
 const sendEmailChangeVerificationEmail = async ({ email, name, verifyUrl }) => {
     const subject = "Confirm your new email address";
     const text = [
@@ -271,8 +223,6 @@ module.exports = {
     sendPasswordResetEmail,
     sendVerificationEmail,
     sendAdminLoginOtpEmail,
-    sendOfficerAccountEmail,
-    sendOfficerAssignmentEmail,
     sendEmailChangeVerificationEmail,
     sendEmailChangedNoticeEmail,
 };

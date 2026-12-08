@@ -10,7 +10,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node tests/redirect.test.js && node tests/api-client.test.mjs && node tests/audit-logs.test.js && node tests/announcements.test.js && node tests/department-form.test.js && node tests/officer-form.test.js && node tests/officer-work.test.js && node tests/escalation-form.test.js && node tests/citizen-flow.test.mjs"
+    "lint": "eslint src tests",
+    "lint:fix": "eslint src tests --fix",
+    "test": "node tests/redirect.test.js && node tests/api-client.test.mjs && node tests/audit-logs.test.js && node tests/announcements.test.js && node tests/department-form.test.js && node tests/escalation-form.test.js && node tests/citizen-flow.test.mjs"
   },
   "dependencies": {
     "@fontsource/roboto": "^5.3.0",
@@ -20,7 +22,12 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@vitejs/plugin-react": "^6.3.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
     "vite": "^8.3.8"
   }
 }

@@ -26,36 +26,6 @@ const publicUser = (user) => ({
     updatedAt: user.updatedAt,
 });
 
-const listUsers = async (req, res, next) => {
-    try {
-        const filter = {};
-        if (req.query.role) {
-            if (!["citizen", "manager", "admin"].includes(req.query.role)) {
-                return res.status(400).json({ message: "Invalid user role." });
-            }
-            filter.role = req.query.role;
-        }
-        if (req.query.search) {
-            const escapedSearch = safeSearch(req.query.search);
-            filter.$or = [
-                { name: { $regex: escapedSearch, $options: "i" } },
-                { email: { $regex: escapedSearch, $options: "i" } },
-            ];
-        }
-        const pagination = getPagination(req.query);
-        const total = await User.countDocuments(filter);
-        const users = await User.find(filter)
-            .select("-password")
-            .populate("departmentId", "name isActive")
-            .sort({ createdAt: -1 })
-            .skip(pagination.skip)
-            .limit(pagination.limit);
-        return res.json({ users, pagination: paginationMeta(pagination, total) });
-    } catch (error) {
-        return next(error);
-    }
-};
-
 const getDepartmentSummary = async () => {
     const departments = await Department.find({}).sort({ name: 1 }).lean();
     if (!departments.length) return [];
@@ -287,150 +257,6 @@ const listManagers = async (req, res, next) => {
     }
 };
 
-const createUser = async (req, res, next) => {
-    try {
-        const { name, email, password, role, departmentId, contactNumber, isActive } = req.body || {};
-        const normalizedName = typeof name === "string" ? name.trim() : "";
-        const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
-        if (!normalizedName || !normalizedEmail || typeof password !== "string") {
-            return res.status(400).json({ message: "name, email, and password are required." });
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-            return res.status(400).json({ message: "A valid email address is required." });
-        }
-        const passwordError = passwordPolicyError(password);
-        if (passwordError) {
-            return res.status(400).json({ message: passwordError });
-        }
-        if (!["admin", "manager"].includes(role)) {
-            return res.status(400).json({ message: "Admin-created users must have the admin or manager role." });
-        }
-        if (role === "manager" && (!departmentId || !(await Department.exists({ _id: departmentId, isActive: true })))) {
-            return res.status(400).json({ message: "An active department is required for a manager." });
-        }
-        if (contactNumber && !CONTACT_NUMBER_PATTERN.test(contactNumber.trim())) {
-            return res.status(400).json({ message: "Enter a valid work contact number." });
-        }
-        if (isActive !== undefined && typeof isActive !== "boolean") {
-            return res.status(400).json({ message: "Account status must be active or inactive." });
-        }
-
-        const user = await User.create({
-            name: normalizedName,
-            email: normalizedEmail,
-            password: await bcrypt.hash(password, 12),
-            role,
-            contactNumber: typeof contactNumber === "string" && contactNumber.trim() ? contactNumber.trim() : undefined,
-            isActive: isActive !== false,
-            departmentId: role === "manager" ? departmentId : undefined,
-        });
-        await recordAudit(req, {
-            event: "user_created",
-            targetType: "User",
-            targetId: user._id,
-            details: `Created ${role} account ${user.email}`,
-        });
-        return res.status(201).json({ user: publicUser(user) });
-    } catch (error) {
-        return next(error);
-    }
-};
-
-const updateUser = async (req, res, next) => {
-    try {
-        const user = await User.findById(req.params.id);
-        if (!user) {
-            return res.status(404).json({ message: "User not found." });
-        }
-        if (String(user._id) === String(req.user._id)) {
-            if (req.body?.role !== undefined || req.body?.isActive !== undefined) {
-                return res.status(400).json({ message: "You cannot change your own role or account status." });
-            }
-        }
-        const updates = req.body || {};
-        let invalidateSessions = false;
-        let accountStatusChange = null; // "activated" | "deactivated" when isActive really changes
-        if (updates.email !== undefined) {
-            if (typeof updates.email !== "string" || !EMAIL_PATTERN.test(updates.email.trim())) {
-                return res.status(400).json({ message: "Enter a valid account email address." });
-            }
-            const normalizedEmail = updates.email.trim().toLowerCase();
-            if (await User.exists({ email: normalizedEmail, _id: { $ne: user._id } })) {
-                return res.status(409).json({ message: "An account with this email already exists.", code: "EMAIL_EXISTS" });
-            }
-            user.email = normalizedEmail;
-        }
-        if (updates.password !== undefined) {
-            if (typeof updates.password !== "string") {
-                return res.status(400).json({ message: "Password must be text." });
-            }
-            const passwordError = passwordPolicyError(updates.password);
-            if (passwordError) return res.status(400).json({ message: passwordError });
-            user.password = await bcrypt.hash(updates.password, 12);
-            invalidateSessions = true;
-        }
-        if (updates.role !== undefined) {
-            if (!["citizen", "manager", "admin"].includes(updates.role)) {
-                return res.status(400).json({ message: "Invalid user role." });
-            }
-            if (user.role !== updates.role) invalidateSessions = true;
-            user.role = updates.role;
-        }
-        if (updates.name !== undefined) user.name = updates.name;
-        if (updates.contactNumber !== undefined) {
-            if (typeof updates.contactNumber !== "string" && updates.contactNumber !== null) {
-                return res.status(400).json({ message: "Work contact number must be text." });
-            }
-            const contactNumber = typeof updates.contactNumber === "string" ? updates.contactNumber.trim() : "";
-            if (contactNumber && !CONTACT_NUMBER_PATTERN.test(contactNumber)) {
-                return res.status(400).json({ message: "Enter a valid work contact number." });
-            }
-            user.contactNumber = contactNumber || undefined;
-        }
-        if (updates.isActive !== undefined) {
-            if (typeof updates.isActive !== "boolean") {
-                return res.status(400).json({ message: "Account status must be active or inactive." });
-            }
-            if ((user.isActive !== false) !== updates.isActive) {
-                invalidateSessions = true;
-                accountStatusChange = updates.isActive ? "activated" : "deactivated";
-            }
-            user.isActive = updates.isActive;
-        }
-        if (updates.departmentId !== undefined) {
-            if (updates.departmentId && !(await Department.exists({ _id: updates.departmentId, isActive: true }))) {
-                return res.status(400).json({ message: "Department is not active or does not exist." });
-            }
-            user.departmentId = updates.departmentId || undefined;
-        }
-        if (user.role === "manager" && !user.departmentId) {
-            return res.status(400).json({ message: "A manager must be assigned to an active department." });
-        }
-        if (user.role !== "manager") user.departmentId = undefined;
-        if (invalidateSessions) user.tokenVersion = (user.tokenVersion || 0) + 1;
-        await user.save();
-        // Field NAMES only: values (and passwords) never go into the log.
-        const changed = ["role", "name", "email", "password", "contactNumber", "isActive", "departmentId"].filter((field) => updates[field] !== undefined);
-        await recordAudit(req, {
-            event: "user_updated",
-            targetType: "User",
-            targetId: user._id,
-            details: `Updated ${user.email}: ${changed.join(", ") || "no fields"}`,
-        });
-        if (accountStatusChange) {
-            await recordAudit(req, {
-                event: "user_status_changed",
-                targetType: "User",
-                targetId: user._id,
-                details: `Account ${accountStatusChange}: ${user.email} (${user.role})`,
-            });
-        }
-        return res.json({ user: publicUser(user) });
-    } catch (error) {
-        return next(error);
-    }
-};
-
 const createManager = async (req, res, next) => {
     try {
         const { name, email, password, departmentId, contactNumber, isActive } = req.body || {};
@@ -609,43 +435,11 @@ const bulkUpdateManagerStatus = async (req, res, next) => {
     }
 };
 
-const bulkUpdateUserStatus = async (req, res, next) => {
-    try {
-        const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
-        const isActive = req.body?.isActive;
-        if (!ids.length) return res.status(400).json({ message: "Select at least one account." });
-        if (typeof isActive !== "boolean") return res.status(400).json({ message: "Account status must be active or inactive." });
-        if (ids.length > 100 || ids.some((id) => !OBJECT_ID_PATTERN.test(String(id)))) {
-            return res.status(400).json({ message: "Invalid account selection." });
-        }
-        // An administrator cannot deactivate or reactivate their own account through a bulk operation.
-        const accounts = await User.find({ _id: { $in: ids, $ne: req.user._id } });
-        for (const account of accounts) {
-            if ((account.isActive !== false) === isActive) continue;
-            account.isActive = isActive;
-            account.tokenVersion = (account.tokenVersion || 0) + 1;
-            await account.save();
-        }
-        await recordAudit(req, {
-            event: "user_status_changed",
-            targetType: "User",
-            details: `Bulk ${isActive ? "activated" : "deactivated"} ${accounts.length} account(s)`,
-        });
-        return res.json({ updated: accounts.length });
-    } catch (error) {
-        return next(error);
-    }
-};
-
 module.exports = {
-    listUsers,
-    createUser,
-    updateUser,
     listManagers,
     createManager,
     updateManager,
     bulkUpdateManagerStatus,
-    bulkUpdateUserStatus,
     listAdminDepartments,
     getAdminDepartment,
     getDashboard,

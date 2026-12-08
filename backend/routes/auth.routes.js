@@ -19,7 +19,6 @@ const {
     getCaptcha,
     adminLogin,
     managerLogin,
-    officerLogin,
     verifyEmailCode,
     resendVerification,
     verifyAdminLoginOtp,
@@ -41,7 +40,6 @@ router.post("/admin-login", adminLogin);
 router.post("/admin-login/verify-otp", verifyAdminLoginOtp);
 router.post("/admin-login/resend-otp", resendAdminLoginOtp);
 router.post("/manager-login", managerLogin);
-router.post("/officer-login", officerLogin);
 router.get("/me", authenticate, getMe);
 router.patch("/me", authenticate, requireRole("citizen"), updateCitizenProfile);
 router.post("/me/email-change", authenticate, requireRole("citizen"), requestEmailChange);

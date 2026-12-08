@@ -6,7 +6,7 @@
 - Install backend dependencies with `npm ci`, not an ad-hoc `npm install`, for a clean environment.
 - Run `npm run test:admin` inside `backend/` for the sequential admin/backend suites. These suites share MongoDB test data and must not run concurrently.
 
-React (Vite) frontend for the CMS project. Current modules include citizen registration/login, submission, tracking and notifications; admin grievance, department, manager, officer, reports, announcements, contact-inbox and activity-log modules; and department-manager grievance, officer-assignment, escalation and report modules.
+React (Vite) frontend for the CMS project. Current modules include citizen registration/login, submission, tracking and notifications; admin grievance, department, manager, reports, announcements, contact-inbox and activity-log modules; and department-manager grievance, escalation and report modules.
 
 ## Run it
 
@@ -59,7 +59,7 @@ src/
 - The pending OTP challenge ID and its safe navigation metadata are kept in tab-scoped `sessionStorage`, so refreshing the verification page does not lose the challenge.
 - Admins sign in with their **email**. The User model has no separate Admin ID field (`SUPPORTS_ADMIN_ID_LOGIN` in `config/auth.config.js`).
 - The dashboard provides grievance totals, department workload, recent activity, urgent alerts, reports, grievance assignment,
-  department/manager/officer management, announcements, contact-message inbox and activity logs. The age indicator is not an
+  department/manager management, announcements, contact-message inbox and activity logs. The age indicator is not an
   approved SLA. Manager password changes invalidate existing manager sessions.
 - "Forgot Password?" links to `/forgot-password`. The backend awaits reset-email delivery, removes a newly issued token if delivery fails, and keeps responses generic to prevent account enumeration.
 
@@ -77,7 +77,7 @@ src/
 
 ## Department Manager Login notes
 
-- Routes: `/manager/login`, `/manager/dashboard`, department grievance management, progress monitoring, officer work distribution,
+- Routes: `/manager/login`, `/manager/dashboard`, department grievance management, progress monitoring,
   escalation records and department reports (`roles={["manager"]}`).
 - `components/auth/StaffLoginPage.jsx` is the shared page behind both staff logins; `pages/AdminLogin.jsx` and
   `pages/ManagerLogin.jsx` are thin wrappers that pass wording, role and endpoint.

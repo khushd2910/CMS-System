@@ -62,7 +62,7 @@ export default function NewGrievanceDescriptionMedia() {
     expectedResolution: useRef(null), evidenceDescription: useRef(null), files: useRef(null),
   };
   // Evidence is kept only in memory. A saved count lets the page explain when files were lost on reload.
-  const [lostFiles, setLostFiles] = useState(() => (saved.attachmentCount || 0) > 0 && getPendingFiles(user?.id).length === 0);
+  const [lostFiles] = useState(() => (saved.attachmentCount || 0) > 0 && getPendingFiles(user?.id).length === 0);
 
   // The waiting files are read synchronously from memory in the useState above, BEFORE the save effect below can run,
   // so there is nothing to restore later and no way for an empty first render to overwrite them.

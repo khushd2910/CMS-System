@@ -63,14 +63,18 @@ const check = async (name, fn) => {
     console.log("Roles");
     await check("officer role no longer exists", async () => {
         await assert.rejects(User.create({ name: "X", email: "o@t.in", password: "x", role: "officer" }), /not a valid enum value|validation/i);
-        const r = await call("POST", "/api/admin/users", T.admin, { name: "O", email: "o2@t.in", password: "Passw0rd!", role: "officer" });
-        assert.equal(r.status, 400);
+    });
+    await check("admin user-account management endpoints are removed", async () => {
+        assert.equal((await call("GET", "/api/admin/users", T.admin)).status, 404);
+        assert.equal((await call("POST", "/api/admin/users", T.admin, { name: "O", email: "o2@t.in", password: "Passw0rd!", role: "admin" })).status, 404);
+        assert.equal((await call("PATCH", "/api/admin/users/bulk-status", T.admin, { ids: [], isActive: false })).status, 404);
+        assert.equal((await call("PATCH", "/api/admin/users/some-id", T.admin, { name: "Renamed" })).status, 404);
     });
     await check("admin can create a manager only with a department", async () => {
-        assert.equal((await call("POST", "/api/admin/users", T.admin, { name: "M", email: "m3@t.in", password: "Passw0rd!", role: "manager" })).status, 400);
-        const ok = await call("POST", "/api/admin/users", T.admin, { name: "M", email: "m3@t.in", password: "Passw0rd!", role: "manager", departmentId: String(water._id) });
+        assert.equal((await call("POST", "/api/admin/managers", T.admin, { name: "New Manager", email: "m3@t.in", password: "Passw0rd!" })).status, 400);
+        const ok = await call("POST", "/api/admin/managers", T.admin, { name: "New Manager", email: "m3@t.in", password: "Passw0rd!", departmentId: String(water._id) });
         assert.equal(ok.status, 201);
-        assert.equal(ok.body.user.role, "manager");
+        assert.equal(ok.body.manager.role, "manager");
     });
 
     console.log("Creating grievances (priority fix)");

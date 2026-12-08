@@ -235,13 +235,6 @@ const ist = (text) => new Date(`${text}+05:30`);
         assert.equal(body.monthly[1].received, 3);
     });
 
-    console.log("Officer section");
-    await check("no officer data is produced; section is marked pending approval", async () => {
-        const { body } = await getJson("/api/admin/reports", T.admin);
-        assert.equal(body.officerSummary.available, false);
-        assert.match(body.officerSummary.reason, /approval/i);
-        assert.equal(JSON.stringify(body).includes("officers"), false);
-    });
 
     console.log("CSV export");
     await check("CSV has the reporting columns, real rows, and respects the date range", async () => {

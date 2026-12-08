@@ -12,12 +12,6 @@ const queryString = (params = {}) => {
 
 export const adminService = {
   dashboard: (signal) => request("/admin/dashboard", { auth: true, signal }),
-  users: (params) => request(`/admin/users${queryString(params)}`, { auth: true }),
-  createUser: (payload) => request("/admin/users", { method: "POST", auth: true, body: payload }),
-  updateUser: (id, payload) => request(`/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", auth: true, body: payload }),
-  bulkUpdateUserStatus: (ids, isActive) => request("/admin/users/bulk-status", {
-    method: "PATCH", auth: true, body: { ids, isActive },
-  }),
   departments: (params) => request(`/admin/departments${queryString(params)}`, { auth: true }),
   department: (id) => request(`/admin/departments/${encodeURIComponent(id)}`, { auth: true }),
   allDepartments: async (params = {}) => {
@@ -58,26 +52,6 @@ export const adminService = {
       } while (page <= totalPages);
       columns = ["Name", "Email", "Contact Number", "Department", "Status"];
       rows = items.map((item) => [item.name, item.email, item.contactNumber, item.departmentId?.name, item.isActive === false ? "Inactive" : "Active"]);
-    } else if (kind === "officers") {
-      const items = [];
-      do {
-        const result = await adminService.officers({ page, limit: 100 });
-        items.push(...(result.officers || []));
-        totalPages = result.pagination?.totalPages || 1;
-        page += 1;
-      } while (page <= totalPages);
-      columns = ["Officer ID", "Name", "Email", "Contact Number", "Department", "Designation", "Status", "Active Assignments"];
-      rows = items.map((item) => [item.officerId, item.name, item.email, item.contactNumber, item.departmentId?.name, item.designation, item.status, item.activeAssignmentCount || 0]);
-    } else if (kind === "users") {
-      const items = [];
-      do {
-        const result = await adminService.users({ page, limit: 100 });
-        items.push(...(result.users || []));
-        totalPages = result.pagination?.totalPages || 1;
-        page += 1;
-      } while (page <= totalPages);
-      columns = ["Name", "Email", "Role", "Status"];
-      rows = items.map((item) => [item.name, item.email, item.role, item.isActive === false ? "Inactive" : "Active"]);
     } else if (kind === "grievances") {
       const items = [];
       do {
@@ -103,17 +77,6 @@ export const adminService = {
     request(`/admin/managers/${encodeURIComponent(id)}`, { method: "PATCH", auth: true, body: payload }),
   bulkUpdateManagerStatus: (ids, isActive) => request("/admin/managers/bulk-status", {
     method: "PATCH", auth: true, body: { ids, isActive },
-  }),
-  // Officer Management (staff directory; officers are records, not login accounts).
-  officers: (params) => request(`/admin/officers${queryString(params)}`, { auth: true }),
-  officer: (id) => request(`/admin/officers/${encodeURIComponent(id)}`, { auth: true }),
-  createOfficer: (payload) => request("/admin/officers", { method: "POST", auth: true, body: payload }),
-  updateOfficer: (id, payload) =>
-    request(`/admin/officers/${encodeURIComponent(id)}`, { method: "PATCH", auth: true, body: payload }),
-  updateOfficerStatus: (id, status) =>
-    request(`/admin/officers/${encodeURIComponent(id)}/status`, { method: "PATCH", auth: true, body: { status } }),
-  bulkUpdateOfficerStatus: (ids, status) => request("/admin/officers/bulk-status", {
-    method: "PATCH", auth: true, body: { ids, status },
   }),
   grievances: (params) => request(`/grievances${queryString(params)}`, { auth: true }),
   // One grievance with its full history and the status changes this admin may make right now.

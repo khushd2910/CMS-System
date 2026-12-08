@@ -1,5 +1,10 @@
 {
-  "dependencies": {
-    "cloudinary": "^2.11.0"
+  "private": true,
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix frontend test && npm --prefix backend run test:all",
+    "lint": "npm --prefix frontend run lint"
   }
 }

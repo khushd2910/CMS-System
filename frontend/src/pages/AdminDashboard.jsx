@@ -13,7 +13,6 @@ import {
   LogOut,
   Megaphone,
   MessageSquareText,
-  UserCheck,
   ScrollText,
   Users,
   RotateCcw,
@@ -27,9 +26,7 @@ const AdminContactMessages = lazy(() => import("./admin/AdminContactMessages"));
 const AdminDepartments = lazy(() => import("./admin/AdminDepartments"));
 const AdminGrievances = lazy(() => import("./admin/AdminGrievances"));
 const AdminManagers = lazy(() => import("./admin/AdminManagers"));
-const AdminOfficers = lazy(() => import("./admin/AdminOfficers"));
 const AdminReports = lazy(() => import("./admin/AdminReports"));
-const AdminUsers = lazy(() => import("./admin/AdminUsers"));
 import { useAuth } from "../context/AuthContext";
 import { adminService } from "../services/adminService";
 
@@ -38,8 +35,6 @@ const SECTIONS = [
   { id: "grievances", label: "Grievances", icon: ClipboardList },
   { id: "departments", label: "Department Management", icon: Building2 },
   { id: "managers", label: "Department Managers", icon: Users },
-  { id: "users", label: "User Accounts", icon: Users },
-  { id: "officers", label: "Officer Management", icon: UserCheck },
   { id: "reports", label: "Reports", icon: BarChart3 },
   { id: "announcements", label: "Announcements", icon: Megaphone },
   { id: "contact-messages", label: "Contact Messages", icon: MessageSquareText },
@@ -329,8 +324,6 @@ export default function AdminDashboard() {
             )}
             {activeSection === "departments" && <AdminDepartments />}
             {activeSection === "managers" && <AdminManagers />}
-            {activeSection === "users" && <AdminUsers />}
-            {activeSection === "officers" && <AdminOfficers />}
             {activeSection === "reports" && <AdminReports />}
             {activeSection === "announcements" && <AdminAnnouncements />}
             {activeSection === "contact-messages" && <AdminContactMessages />}

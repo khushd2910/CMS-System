@@ -32,7 +32,6 @@ const publicUser = (user) => ({
     name: user.name,
     email: user.email,
     departmentId: user.departmentId,
-    officerId: user.officerId,
 });
 
 const createToken = (user) =>
@@ -1408,11 +1407,10 @@ const resendAdminLoginOtp = async (req, res, next) => {
 
 const adminLogin = createStaffLogin("admin", "Invalid Admin ID or Password.");
 const managerLogin = createStaffLogin("manager", "Invalid Manager ID or Password.");
-const officerLogin = createStaffLogin("officer", "Invalid officer email or password.");
 
 module.exports = {
     register, login, getMe, logout, forgotPassword, forgotStaffPassword, resetPassword, resetStaffPassword,
-    getCaptcha, adminLogin, managerLogin, officerLogin, updateCitizenProfile,
+    getCaptcha, adminLogin, managerLogin, updateCitizenProfile,
     verifyEmailCode, resendVerification, verifyAdminLoginOtp, resendAdminLoginOtp,
     requestEmailChange, verifyEmailChange, changePassword,
 };

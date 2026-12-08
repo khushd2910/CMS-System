@@ -1,9 +1,51 @@
 const buckets = new Map();
 const MAX_BUCKETS = 100000;
+let redis = null;
+let redisWarningShown = false;
 
-const makeRateLimiter = ({ windowMs, max, key }) => (req, res, next) => {
+const getRedis = () => {
+    if (!process.env.REDIS_URL) return null;
+    if (!redis) {
+        const Redis = require("ioredis");
+        redis = new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
+        redis.on("error", () => {
+            if (!redisWarningShown) {
+                console.error("[security] Redis unavailable; falling back to process-local rate-limit state.");
+                redisWarningShown = true;
+            }
+        });
+    }
+    return redis;
+};
+
+const makeRateLimiter = ({ windowMs, max, key }) => async (req, res, next) => {
     const now = Date.now();
     const bucketKey = key(req);
+    const redisClient = getRedis();
+    if (redisClient) {
+        try {
+            if (redisClient.status === "wait") await redisClient.connect();
+            const redisKey = `cms:rate:${bucketKey}`;
+            const count = await redisClient.incr(redisKey);
+            if (count === 1) await redisClient.pexpire(redisKey, windowMs);
+            const ttlMs = await redisClient.pttl(redisKey);
+            if (count > max) {
+                const retryAfter = Math.max(1, Math.ceil(ttlMs / 1000));
+                res.set("Retry-After", String(retryAfter));
+                return res.status(429).json({
+                    message: "Too many requests. Please try again later.",
+                    retryAfterSeconds: retryAfter,
+                });
+            }
+            return next();
+        } catch (error) {
+            if (!redisWarningShown) {
+                console.error("[security] Redis unavailable; falling back to process-local rate-limit state.");
+                redisWarningShown = true;
+            }
+        }
+    }
+
     const current = buckets.get(bucketKey);
     if (!current || current.expiresAt <= now) {
         if (buckets.size >= MAX_BUCKETS) {
@@ -29,6 +71,7 @@ setInterval(() => {
 const requestKey = (prefix) => (req) => `${prefix}:${req.user?._id || req.ip || req.socket?.remoteAddress || "unknown"}`;
 
 module.exports = {
+    globalApiLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 300, key: requestKey("global-api") }),
     grievanceCreateLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("grievance-create") }),
     // CSV exports of the audit trail are bulk reads: a few per quarter hour is plenty for a person.
     auditExportLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("audit-export") }),

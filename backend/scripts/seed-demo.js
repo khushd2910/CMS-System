@@ -10,10 +10,7 @@ const {
     Notification,
     Announcement,
     AuditLog,
-    Officer,
-    OfficerAssignment,
     Escalation,
-    Counter,
     ContactMessage,
 } = require("../models");
 
@@ -147,56 +144,10 @@ async function seedDemo() {
         citizens.push(user);
     }
 
-    // 3. Officers (20) + Counter
-    const officerSpecs = [
-        { officerId: "OFF-001", name: "Neha Sharma", email: "neha.sharma@cms.local", contactNumber: "+91 98251 20001", dept: "WATER", designation: "Junior Engineer", status: "active" },
-        { officerId: "OFF-002", name: "Amit Singh", email: "amit.singh@cms.local", contactNumber: "+91 98251 20002", dept: "WATER", designation: "Field Inspector", status: "active" },
-        { officerId: "OFF-003", name: "Deepak Chauhan", email: "deepak.chauhan@cms.local", contactNumber: "+91 98251 20003", dept: "WATER", designation: "Pipeline Supervisor", status: "inactive" },
-        { officerId: "OFF-004", name: "Rakesh Kumar", email: "rakesh.kumar@cms.local", contactNumber: "+91 98251 20004", dept: "PWD", designation: "Assistant Engineer", status: "active" },
-        { officerId: "OFF-005", name: "Anjali Mehta", email: "anjali.mehta@cms.local", contactNumber: "+91 98251 20005", dept: "PWD", designation: "Road Inspector", status: "active" },
-        { officerId: "OFF-006", name: "Pooja Verma", email: "pooja.verma@cms.local", contactNumber: "+91 98251 20006", dept: "ELECTRICITY", designation: "Electrical Supervisor", status: "active" },
-        { officerId: "OFF-007", name: "Suresh Nair", email: "suresh.nair@cms.local", contactNumber: "+91 98251 20007", dept: "ELECTRICITY", designation: "Line Technician", status: "active" },
-        { officerId: "OFF-008", name: "Farhan Shaikh", email: "farhan.shaikh@cms.local", contactNumber: "+91 98251 20008", dept: "SANITATION", designation: "Sanitation Inspector", status: "active" },
-        { officerId: "OFF-009", name: "Ritika Deshpande", email: "ritika.deshpande@cms.local", contactNumber: "+91 98251 20009", dept: "WATER", designation: "Water Quality Analyst", status: "active" },
-        { officerId: "OFF-010", name: "Gaurav Bhatt", email: "gaurav.bhatt@cms.local", contactNumber: "+91 98251 20010", dept: "WATER", designation: "Senior Valve Technician", status: "active" },
-        { officerId: "OFF-011", name: "Prakash Solanki", email: "prakash.solanki@cms.local", contactNumber: "+91 98251 20011", dept: "PWD", designation: "Drainage Engineer", status: "active" },
-        { officerId: "OFF-012", name: "Nisha Rathore", email: "nisha.rathore@cms.local", contactNumber: "+91 98251 20012", dept: "PWD", designation: "Civil Supervisor", status: "inactive" },
-        { officerId: "OFF-013", name: "Tarun Gill", email: "tarun.gill@cms.local", contactNumber: "+91 98251 20013", dept: "ELECTRICITY", designation: "Substation Officer", status: "active" },
-        { officerId: "OFF-014", name: "Bhavna Parmar", email: "bhavna.parmar@cms.local", contactNumber: "+91 98251 20014", dept: "SANITATION", designation: "Zone Sanitary Officer", status: "active" },
-        { officerId: "OFF-015", name: "Imran Qureshi", email: "imran.qureshi@cms.local", contactNumber: "+91 98251 20015", dept: "SANITATION", designation: "Waste Fleet Supervisor", status: "active" },
-        { officerId: "OFF-016", name: "Kiran Gokhale", email: "kiran.gokhale@cms.local", contactNumber: "+91 98251 20016", dept: "TRANSPORT", designation: "Depot Operations Officer", status: "active" },
-        { officerId: "OFF-017", name: "Snehal Joshi", email: "snehal.joshi@cms.local", contactNumber: "+91 98251 20017", dept: "TRANSPORT", designation: "Route Inspector", status: "active" },
-        { officerId: "OFF-018", name: "Dr. Alok Sinha", email: "alok.sinha@cms.local", contactNumber: "+91 98251 20018", dept: "HEALTH", designation: "Medical Officer", status: "active" },
-        { officerId: "OFF-019", name: "Rashmi Hegde", email: "rashmi.hegde@cms.local", contactNumber: "+91 98251 20019", dept: "HEALTH", designation: "Vector Control Inspector", status: "active" },
-        { officerId: "OFF-020", name: "Yogesh Yadav", email: "yogesh.yadav@cms.local", contactNumber: "+91 98251 20020", dept: "WATER", designation: "Assistant Pipeline Engineer", status: "active" },
-    ];
-    const officerMap = {};
-    for (const o of officerSpecs) {
-        const doc = await Officer.findOneAndUpdate(
-            { officerId: o.officerId },
-            {
-                $setOnInsert: {
-                    officerId: o.officerId,
-                    name: o.name,
-                    email: o.email,
-                    contactNumber: o.contactNumber,
-                    departmentId: deptMap[o.dept]._id,
-                    designation: o.designation,
-                    status: o.status,
-                },
-            },
-            { returnDocument: "after", upsert: true, runValidators: true }
-        );
-        officerMap[o.officerId] = doc;
-    }
-    const currentCounter = await Counter.findById("officer");
-    if (!currentCounter || currentCounter.seq < 20) {
-        await Counter.findByIdAndUpdate("officer", { $set: { seq: 20 } }, { upsert: true });
-    }
 
     // 4. Grievances (90 across 6 months, all statuses, priorities, and departments)
     const templates = [
-        { dept: "WATER", category: "Water Supply", sub: "No Water Supply", nature: "Non-Availability of Government Service", officers: ["OFF-001", "OFF-002", "OFF-009", "OFF-010", "OFF-020"], titles: [
+        { dept: "WATER", category: "Water Supply", sub: "No Water Supply", nature: "Non-Availability of Government Service", titles: [
             "No drinking water supply for 4 consecutive days",
             "Main pipeline leakage flooding residential lane",
             "Low water pressure during morning supply hours",
@@ -206,7 +157,7 @@ async function seedDemo() {
             "Water meter replacement pending after application",
             "Burst distribution pipe wasting potable water",
         ]},
-        { dept: "PWD", category: "Roads and Infrastructure", sub: "Potholes", nature: "Infrastructure Problem", officers: ["OFF-004", "OFF-005", "OFF-011"], titles: [
+        { dept: "PWD", category: "Roads and Infrastructure", sub: "Potholes", nature: "Infrastructure Problem", titles: [
             "Deep potholes on arterial road causing traffic hazard",
             "Stormwater drain cover missing near school gate",
             "Broken footpath tiles along commercial street",
@@ -214,26 +165,26 @@ async function seedDemo() {
             "Incomplete road resurfacing left with loose gravel",
             "Damaged speed breaker without reflective paint",
         ]},
-        { dept: "ELECTRICITY", category: "Electricity", sub: "Streetlight Not Working", nature: "Public Safety Concern", officers: ["OFF-006", "OFF-007", "OFF-013"], titles: [
+        { dept: "ELECTRICITY", category: "Electricity", sub: "Streetlight Not Working", nature: "Public Safety Concern", titles: [
             "Streetlights not working on Station Main Road",
             "Frequent voltage fluctuations damaging home appliances",
             "Leaning electricity pole near community park",
             "Sparking distribution box on residential corner",
             "Unscheduled evening power outages in Ward 7",
         ]},
-        { dept: "SANITATION", category: "Sanitation and Waste Management", sub: "Garbage Collection Issues", nature: "Poor Quality of Service", officers: ["OFF-008", "OFF-014", "OFF-015"], titles: [
+        { dept: "SANITATION", category: "Sanitation and Waste Management", sub: "Garbage Collection Issues", nature: "Poor Quality of Service", titles: [
             "Irregular door-to-door garbage collection in lane 4",
             "Overflowing community dustbin near market chowk",
             "Open sewer drain emitting foul odour near clinic",
             "Accumulated construction debris blocking alleyway",
             "Public toilet maintenance required at bus stand",
         ]},
-        { dept: "TRANSPORT", category: "Transportation", sub: "Public Bus Services", nature: "Delay in Government Service", officers: ["OFF-016", "OFF-017"], titles: [
+        { dept: "TRANSPORT", category: "Transportation", sub: "Public Bus Services", nature: "Delay in Government Service", titles: [
             "Frequent cancellation of morning bus on Route 14",
             "Damaged bus shelter roof at Central Chowk",
             "Traffic signal timing malfunction at Ring Road",
         ]},
-        { dept: "HEALTH", category: "Public Health", sub: "Disease Prevention Services", nature: "Public Safety Concern", officers: ["OFF-018", "OFF-019"], titles: [
+        { dept: "HEALTH", category: "Public Health", sub: "Disease Prevention Services", nature: "Public Safety Concern", titles: [
             "Mosquito fogging requested in stagnant water zone",
             "Medicine stock-out at Ward Primary Health Centre",
             "Unhygienic stagnant pool near vegetable market",
@@ -267,10 +218,6 @@ async function seedDemo() {
         const isUnassignedToDept = status === "submitted" || status === "rejected";
         const deptCode = isUnassignedToDept ? null : tmpl.dept;
         const reqDeptCode = tmpl.dept;
-        const officerId =
-            deptCode && ["assigned", "in_progress", "resolved", "closed"].includes(status)
-                ? tmpl.officers[(i - 1) % tmpl.officers.length]
-                : null;
         const escalate = Boolean(deptCode && ["assigned", "in_progress"].includes(status) && priority === "urgent" && i % 3 === 1);
 
         grievanceSpecs.push({
@@ -286,10 +233,7 @@ async function seedDemo() {
             priority,
             createdDaysAgo,
             resolvedDaysAgo,
-            officerId,
             escalate,
-            reassignDemo: i === 1 || i === 4 || i === 33,
-            altOfficerId: tmpl.officers[(i) % tmpl.officers.length],
         });
     }
 
@@ -380,7 +324,7 @@ async function seedDemo() {
                 newStatus: "in_progress",
                 changedBy: deptManager._id,
                 action: "status_changed",
-                remarks: "Field inspection started by departmental officer.",
+                remarks: "Department manager started handling the grievance.",
                 createdAt: new Date(createdAt.getTime() + 4 * 3600 * 1000),
             });
         }
@@ -423,49 +367,6 @@ async function seedDemo() {
 
         await StatusHistory.insertMany(historyDocs);
 
-        if (g.officerId && deptObj && deptManager) {
-            const officer = officerMap[g.officerId];
-            if (g.reassignDemo && g.altOfficerId !== g.officerId) {
-                const prevOfficer = officerMap[g.altOfficerId];
-                const first = await OfficerAssignment.create({
-                    grievanceId: grievance._id,
-                    officerId: prevOfficer._id,
-                    departmentId: deptObj._id,
-                    assignedBy: deptManager._id,
-                    type: "assigned",
-                    remarks: "Initial field inspection assignment.",
-                    assignedAt: new Date(createdAt.getTime() + 5000 * 1000),
-                    isCurrent: false,
-                    endedAt: new Date(createdAt.getTime() + 9000 * 1000),
-                    endedBy: deptManager._id,
-                    endReason: "reassigned",
-                });
-                await OfficerAssignment.create({
-                    grievanceId: grievance._id,
-                    officerId: officer._id,
-                    departmentId: deptObj._id,
-                    assignedBy: deptManager._id,
-                    type: "reassigned",
-                    remarks: "Reassigned for faster field resolution.",
-                    previousAssignmentId: first._id,
-                    previousOfficerId: prevOfficer._id,
-                    assignedAt: new Date(createdAt.getTime() + 9000 * 1000),
-                    isCurrent: true,
-                });
-            } else {
-                await OfficerAssignment.create({
-                    grievanceId: grievance._id,
-                    officerId: officer._id,
-                    departmentId: deptObj._id,
-                    assignedBy: deptManager._id,
-                    type: "assigned",
-                    remarks: "Assigned for field inspection and resolution.",
-                    assignedAt: new Date(createdAt.getTime() + 5000 * 1000),
-                    isCurrent: true,
-                });
-            }
-        }
-
         if (g.escalate && deptObj && deptManager) {
             await Escalation.create({
                 grievanceId: grievance._id,
@@ -474,7 +375,6 @@ async function seedDemo() {
                 remarks: "High public impact; escalated for priority departmental attention.",
                 statusAtEscalation: g.status,
                 priorityAtEscalation: g.priority,
-                officerAtEscalationId: g.officerId ? officerMap[g.officerId]._id : undefined,
                 createdAt: new Date(createdAt.getTime() + 24 * 3600 * 1000),
             });
         }

@@ -35,8 +35,6 @@ export const authService = {
   // -> same shape as login. Department managers only; needs a valid CAPTCHA answer.
   managerLogin: ({ email, password, captchaId, captchaAnswer }) =>
     request("/auth/manager-login", { method: "POST", body: { email, password, captchaId, captchaAnswer } }),
-  officerLogin: ({ email, password, captchaId, captchaAnswer }) =>
-    request("/auth/officer-login", { method: "POST", body: { email, password, captchaId, captchaAnswer } }),
 
   // -> { message }. The answer is the same whether or not the account exists.
   forgotPassword: ({ email, captchaId, captchaAnswer }) =>

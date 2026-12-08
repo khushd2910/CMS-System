@@ -76,7 +76,14 @@ const fakes = {
             },
         },
         User: {
-            find: () => ({ select: () => ({ lean: async () => [{ _id: "c99" }] }) }),
+            find: () => {
+                const q = {
+                    select: () => q,
+                    limit: () => q,
+                    lean: async () => [{ _id: "c99" }],
+                };
+                return q;
+            },
         },
         Notification: {},
     },
@@ -215,7 +222,8 @@ const manager = { _id: "m1", role: "manager", departmentId: waterId };
         assert.equal(r.status, 200);
         assert.equal(r.filter.departmentId, waterId);
         const orClauses = r.filter.$and[0].$or;
-        assert.ok(orClauses.some((c) => "citizenSnapshot.name" in c));
+        assert.ok(orClauses.some((c) => "referenceNumber" in c));
+        assert.ok(orClauses.some((c) => "title" in c));
         assert.ok(orClauses.some((c) => "citizenId" in c));
     });
 

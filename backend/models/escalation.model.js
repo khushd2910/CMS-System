@@ -21,8 +21,6 @@ const escalationSchema = new mongoose.Schema(
         // Snapshots, so the history still reads correctly after the grievance moves on.
         statusAtEscalation: { type: String, trim: true },
         priorityAtEscalation: { type: String, trim: true },
-        // Officer who held the grievance at that moment (optional: a grievance may have no officer yet).
-        officerAtEscalationId: { type: mongoose.Schema.Types.ObjectId, ref: "Officer" },
     },
     { timestamps: { createdAt: true, updatedAt: false } }
 );

@@ -4,7 +4,7 @@ const userSchema = new mongoose.Schema(
     {
         role: {
             type: String,
-            enum: ["citizen", "admin", "manager", "officer"],
+            enum: ["citizen", "admin", "manager"],
             required: true,
             default: "citizen",
         },
@@ -108,10 +108,6 @@ const userSchema = new mongoose.Schema(
         departmentId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Department",
-        },
-        officerId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Officer",
         },
     },
     { timestamps: true }

@@ -6,7 +6,7 @@ import {
   OTHER_SUBCATEGORIES, SUBCATEGORIES,
 } from "../config/grievanceCategories";
 import { incidentDateLimits, isValidDateInput } from "./categoryDepartment";
-import { JURISDICTION_STATE, LOCATION_TYPES } from "../config/locationDetails";
+import { JURISDICTION_STATE } from "../config/locationDetails";
 import { LOCATIONS } from "../data/locations";
 import { validateDescriptionMedia } from "./descriptionMedia";
 import { validateLocationDetails } from "./locationDetails";

@@ -49,7 +49,7 @@ export function useGrievanceDraft(userId) {
       const next = { ...current, [step]: values };
       return next;
     });
-  }, [userId]);
+  }, []);
 
   const clearDraft = useCallback(() => {
     try {

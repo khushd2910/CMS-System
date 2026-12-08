@@ -35,7 +35,7 @@ emailModule.sendPasswordResetEmail = (message) => deliverPasswordResetEmail(mess
 
 const connectDB = require("../config/db");
 const { app } = require("../index");
-const { User } = require("../models");
+const { User, Department } = require("../models");
 const { passwordPolicyError, MAX_PASSWORD_BYTES } = require("../utils/password");
 
 let server, base;
@@ -88,12 +88,20 @@ const runSeed = (extraEnv) =>
         // 40 emoji are 40 characters but 160 bytes.
         assert.match(passwordPolicyError("Aa1!" + "😀".repeat(40)), /too long/i);
     });
-    await check("the API refuses an over-long password when an admin creates a user", async () => {
+    await check("manager administration refuses an over-long password", async () => {
         await User.create({ name: "A", email: "boss@t.in", role: "admin", password: await bcrypt.hash("Passw0rd1!", 4) });
         const { body: login } = await adminLogin("boss@t.in", "Passw0rd1!");
-        const r = await call("POST", "/api/admin/users", {
+        const department = await Department.create({ name: "Water Supply" });
+        const manager = await User.create({
+            name: "Manager",
+            email: "manager@t.in",
+            role: "manager",
+            departmentId: department._id,
+            password: await bcrypt.hash("Passw0rd1!", 4),
+        });
+        const r = await call("PATCH", `/api/admin/managers/${manager._id}`, {
             token: login.token,
-            body: { name: "Long", email: "long@t.in", role: "admin", password: "Aa1!" + "x".repeat(200) },
+            body: { password: "Aa1!" + "x".repeat(200) },
         });
         assert.equal(r.status, 400);
         assert.match(r.body.message, /too long/i);

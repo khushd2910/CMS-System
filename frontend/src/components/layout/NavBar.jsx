@@ -47,7 +47,6 @@ const MANAGER_MAIN = [
   { to: homePathForRole("manager"), label: "Dashboard" },
   { to: "/manager/grievances", label: "Grievances", activePrefix: "/manager/grievances" },
   { to: "/manager/escalations", label: "Escalations" },
-  { to: "/manager/officers", label: "Officers", low: true },
 ];
 const MANAGER_MORE = [
   { to: "/manager/progress", label: "Progress Monitoring" },
@@ -60,8 +59,6 @@ const MANAGER_MORE = [
 
 const ADMIN_MAIN = [HOME, { to: homePathForRole("admin"), label: "Dashboard" }, ANNOUNCEMENTS];
 const ADMIN_MORE = [ABOUT, SERVICES, CONTACT];
-const OFFICER_MAIN = [HOME, { to: homePathForRole("officer"), label: "Dashboard" }];
-const OFFICER_MORE = [ANNOUNCEMENTS, ABOUT, SERVICES, CONTACT];
 
 function isLinkActive(pathname, link) {
   if (link.isHistory) {
@@ -121,8 +118,7 @@ export default function NavBar() {
   const isCitizen = isAuthenticated && user?.role === "citizen";
   const isManager = isAuthenticated && user?.role === "manager";
   const isAdmin = isAuthenticated && user?.role === "admin";
-  const isOfficer = isAuthenticated && user?.role === "officer";
-  const roleLabel = isAdmin ? "Administrator" : isManager ? "Manager" : isOfficer ? "Officer" : isCitizen ? "Citizen" : "Account";
+  const roleLabel = isAdmin ? "Administrator" : isManager ? "Manager" : isCitizen ? "Citizen" : "Account";
   const displayName = (user?.name || "").trim() || roleLabel;
   const initial = displayName.charAt(0).toUpperCase();
 
@@ -132,7 +128,6 @@ export default function NavBar() {
   if (isCitizen) { mainLinks = CITIZEN_MAIN; moreLinks = CITIZEN_MORE; }
   else if (isManager) { mainLinks = MANAGER_MAIN; moreLinks = MANAGER_MORE; }
   else if (isAdmin) { mainLinks = ADMIN_MAIN; moreLinks = ADMIN_MORE; }
-  else if (isOfficer) { mainLinks = OFFICER_MAIN; moreLinks = OFFICER_MORE; }
   const accountLinks = isCitizen ? [CITIZEN_NOTIFICATIONS, CITIZEN_PROFILE] : [];
 
   const [open, setOpen] = useState(false);
@@ -214,6 +209,7 @@ export default function NavBar() {
   // Drawer behaviour: scroll lock, focus trap, Esc to close.
   useEffect(() => {
     if (!open) return undefined;
+    const toggle = toggleRef.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const focusables = () => drawerRef.current?.querySelectorAll(
@@ -242,7 +238,7 @@ export default function NavBar() {
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
-      if (toggleRef.current) toggleRef.current.focus();
+      if (toggle) toggle.focus();
     };
   }, [open, closeMenu]);
 

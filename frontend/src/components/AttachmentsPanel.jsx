@@ -5,7 +5,7 @@ import Button from "./ui/Button";
 import ConfirmDialog from "./grievance/ConfirmDialog";
 import { attachmentService } from "../services/attachmentService";
 import { ATTACHMENT_MUTABLE_STATUSES } from "../utils/grievanceRules";
-import { ACCEPT_ATTRIBUTE, ALLOWED_TYPES_SUMMARY, MAX_ATTACHMENTS_PER_GRIEVANCE, checkAttachmentFile, formatFileSize, isVideoType, typeLabel } from "../utils/attachmentRules";
+import { ACCEPT_ATTRIBUTE, ALLOWED_TYPES_SUMMARY, MAX_ATTACHMENTS_PER_GRIEVANCE, checkAttachmentFile, isVideoType, typeLabel } from "../utils/attachmentRules";
 import { formatDateTime as formatDate } from "../utils/dateTime";
 
 

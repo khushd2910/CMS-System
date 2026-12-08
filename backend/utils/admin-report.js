@@ -153,9 +153,6 @@ const buildReport = async (range) => {
         },
         departments: departmentPerformance,
         monthly: buildMonthly({ receivedRows, resolvedRows, range }),
-        // The wireframe's "Officer-wise Performance" table is NOT built: there is no officer role or per-officer
-        // assignment in the data, so there is nothing real to report. Pending project manager approval.
-        officerSummary: { available: false, reason: "Pending project manager approval (the Officer role was removed)." },
         generatedAt: new Date().toISOString(),
     };
 };

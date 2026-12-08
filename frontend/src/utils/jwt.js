@@ -6,7 +6,7 @@ export function tokenExpiryMs(token) {
     const payload = String(token).split(".")[1];
     if (!payload) return null;
     const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
-    const json = typeof atob === "function" ? atob(base64) : Buffer.from(base64, "base64").toString("binary");
+    const json = atob(base64);
     const { exp } = JSON.parse(decodeURIComponent(Array.from(json, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`).join("")));
     return typeof exp === "number" ? exp * 1000 : null;
   } catch {

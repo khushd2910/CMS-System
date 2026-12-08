@@ -65,7 +65,7 @@ export default function NewGrievanceReviewSubmit() {
   useEffect(() => {
     if (!user?.id || files.length) return;
     getDraftFiles(user.id).then((savedFiles) => { if (savedFiles.length) setFiles(savedFiles); });
-  }, [user?.id]);
+  }, [user?.id, files.length]);
   const { payload, problems } = useMemo(() => buildSubmission(draft, files), [draft, files]);
 
   // After a successful save the draft is cleared, so show the success screen before any "earlier steps first" check.

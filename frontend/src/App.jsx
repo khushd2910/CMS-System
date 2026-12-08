@@ -6,13 +6,12 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import AdminLogin from "./pages/AdminLogin";
 import ManagerLogin from "./pages/ManagerLogin";
-import OfficerLogin from "./pages/OfficerLogin";
 import VerifyEmail from "./pages/VerifyEmail";
 import VerifyEmailChange from "./pages/VerifyEmailChange";
 import Home from "./pages/public/Home";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuth } from "./context/AuthContext";
-import { ADMIN_LOGIN_PATH, ADMIN_PORTAL_ROLES, MANAGER_LOGIN_PATH, MANAGER_PORTAL_ROLES, OFFICER_LOGIN_PATH, OFFICER_PORTAL_ROLES } from "./config/auth.config";
+import { ADMIN_LOGIN_PATH, ADMIN_PORTAL_ROLES, MANAGER_LOGIN_PATH, MANAGER_PORTAL_ROLES } from "./config/auth.config";
 
 // Pages are loaded when first visited, so a citizen never downloads the admin and manager screens (and the reverse).
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
@@ -21,10 +20,8 @@ const ManagerDashboard = lazy(() => import("./pages/ManagerDashboard"));
 const ManagerGrievances = lazy(() => import("./pages/manager/ManagerGrievances"));
 const ManagerGrievanceDetail = lazy(() => import("./pages/manager/ManagerGrievanceDetail"));
 const ManagerProgressMonitoring = lazy(() => import("./pages/manager/ManagerProgressMonitoring"));
-const ManagerOfficers = lazy(() => import("./pages/manager/ManagerOfficers"));
 const ManagerReports = lazy(() => import("./pages/manager/ManagerReports"));
 const ManagerEscalations = lazy(() => import("./pages/manager/ManagerEscalations"));
-const OfficerDashboard = lazy(() => import("./pages/OfficerDashboard"));
 const CitizenDashboard = lazy(() => import("./pages/CitizenDashboard"));
 const CitizenGrievanceHistory = lazy(() => import("./pages/citizen/CitizenGrievanceHistory"));
 const CitizenGrievanceDetail = lazy(() => import("./pages/citizen/CitizenGrievanceDetail"));
@@ -124,15 +121,6 @@ export default function App() {
       />
 
       <Route path="/manager/login" element={<ManagerLogin />} />
-      <Route path="/officer/login" element={<OfficerLogin />} />
-      <Route
-        path="/officer/dashboard"
-        element={
-          <ProtectedRoute roles={OFFICER_PORTAL_ROLES} loginPath={OFFICER_LOGIN_PATH}>
-            <OfficerDashboard />
-          </ProtectedRoute>
-        }
-      />
       <Route
         path="/manager/dashboard"
         element={
@@ -162,14 +150,6 @@ export default function App() {
         element={
           <ProtectedRoute roles={MANAGER_PORTAL_ROLES} loginPath={MANAGER_LOGIN_PATH}>
             <ManagerProgressMonitoring />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/manager/officers"
-        element={
-          <ProtectedRoute roles={MANAGER_PORTAL_ROLES} loginPath={MANAGER_LOGIN_PATH}>
-            <ManagerOfficers />
           </ProtectedRoute>
         }
       />

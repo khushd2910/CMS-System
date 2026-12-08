@@ -3,14 +3,14 @@
 // What this does: a manager records an escalation (mandatory remarks) against ONE grievance of THEIR OWN department,
 // and reads the escalated grievances and the escalation history of their department.
 // What this does NOT do (no approved business rule yet - see utils/escalation-rules.js): it does not change the
-// grievance (status, priority, officer, department), write to the citizen-visible status history, notify anyone, pick a
+// grievance (status, priority, department), write to the citizen-visible status history, notify anyone, pick a
 // recipient or level, or calculate "overdue" / "critical". Those parts are returned as "pending approval".
 //
 // Security: the department always comes from the signed-in manager's account (req.user.departmentId). A departmentId
 // or user id sent in the query string or body is never read. A grievance of another department answers 404, exactly
 // like a grievance that does not exist, so nothing about it leaks.
 const mongoose = require("mongoose");
-const { Grievance, Officer, OfficerAssignment, Escalation, User, Department } = require("../models");
+const { Grievance, Escalation, User, Department } = require("../models");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
 const { canAccessGrievance } = require("../utils/grievance-rules");
@@ -45,21 +45,6 @@ const readSearch = (req) => {
 const grievanceSearchFilter = (search) => {
     const pattern = { $regex: safeSearch(search), $options: "i" };
     return { $or: [{ referenceNumber: pattern }, { title: pattern }] };
-};
-
-const publicOfficer = (officer) => (officer ? { id: officer._id, officerId: officer.officerId, name: officer.name } : null);
-
-// Current officer of each grievance (OfficerAssignment is the source of truth). Returns Map(grievanceId -> officer).
-const loadCurrentOfficers = async (grievanceIds, departmentId) => {
-    if (!grievanceIds.length) return new Map();
-    const assignments = await OfficerAssignment.find({ grievanceId: { $in: grievanceIds }, departmentId, isCurrent: true })
-        .select("grievanceId officerId")
-        .lean();
-    const officers = assignments.length
-        ? await Officer.find({ _id: { $in: assignments.map((item) => item.officerId) } }).select("officerId name").lean()
-        : [];
-    const officerById = new Map(officers.map((officer) => [idOf(officer), officer]));
-    return new Map(assignments.map((item) => [idOf(item.grievanceId), publicOfficer(officerById.get(idOf(item.officerId)))]));
 };
 
 /** GET /api/manager/escalations/summary - the three cards. Overdue and Critical are "pending approval", never a number. */
@@ -116,14 +101,13 @@ const listEscalations = async (req, res, next) => {
         const total = result?.total?.[0]?.n || 0;
 
         const grievanceIds = groups.map((group) => group._id);
-        const [department, grievances, officerByGrievance] = await Promise.all([
+        const [department, grievances] = await Promise.all([
             Department.findById(departmentId).select("name").lean(),
             grievanceIds.length
                 ? Grievance.find({ _id: { $in: grievanceIds }, departmentId })
                       .select("referenceNumber title priority status createdAt")
                       .lean()
                 : [],
-            loadCurrentOfficers(grievanceIds, departmentId),
         ]);
         const grievanceById = new Map(grievances.map((item) => [idOf(item), item]));
 
@@ -140,7 +124,6 @@ const listEscalations = async (req, res, next) => {
                     submittedAt: grievance.createdAt,
                     lastEscalatedAt: group.lastEscalatedAt,
                     escalationCount: group.escalationCount,
-                    assignedOfficer: officerByGrievance.get(idOf(group._id)) || null,
                 };
             })
             .filter(Boolean);
@@ -167,18 +150,14 @@ const listEscalationHistory = async (req, res, next) => {
             Escalation.countDocuments(filter),
         ]);
 
-        const [grievances, users, officers] = await Promise.all([
+        const [grievances, users] = await Promise.all([
             records.length
                 ? Grievance.find({ _id: { $in: records.map((item) => item.grievanceId) }, departmentId }).select("referenceNumber title").lean()
                 : [],
             records.length ? User.find({ _id: { $in: records.map((item) => item.escalatedBy) } }).select("name role").lean() : [],
-            records.some((item) => item.officerAtEscalationId)
-                ? Officer.find({ _id: { $in: records.map((item) => item.officerAtEscalationId).filter(Boolean) } }).select("officerId name").lean()
-                : [],
         ]);
         const grievanceById = new Map(grievances.map((item) => [idOf(item), item]));
         const userById = new Map(users.map((item) => [idOf(item), item]));
-        const officerById = new Map(officers.map((item) => [idOf(item), item]));
 
         const items = records.map((record) => {
             const grievance = grievanceById.get(idOf(record.grievanceId));
@@ -193,7 +172,6 @@ const listEscalationHistory = async (req, res, next) => {
                 escalatedBy: user ? { name: user.name, role: user.role } : null,
                 statusAtEscalation: record.statusAtEscalation || "",
                 priorityAtEscalation: record.priorityAtEscalation || "",
-                officerAtEscalation: publicOfficer(officerById.get(idOf(record.officerAtEscalationId))),
                 // No level or recipient exists in the approved rules, so none is ever shown.
                 escalatedTo: null,
             };
@@ -262,7 +240,6 @@ const createEscalation = async (req, res, next) => {
             return res.status(400).json({ message: `A grievance with status "${String(grievance.status).replace(/_/g, " ")}" cannot be escalated.` });
         }
 
-        const current = await OfficerAssignment.findOne({ grievanceId: grievance._id, departmentId, isCurrent: true }).select("officerId").lean();
         const record = await Escalation.create({
             grievanceId: grievance._id,
             departmentId,
@@ -270,7 +247,6 @@ const createEscalation = async (req, res, next) => {
             remarks,
             statusAtEscalation: grievance.status,
             priorityAtEscalation: grievance.priority,
-            officerAtEscalationId: current?.officerId,
         });
         await recordAudit(req, {
             event: "grievance_escalated",

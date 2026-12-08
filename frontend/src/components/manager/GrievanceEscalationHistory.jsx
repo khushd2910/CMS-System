@@ -44,7 +44,6 @@ export default function GrievanceEscalationHistory({ grievanceId, canEscalate, r
                   By {entry.escalatedBy?.name || "a manager"}
                   {entry.statusAtEscalation ? ` · status ${statusLabel(entry.statusAtEscalation)}` : ""}
                   {entry.priorityAtEscalation ? ` · priority ${priorityLabel(entry.priorityAtEscalation)}` : ""}
-                  {entry.officerAtEscalation ? ` · officer ${entry.officerAtEscalation.name}` : ""}
                 </p>
               </div>
             </li>

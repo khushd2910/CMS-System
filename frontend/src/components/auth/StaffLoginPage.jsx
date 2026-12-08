@@ -30,6 +30,7 @@ function describeLoginError(error, invalidMessage) {
   if (error.status === 400 && error.serverCode === "CAPTCHA_INVALID") return "CAPTCHA verification failed.";
   if (error.status === 401) return invalidMessage;
   if (error.status === 429) return `Too many failed attempts. Please try again in ${waitText(error.retryAfterSeconds)}.`;
+  if (error.status === 503) return error.message || "The sign-in service is temporarily unavailable.";
   return "Unable to authenticate. Please try again.";
 }
 

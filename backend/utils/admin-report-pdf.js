@@ -167,10 +167,6 @@ const buildReportPdf = ({ report, fromDate, toDate, adminName }) => {
     }
     y += 16;
 
-    heading("Officer-wise Performance Summary");
-    ensure(30);
-    pdf.text(M, y, "Pending project manager approval. The Officer role was removed from the system, so no officer data exists.", { size: 9, color: GREY });
-
     return pdf.toBuffer();
 };
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock, LifeBuoy, Mail, MapPin, Phone, UserCheck } from "lucide-react";
+import { Clock, LifeBuoy, Mail, MapPin, Phone } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { InfoSection, OrgValue } from "../../components/public/InfoBlocks";
 import Alert from "../../components/ui/Alert";
@@ -76,8 +76,6 @@ export default function ContactUs() {
               <dd><OrgValue value={PORTAL_INFO.officeHours} field="officeHours" /></dd>
             </div>
             <div>
-              <dt><UserCheck size={16} aria-hidden="true" /> Grievance officer / nodal authority</dt>
-              <dd><OrgValue value={PORTAL_INFO.grievanceOfficer} field="grievanceOfficer" /></dd>
             </div>
           </dl>
         </InfoSection>

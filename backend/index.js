@@ -10,13 +10,13 @@ const departmentRoutes = require("./routes/department.routes");
 const grievanceRoutes = require("./routes/grievance.routes");
 const adminRoutes = require("./routes/admin.routes");
 const managerRoutes = require("./routes/manager.routes");
-const officerRoutes = require("./routes/officer.routes");
 const attachmentRoutes = require("./routes/attachment.routes");
 const notificationRoutes = require("./routes/notification.routes");
 const announcementRoutes = require("./routes/announcement.routes");
 const publicRoutes = require("./routes/public.routes");
 const contactRoutes = require("./routes/contact.routes");
 const errorHandler = require("./middleware/error-handler");
+const { globalApiLimiter } = require("./middleware/rate-limit");
 const { parseTrustProxy } = require("./config/trust-proxy");
 const { parseClientOrigins } = require("./utils/client-url");
 const Attachment = require("./models/attachment.model");
@@ -28,6 +28,7 @@ const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
 const allowedOrigins = parseClientOrigins();
 app.use(compression()); // gzip/deflate for JSON responses
+app.use(globalApiLimiter);
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) }));
 app.use((req, res, next) => {
     const unsafe = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
@@ -59,7 +60,6 @@ app.use("/api/departments", departmentRoutes);
 app.use("/api/grievances", grievanceRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/manager", managerRoutes);
-app.use("/api/officer", officerRoutes);
 app.use("/api", attachmentRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/announcements", announcementRoutes);
@@ -84,6 +84,9 @@ async function startServer() {
     }
     if (process.env.NODE_ENV === "production" && trustProxy === undefined) {
         console.warn("[security] TRUST_PROXY is not set. If this server runs behind a proxy or load balancer, set TRUST_PROXY=1 (number of proxies) so IP-based lock-outs and the audit trail see the real visitor.");
+    }
+    if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL) {
+        console.warn("[security] REDIS_URL is not set. CAPTCHA/resend/rate-limit state can disagree across multiple Node.js instances.");
     }
     if (process.env.NODE_ENV === "production") {
         const secret = process.env.JWT_SECRET || "";

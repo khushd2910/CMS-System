@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Clock3, Download, FileText, Hourglass, Percent } from "lucide-react";
-import OfficerPerformanceSection from "../../components/manager/OfficerPerformanceSection";
 import PortalLayout from "../../components/layout/PortalLayout";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
@@ -173,13 +172,8 @@ export default function ManagerReports() {
   const appliedFrom = searchParams.get("fromDate") || "";
   const appliedTo = searchParams.get("toDate") || "";
 
-  const appliedOfficer = searchParams.get("officerId") || "";
-  const appliedAssignment = searchParams.get("assignmentStatus") || "";
   const [fromDate, setFromDate] = useState(appliedFrom);
   const [toDate, setToDate] = useState(appliedTo);
-  const [officerFilter, setOfficerFilter] = useState(appliedOfficer);
-  const [assignmentFilter, setAssignmentFilter] = useState(appliedAssignment);
-  const [officerOptions, setOfficerOptions] = useState([]);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -189,9 +183,7 @@ export default function ManagerReports() {
   useEffect(() => {
     setFromDate(appliedFrom);
     setToDate(appliedTo);
-    setOfficerFilter(appliedOfficer);
-    setAssignmentFilter(appliedAssignment);
-  }, [appliedFrom, appliedTo, appliedOfficer, appliedAssignment]);
+  }, [appliedFrom, appliedTo]);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -220,8 +212,6 @@ export default function ManagerReports() {
     const params = new URLSearchParams();
     if (fromDate) params.set("fromDate", fromDate);
     if (toDate) params.set("toDate", toDate);
-    if (officerFilter) params.set("officerId", officerFilter);
-    if (assignmentFilter) params.set("assignmentStatus", assignmentFilter);
     setSearchParams(params);
   }
 
@@ -230,8 +220,6 @@ export default function ManagerReports() {
     setErrorMessage("");
     setFromDate("");
     setToDate("");
-    setOfficerFilter("");
-    setAssignmentFilter("");
     setSearchParams(new URLSearchParams());
   }
 
@@ -337,28 +325,9 @@ export default function ManagerReports() {
                   onChange={(e) => setToDate(e.target.value)}
                 />
               </label>
-              <label>
-                <span>Officer (officer section)</span>
-                <select value={officerFilter} onChange={(e) => setOfficerFilter(e.target.value)}>
-                  <option value="">All officers</option>
-                  {officerOptions.map((officer) => (
-                    <option key={officer.id} value={officer.id}>
-                      {officer.officerId} — {officer.name}{officer.status === "inactive" ? " (inactive)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>Assignment Status (officer section)</span>
-                <select value={assignmentFilter} onChange={(e) => setAssignmentFilter(e.target.value)}>
-                  <option value="">All</option>
-                  <option value="active">Has active cases</option>
-                  <option value="completed">Has completed cases</option>
-                </select>
-              </label>
               <div className="manager-filter-row__actions">
                 <Button type="submit" disabled={loading}>Apply Filters</Button>
-                {(appliedFrom || appliedTo || appliedOfficer || appliedAssignment) && (
+                {(appliedFrom || appliedTo) && (
                   <Button type="button" variant="secondary" onClick={handleReset}>
                     Reset Filters
                   </Button>
@@ -452,12 +421,6 @@ export default function ManagerReports() {
               </dl>
             </section>
           </div>
-
-          <OfficerPerformanceSection
-            filters={{ fromDate: appliedFrom, toDate: appliedTo, officerId: appliedOfficer, assignmentStatus: appliedAssignment }}
-            onOptions={setOfficerOptions}
-            disabled={!report?.hasDepartment}
-          />
 
           <p className="manager-detail__muted">
             Note: overdue SLA breakdowns (no confirmed SLA rules) and PDF export (CSV export is provided) are omitted and

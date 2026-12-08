@@ -292,11 +292,11 @@ const reset = async () => { await AuditLog.collection.deleteMany({}); };
         assert.equal((await call("PATCH", `/api/grievances/${g._id}/status`, { token: managerToken, body: { status: "submitted" } })).status, 400);
         assert.equal(await AuditLog.countDocuments(), before);
     });
-    await check("user and department changes by the admin; logout", async () => {
+    await check("manager and department changes by the admin; logout", async () => {
         await reset();
-        const created = await call("POST", "/api/admin/users", { token: adminToken, body: { name: "New Mgr", email: "new@t.in", password: "Passw0rd1!", role: "manager", departmentId: String(water._id) } });
+        const created = await call("POST", "/api/admin/managers", { token: adminToken, body: { name: "New Mgr", email: "new@t.in", password: "Passw0rd1!", departmentId: String(water._id) } });
         assert.equal(created.status, 201);
-        assert.equal((await call("PATCH", `/api/admin/users/${created.body.user.id}`, { token: adminToken, body: { name: "Renamed" } })).status, 200);
+        assert.equal((await call("PATCH", `/api/admin/managers/${created.body.manager.id}`, { token: adminToken, body: { name: "Renamed" } })).status, 200);
         assert.equal((await call("POST", "/api/departments", { token: adminToken, body: { name: "Roads", code: "ROADS" } })).status, 201);
         assert.equal((await call("POST", "/api/auth/logout", { token: managerToken })).status, 200);
         const events = (await AuditLog.find({}).sort({ createdAt: 1 })).map((x) => x.event);

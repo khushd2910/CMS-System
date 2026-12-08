@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, CheckCircle2, Clock3, Download, FileText, Hourglass, UserCheck } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, Download, FileText, Hourglass } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import { adminService } from "../../services/adminService";
@@ -314,13 +314,6 @@ export default function AdminReports() {
         </section>
       </div>
 
-      <section className="admin-panel admin-rep__officer" aria-labelledby="rep-officer-title">
-        <h2 id="rep-officer-title"><UserCheck size={18} aria-hidden="true" /> Officer-wise Performance Summary</h2>
-        <p className="admin-empty">
-          Pending project manager approval. The Officer role was removed from the system, so there is no officer
-          assignment data to report on. No officer figures are shown.
-        </p>
-      </section>
     </section>
   );
 }

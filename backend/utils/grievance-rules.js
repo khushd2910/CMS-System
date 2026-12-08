@@ -112,13 +112,12 @@ const canAccessGrievance = (grievance, user) => {
 /**
  * What may this user see on GET /api/grievances (the list)?
  * Returns one of:
- *   { allowed: false }                     -> answer 403 (any role not listed below, e.g. a legacy "officer")
+ *   { allowed: false }                     -> answer 403 (any role not listed below)
  *   { allowed: true, empty: true }         -> answer an empty list (a manager with no department)
  *   { allowed: true, scope: { ... } }      -> the Mongo filter this user is ALWAYS restricted to
  *
  * Every role is listed explicitly. There is deliberately no "else" that returns everything: a role that is
- * not named here gets nothing. There is no officer role (and no per-officer assignment field) in this system,
- * so "officer" is rejected here like any other unknown role.
+ * not named here gets nothing. Unknown roles are rejected.
  */
 const getGrievanceListScope = (user) => {
     if (!user) return { allowed: false };

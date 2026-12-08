@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, Clock3, Search, Star } from "lucide-react";
+import { AlertTriangle, Clock3, Search, Star } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
@@ -245,7 +245,6 @@ export default function ManagerEscalations() {
                       <th scope="col">Ref. No.</th>
                       <th scope="col">Grievance Title</th>
                       <th scope="col">Department</th>
-                      <th scope="col">Assigned Officer</th>
                       <th scope="col">Submission Date</th>
                       <th scope="col">Last Escalated</th>
                       <th scope="col">Priority</th>
@@ -261,7 +260,6 @@ export default function ManagerEscalations() {
                           {item.escalationCount > 1 && <small className="esc-count"> · escalated {item.escalationCount} times</small>}
                         </td>
                         <td>{list.department || "—"}</td>
-                        <td>{item.assignedOfficer?.name || <span className="esc-muted">Not assigned</span>}</td>
                         <td>{formatDate(item.submittedAt)}</td>
                         <td>{formatDate(item.lastEscalatedAt)}</td>
                         <td>
@@ -364,7 +362,6 @@ export default function ManagerEscalations() {
                           By {entry.escalatedBy?.name || "a manager"}
                           {entry.statusAtEscalation ? ` · status ${statusLabel(entry.statusAtEscalation)}` : ""}
                           {entry.priorityAtEscalation ? ` · priority ${priorityLabel(entry.priorityAtEscalation)}` : ""}
-                          {entry.officerAtEscalation ? ` · officer ${entry.officerAtEscalation.name}` : ""}
                         </p>
                         <p className="esc-timeline__meta">Escalated to: Pending approval</p>
                       </div>

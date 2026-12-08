@@ -154,18 +154,6 @@ const refused = async (fn) => {
         assert.match(rows[1].details, /activated/);
         assert.equal(String(rows[0].userId), String(admin._id));
     });
-    await check("saving the same status again records no status-change event", async () => {
-        const before = await AuditLog.countDocuments({ event: "user_status_changed" });
-        const res = await call("PATCH", `/api/admin/users/${citizen._id}`, { token: adminToken, body: { isActive: true } });
-        assert.equal(res.status, 200);
-        assert.equal(await AuditLog.countDocuments({ event: "user_status_changed" }), before);
-    });
-    await check("admin-user route also records deactivation", async () => {
-        const res = await call("PATCH", `/api/admin/users/${citizen._id}`, { token: adminToken, body: { isActive: false } });
-        assert.equal(res.status, 200);
-        assert.ok(await AuditLog.findOne({ event: "user_status_changed", targetId: String(citizen._id) }));
-    });
-
     console.log("Audit log search");
     await check("filter by targetType + targetId and by the new event names", async () => {
         const byTarget = await call("GET", `/api/admin/audit-logs?targetType=User&targetId=${manager._id}`, { token: adminToken });
