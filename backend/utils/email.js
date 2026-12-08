@@ -10,17 +10,27 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => (
     "'": "&#39;",
 }[character]));
 
+const smtpSettingsPresent = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+
+// Local development only: set EMAIL_DEV_CONSOLE=true (ignored when NODE_ENV=production) to print emails
+// (verification codes, reset links) in the server console instead of sending them through SMTP.
+const devConsoleMode = () =>
+    String(process.env.EMAIL_DEV_CONSOLE || "").toLowerCase() === "true" && process.env.NODE_ENV !== "production";
+
+const isEmailConfigured = () => smtpSettingsPresent() || devConsoleMode();
+
 const getTransporter = () => {
-    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    if (!smtpSettingsPresent()) {
         throw new Error("SMTP_HOST, SMTP_USER, and SMTP_PASS must be set in backend/.env.");
     }
 
     if (!transporter) {
+        // SMTP_SERVICE is deliberately NOT passed to nodemailer: a "service" silently replaces host, port and
+        // secure with its own presets. The explicit SMTP_HOST / SMTP_PORT / SMTP_SECURE values are used as written.
         transporter = nodemailer.createTransport({
             host: process.env.SMTP_HOST,
             port: Number(process.env.SMTP_PORT || 587),
             secure: String(process.env.SMTP_SECURE || "false").toLowerCase() === "true",
-            service: process.env.SMTP_SERVICE || undefined,
             auth: {
                 user: process.env.SMTP_USER,
                 pass: process.env.SMTP_PASS,
@@ -34,6 +44,11 @@ const getTransporter = () => {
 const sendEmail = async ({ to, subject, text, html }) => {
     if (!to) {
         throw new Error("Email recipient is required.");
+    }
+
+    if (!smtpSettingsPresent() && devConsoleMode()) {
+        console.log(`\n[email:dev-console] To: ${to}\nSubject: ${subject}\n${text || ""}\n`);
+        return { messageId: "dev-console", accepted: [to], rejected: [] };
     }
 
     const mail = await getTransporter().sendMail({
@@ -161,6 +176,54 @@ const sendAdminLoginOtpEmail = async ({ email, name, code }) => {
     return sendEmail({ to: email, subject, text, html });
 };
 
+const sendOfficerAccountEmail = async ({ email, name, officerId, departmentName, temporaryPassword, loginUrl }) => {
+    const subject = "Your Officer portal account";
+    const text = [
+        `Hello ${name || "Officer"},`,
+        "",
+        `An Officer portal account was created for ${officerId}.`,
+        `Department: ${departmentName || "Not assigned"}`,
+        `Temporary password: ${temporaryPassword}`,
+        `Sign in at: ${loginUrl}`,
+        "",
+        "For security, change this temporary password after your first sign-in.",
+        "If you did not expect this account, contact your administrator.",
+        "",
+        "Grievance Management System",
+    ].join("\n");
+    const html = `
+        <p>Hello ${escapeHtml(name || "Officer")},</p>
+        <p>An Officer portal account was created for <strong>${escapeHtml(officerId)}</strong>.</p>
+        <p>Department: <strong>${escapeHtml(departmentName || "Not assigned")}</strong></p>
+        <p><strong>Temporary password:</strong> ${escapeHtml(temporaryPassword)}</p>
+        <p><a href="${escapeHtml(loginUrl)}">Sign in to the Officer portal</a></p>
+        <p>Change this temporary password after your first sign-in.</p>
+        <p>If you did not expect this account, contact your administrator.</p>
+    `;
+    return sendEmail({ to: email, subject, text, html });
+};
+
+const sendOfficerAssignmentEmail = async ({ email, name, officerId, referenceNumber, title, action, remarks }) => {
+    const subject = `Grievance ${referenceNumber} ${action}`;
+    const text = [
+        `Hello ${name || "Officer"},`,
+        "",
+        `The grievance ${referenceNumber}${title ? ` — ${title}` : ""} was ${action} to officer ${officerId}.`,
+        remarks ? `Remarks: ${remarks}` : null,
+        "",
+        "Sign in to the Officer portal to view your assigned work.",
+        "",
+        "Grievance Management System",
+    ].filter(Boolean).join("\n");
+    const html = `
+        <p>Hello ${escapeHtml(name || "Officer")},</p>
+        <p>The grievance <strong>${escapeHtml(referenceNumber)}</strong>${title ? ` — ${escapeHtml(title)}` : ""} was ${escapeHtml(action)} to officer <strong>${escapeHtml(officerId)}</strong>.</p>
+        ${remarks ? `<p><strong>Remarks:</strong> ${escapeHtml(remarks)}</p>` : ""}
+        <p>Sign in to the Officer portal to view your assigned work.</p>
+    `;
+    return sendEmail({ to: email, subject, text, html });
+};
+
 const sendEmailChangeVerificationEmail = async ({ email, name, verifyUrl }) => {
     const subject = "Confirm your new email address";
     const text = [
@@ -201,12 +264,15 @@ const sendEmailChangedNoticeEmail = async ({ email, name, newEmail }) => {
 };
 
 module.exports = {
+    isEmailConfigured,
     sendEmail,
     sendGrievanceStatusEmail,
     sendGrievanceCreatedEmail,
     sendPasswordResetEmail,
     sendVerificationEmail,
     sendAdminLoginOtpEmail,
+    sendOfficerAccountEmail,
+    sendOfficerAssignmentEmail,
     sendEmailChangeVerificationEmail,
     sendEmailChangedNoticeEmail,
 };

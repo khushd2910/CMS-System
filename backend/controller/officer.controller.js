@@ -1,6 +1,10 @@
 // Officer Management (Admin only). Officers are administrative staff records, NOT login accounts:
 // no password, no token, no role. Nothing here touches users, managers or grievance assignment.
-const { Officer, Department, Counter } = require("../models");
+const crypto = require("node:crypto");
+const bcrypt = require("../utils/bcrypt");
+const { Officer, Department, Counter, OfficerAssignment, User } = require("../models");
+const { sendOfficerAccountEmail, isEmailConfigured } = require("../utils/email");
+const { getClientUrl } = require("../utils/client-url");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
 
@@ -23,7 +27,7 @@ const nextOfficerId = async () => {
     return formatOfficerId(counter.seq);
 };
 
-const publicOfficer = (officer) => ({
+const publicOfficer = (officer, activeAssignmentCount = 0) => ({
     id: officer._id,
     officerId: officer.officerId,
     name: officer.name,
@@ -32,6 +36,7 @@ const publicOfficer = (officer) => ({
     departmentId: officer.departmentId,
     designation: officer.designation,
     status: officer.status,
+    activeAssignmentCount,
     createdAt: officer.createdAt,
     updatedAt: officer.updatedAt,
 });
@@ -142,8 +147,15 @@ const listOfficers = async (req, res, next) => {
                 .limit(pagination.limit),
             buildSummary(),
         ]);
+        const assignmentRows = officers.length
+            ? await OfficerAssignment.aggregate([
+                { $match: { officerId: { $in: officers.map((officer) => officer._id) }, isCurrent: true } },
+                { $group: { _id: "$officerId", count: { $sum: 1 } } },
+            ])
+            : [];
+        const assignmentCounts = new Map(assignmentRows.map((row) => [String(row._id), row.count]));
         return res.json({
-            officers: officers.map(publicOfficer),
+            officers: officers.map((officer) => publicOfficer(officer, assignmentCounts.get(String(officer._id)) || 0)),
             summary,
             pagination: paginationMeta(pagination, total),
         });
@@ -167,7 +179,8 @@ const getOfficer = async (req, res, next) => {
         const officer = await findOfficerById(req.params.id);
         if (!officer) return res.status(404).json({ message: "Officer not found." });
         await officer.populate("departmentId", "name code isActive");
-        return res.json({ officer: publicOfficer(officer) });
+        const activeAssignmentCount = await OfficerAssignment.countDocuments({ officerId: officer._id, isCurrent: true });
+        return res.json({ officer: publicOfficer(officer, activeAssignmentCount) });
     } catch (error) {
         return next(error);
     }
@@ -178,10 +191,12 @@ const createOfficer = async (req, res, next) => {
     try {
         const { error, values } = validateBody(req.body || {}, { partial: false });
         if (error) return res.status(400).json({ message: error });
-        if (!(await Department.exists({ _id: values.departmentId, isActive: true }))) {
+        const department = await Department.findOne({ _id: values.departmentId, isActive: true }).select("name");
+        if (!department) {
             return res.status(400).json({ message: "Select an active department." });
         }
         if (await Officer.exists({ email: values.email })) return duplicateEmailResponse(res);
+        if (await User.exists({ email: values.email })) return duplicateEmailResponse(res);
 
         // The unique index on officerId is the final guard; one retry covers the (very unlikely) clash.
         let officer;
@@ -198,12 +213,44 @@ const createOfficer = async (req, res, next) => {
                 if (!duplicateId || attempt === 1) throw createError;
             }
         }
+        const temporaryPassword = `Off-${crypto.randomBytes(6).toString("base64url").replace(/[^A-Za-z0-9]/g, "")}9!`;
+        let account = null;
+        try {
+            account = await User.create({
+                name: values.name,
+                email: values.email,
+                password: await bcrypt.hash(temporaryPassword, 12),
+                role: "officer",
+                departmentId: department._id,
+                officerId: officer._id,
+                contactNumber: values.contactNumber || undefined,
+                isActive: values.status !== "inactive",
+            });
+            officer.userId = account._id;
+            await officer.save();
+        } catch (accountError) {
+            await Officer.deleteOne({ _id: officer._id });
+            if (accountError.code === 11000) return duplicateEmailResponse(res);
+            throw accountError;
+        }
         await recordAudit(req, {
             event: "officer_created",
             targetType: "Officer",
             targetId: officer._id,
             details: `Created officer record ${officer.officerId} (${officer.email})`,
         });
+        if (isEmailConfigured()) {
+            sendOfficerAccountEmail({
+                email: officer.email,
+                name: officer.name,
+                officerId: officer.officerId,
+                departmentName: department.name,
+                temporaryPassword,
+                loginUrl: `${getClientUrl()}/officer/login`,
+            }).catch((emailError) => console.error(`[officer-account] invitation email failed: ${emailError.message}`));
+        } else {
+            console.warn(`[officer-account] ${officer.email} was created, but SMTP/email is not configured.`);
+        }
         await officer.populate("departmentId", "name code isActive");
         return res.status(201).json({ officer: publicOfficer(officer) });
     } catch (error) {
@@ -232,17 +279,39 @@ const updateOfficer = async (req, res, next) => {
             return res.status(400).json({ message: "Select an active department." });
         }
         if (values.email && values.email !== officer.email &&
-            (await Officer.exists({ email: values.email, _id: { $ne: officer._id } }))) {
+            ((await Officer.exists({ email: values.email, _id: { $ne: officer._id } })) ||
+             (await User.exists({ email: values.email })))) {
             return duplicateEmailResponse(res);
         }
 
         const previousStatus = officer.status;
+        const previousDepartmentId = String(officer.departmentId);
         const changed = Object.keys(values).filter((field) => {
             if (field === "contactNumber") return (values.contactNumber || "") !== (officer.contactNumber || "");
             return String(officer[field]) !== String(values[field]);
         });
         Object.assign(officer, values, { contactNumber: values.contactNumber === undefined ? officer.contactNumber : values.contactNumber || undefined });
+        const departmentChanged = values.departmentId && previousDepartmentId !== values.departmentId;
         await officer.save();
+
+        if (departmentChanged) {
+            await OfficerAssignment.updateMany(
+                { officerId: officer._id, departmentId: previousDepartmentId, isCurrent: true },
+                { $set: { isCurrent: false, endedAt: new Date(), endedBy: req.user._id, endReason: "officer_department_changed" } }
+            ).catch((endError) => console.error(`[officer-assignment] could not close moved-officer assignments: ${endError.message}`));
+        }
+
+        const linkedUser = officer.userId ? await User.findById(officer.userId) : await User.findOne({ officerId: officer._id });
+        if (linkedUser) {
+            if (values.name) linkedUser.name = values.name;
+            if (values.email) linkedUser.email = values.email;
+            if (values.departmentId) linkedUser.departmentId = values.departmentId;
+            if (values.contactNumber !== undefined) linkedUser.contactNumber = values.contactNumber || undefined;
+            if (values.status) linkedUser.isActive = values.status === "active";
+            await linkedUser.save();
+            officer.userId = linkedUser._id;
+            await officer.save();
+        }
 
         // Field NAMES only; values never go into the log.
         await recordAudit(req, {
@@ -280,6 +349,11 @@ const updateOfficerStatus = async (req, res, next) => {
         if (officer.status !== status) {
             officer.status = status;
             await officer.save();
+            const linkedUser = officer.userId ? await User.findById(officer.userId) : await User.findOne({ officerId: officer._id });
+            if (linkedUser) {
+                linkedUser.isActive = status === "active";
+                await linkedUser.save();
+            }
             await recordAudit(req, {
                 event: "officer_status_changed",
                 targetType: "Officer",
@@ -294,6 +368,37 @@ const updateOfficerStatus = async (req, res, next) => {
     }
 };
 
+const bulkUpdateOfficerStatus = async (req, res, next) => {
+    try {
+        const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+        const status = req.body?.status;
+        if (!ids.length) return res.status(400).json({ message: "Select at least one officer." });
+        if (!STATUSES.includes(status)) return res.status(400).json({ message: "Status must be active or inactive." });
+        if (ids.length > 100 || ids.some((id) => !OBJECT_ID_PATTERN.test(String(id)))) {
+            return res.status(400).json({ message: "Invalid officer selection." });
+        }
+        const officers = await Officer.find({ _id: { $in: ids } });
+        for (const officer of officers) {
+            if (officer.status === status) continue;
+            officer.status = status;
+            await officer.save();
+            const linkedUser = officer.userId ? await User.findById(officer.userId) : await User.findOne({ officerId: officer._id });
+            if (linkedUser) {
+                linkedUser.isActive = status === "active";
+                await linkedUser.save();
+            }
+        }
+        await recordAudit(req, {
+            event: "officer_status_changed",
+            targetType: "Officer",
+            details: `Bulk ${status === "active" ? "activated" : "deactivated"} ${officers.length} officer record(s)`,
+        });
+        return res.json({ updated: officers.length });
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     listOfficers,
     getOfficerSummary,
@@ -301,5 +406,6 @@ module.exports = {
     createOfficer,
     updateOfficer,
     updateOfficerStatus,
+    bulkUpdateOfficerStatus,
     formatOfficerId,
 };

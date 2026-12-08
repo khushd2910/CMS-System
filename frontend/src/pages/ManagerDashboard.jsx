@@ -21,7 +21,6 @@ import { useAuth } from "../context/AuthContext";
 import { managerService } from "../services/managerService";
 import { statusLabel } from "../utils/grievanceRules";
 
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Department Manager Dashboard" }];
 
 const STAT_CARDS = [
   { key: "totalAssigned", label: "Total Assigned", icon: FileText, variant: "blue", filter: {} },
@@ -186,7 +185,7 @@ export default function ManagerDashboard() {
   const pendingChartTotal = (stats.pending || 0) + (stats.underReview || 0);
 
   return (
-    <PortalLayout title="Department Manager Dashboard" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Department Manager Dashboard">
       <div className="manager-dashboard">
         <section className="manager-welcome" aria-labelledby="manager-welcome-title">
           <span className="manager-welcome__avatar" aria-hidden="true">

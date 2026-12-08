@@ -10,11 +10,6 @@ import { managerService } from "../../services/managerService";
 import { availabilityLabel, coverageWidth, workloadCaption } from "../../utils/officerWork";
 
 const PAGE_SIZE = 10;
-const BREADCRUMB = [
-  { label: "Home", to: "/" },
-  { label: "Manager Dashboard", to: "/manager/dashboard" },
-  { label: "Officer Management & Work Distribution" },
-];
 
 // Department Manager > Officer Management & Work Distribution (wireframe page 5).
 // Everything shown here is read from the server for the signed-in manager's own department only.
@@ -108,7 +103,7 @@ export default function ManagerOfficers() {
   ];
 
   return (
-    <PortalLayout title="Officer Management & Work Distribution" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Officer Management & Work Distribution">
       <div className="manager-dashboard">
         <section className="manager-panel mo-page" aria-labelledby="mo-heading">
           <div className="manager-grievances__header">

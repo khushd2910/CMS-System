@@ -56,5 +56,9 @@ export function historyLine(entry) {
   return `Assigned to ${to}`;
 }
 
-const END_REASONS = { reassigned: "Replaced by another officer", department_changed: "Grievance moved to another department" };
+const END_REASONS = {
+  reassigned: "Replaced by another officer",
+  department_changed: "Grievance moved to another department",
+  officer_department_changed: "Officer moved to another department",
+};
 export const endReasonLabel = (reason) => END_REASONS[reason] || "";

@@ -13,6 +13,9 @@
   "license": "ISC",
   "author": "",
   "type": "commonjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -28,6 +31,7 @@
     "test:staff": "node tests/staff-login.test.js",
     "test:session": "node tests/session-security.test.js",
     "test:all": "npm run test:unit && npm run test:captcha && npm run test:malware-scan && npm run test:attachments && npm run test:email-templates && npm run test:scope && npm test && npm run test:citizen && npm run test:staff && npm run test:session && npm run test:audit && npm run test:activity && npm run test:announcements && npm run test:contacts && npm run test:reports && npm run test:departments && npm run test:officers && npm run test:manager-officers && npm run test:escalations && npm run test:officer-performance",
+    "test:admin": "npm run test:activity && npm run test:announcements && npm run test:contacts && npm run test:reports && npm run test:departments && npm run test:officers",
     "migrate:remove-mobile-data": "node scripts/remove-mobile-data.js",
     "test-email": "node scripts/test-email.js",
     "migrate:notification-read-state": "node scripts/migrate-notification-read-state.js",
@@ -46,6 +50,7 @@
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
@@ -54,7 +59,10 @@
     "multer": "^2.5.0",
     "nodemailer": "^10.6.0"
   },
+  "optionalDependencies": {
+    "bcrypt": "^6.0.0"
+  },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.11"
   }
 }

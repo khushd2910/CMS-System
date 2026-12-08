@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import { adminService } from "../../services/adminService";
@@ -23,6 +23,7 @@ export default function AdminGrievances({ departments, onChanged }) {
   const [assigningId, setAssigningId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   // Loads one page of grievances whenever the page, search, filters, or refreshKey change.
   // While a detail page is open the list is hidden, so nothing is loaded; closing it loads the list again.
@@ -94,6 +95,27 @@ export default function AdminGrievances({ departments, onChanged }) {
     setSelectedId(id);
   }
 
+  async function exportCsv() {
+    setExporting(true);
+    setErrorMessage("");
+    try {
+      const { blob, rowCount } = await adminService.downloadListCsv("grievances");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "grievances.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotice(`Exported ${rowCount} grievance record(s).`);
+    } catch (error) {
+      setErrorMessage(error.message || "Could not export grievances.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   if (selectedId) {
     return (
       <AdminGrievanceDetail
@@ -129,6 +151,9 @@ export default function AdminGrievances({ departments, onChanged }) {
           <input id="grievance-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Reference or title" />
           <Button type="submit" disabled={loading}>Search</Button>
         </form>
+        <Button type="button" variant="secondary" onClick={exportCsv} loading={exporting} loadingText="Exporting…">
+          <Download size={16} aria-hidden="true" /> Export CSV
+        </Button>
       </header>
 
       <div className="admin-list-filters">

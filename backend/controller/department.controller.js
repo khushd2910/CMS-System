@@ -73,8 +73,22 @@ const nextDepartmentCode = async () => {
     return `DPT-${String(highest + 1).padStart(3, "0")}`;
 };
 
+// The public department list is read on every citizen form and changes rarely. Plain (unsearched) lists are kept
+// in memory for a short time and dropped whenever an admin creates or edits a department on THIS instance;
+// other instances catch up when the entry expires.
+const LIST_CACHE_TTL_MS = 30 * 1000;
+const LIST_CACHE_MAX_ENTRIES = 50;
+const listCache = new Map();
+const clearListCache = () => listCache.clear();
+
 const listDepartments = async (req, res, next) => {
     try {
+        const cacheable = !(typeof req.query.search === "string" && req.query.search.trim());
+        const cacheKey = cacheable ? JSON.stringify([req.query.active, req.query.page, req.query.limit]) : null;
+        if (cacheable) {
+            const hit = listCache.get(cacheKey);
+            if (hit && hit.expiresAt > Date.now()) return res.json(hit.body);
+        }
         const filter = {};
         if (req.query.active === "true") filter.isActive = true;
         if (req.query.active === "false") filter.isActive = false;
@@ -91,7 +105,13 @@ const listDepartments = async (req, res, next) => {
             .sort({ name: 1 })
             .skip(pagination.skip)
             .limit(pagination.limit);
-        return res.json({ departments, pagination: paginationMeta(pagination, total) });
+        const body = { departments, pagination: paginationMeta(pagination, total) };
+        if (cacheable) {
+            if (listCache.size >= LIST_CACHE_MAX_ENTRIES) listCache.clear();
+            // Stored as plain JSON so a later hit never serves a live Mongoose document.
+            listCache.set(cacheKey, { body: JSON.parse(JSON.stringify(body)), expiresAt: Date.now() + LIST_CACHE_TTL_MS });
+        }
+        return res.json(body);
     } catch (error) {
         return next(error);
     }
@@ -123,6 +143,7 @@ const createDepartment = async (req, res, next) => {
             targetId: department._id,
             details: `Created department ${department.name} (${department.code})`,
         });
+        clearListCache();
         return res.status(201).json({ department });
     } catch (error) {
         if (error.code === 11000) {
@@ -162,6 +183,7 @@ const updateDepartment = async (req, res, next) => {
                 details: `${values.isActive ? "Activated" : "Deactivated"} department ${department.name}`,
             });
         }
+        clearListCache();
         return res.json({ department });
     } catch (error) {
         if (error.code === 11000) {

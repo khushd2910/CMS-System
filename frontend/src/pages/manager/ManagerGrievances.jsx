@@ -9,11 +9,6 @@ import { managerService } from "../../services/managerService";
 import { PRIORITIES, STATUSES, priorityLabel, statusLabel, statusSlug } from "../../utils/grievanceRules";
 
 const PAGE_SIZE = 20;
-const BREADCRUMB = [
-  { label: "Home", to: "/" },
-  { label: "Manager Dashboard", to: "/manager/dashboard" },
-  { label: "Department Grievance Management" },
-];
 
 const formatDate = (value) =>
   value ? new Date(value).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—";
@@ -201,7 +196,7 @@ export default function ManagerGrievances() {
   );
 
   return (
-    <PortalLayout title="Department Grievance Management" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Department Grievance Management">
       <div className="manager-dashboard">
         <section className="manager-panel manager-grievances" aria-labelledby="dept-mgmt-heading">
           <div className="manager-grievances__header">

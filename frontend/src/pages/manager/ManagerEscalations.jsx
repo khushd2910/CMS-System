@@ -15,11 +15,6 @@ import { PENDING_TEXT, REMARKS_MAX, validateEscalationForm } from "../../utils/e
 
 const PAGE_SIZE = 10;
 const HISTORY_SIZE = 5;
-const BREADCRUMB = [
-  { label: "Home", to: "/" },
-  { label: "Manager Dashboard", to: "/manager/dashboard" },
-  { label: "Escalation Management" },
-];
 
 const formatDate = (value) =>
   value ? new Date(value).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—";
@@ -179,7 +174,7 @@ export default function ManagerEscalations() {
   );
 
   return (
-    <PortalLayout title="Escalation Management" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Escalation Management">
       <div className="mo-page esc-page">
         <h1 className="manager-page-title">Escalation Management</h1>
 

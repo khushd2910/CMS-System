@@ -19,12 +19,6 @@ import {
   statusSlug,
 } from "../../utils/grievanceRules";
 
-const BREADCRUMB = [
-  { label: "Home", to: "/" },
-  { label: "Manager Dashboard", to: "/manager/dashboard" },
-  { label: "Department Grievances", to: "/manager/grievances" },
-  { label: "Grievance Details & Review" },
-];
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString() : "—");
 const hasText = (value) => value !== undefined && value !== null && String(value).trim() !== "";
@@ -194,7 +188,7 @@ export default function ManagerGrievanceDetail() {
   const citizenAddr = profileAddress(grievance?.citizenId?.address) || grievance?.citizenSnapshot?.address;
 
   return (
-    <PortalLayout title="Grievance Details & Review" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Grievance Details & Review">
       <div className="manager-dashboard">
         <section className="manager-panel manager-detail" aria-labelledby="manager-detail-heading">
           <div className="manager-grievances__header">

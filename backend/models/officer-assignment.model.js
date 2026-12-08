@@ -27,8 +27,9 @@ const officerAssignmentSchema = new mongoose.Schema(
         isCurrent: { type: Boolean, default: true },
         endedAt: Date,
         endedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-        // "reassigned": the manager replaced the officer. "department_changed": an admin moved the grievance to another department.
-        endReason: { type: String, enum: ["reassigned", "department_changed"] },
+        // "reassigned": the manager replaced the officer. "department_changed": an admin moved the grievance.
+        // "officer_department_changed": an admin moved the officer's staff record to another department.
+            endReason: { type: String, enum: ["reassigned", "department_changed", "officer_department_changed"] },
     },
     { timestamps: true }
 );

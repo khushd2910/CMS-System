@@ -20,7 +20,6 @@ import { citizenService, notifyNotificationsUpdated } from "../services/citizenS
 import { humanizeStatusText } from "../utils/statusText";
 import { formatDate } from "../utils/dateTime";
 
-const BREADCRUMB = [{ label: "Home", to: "/citizen/dashboard" }, { label: "Citizen Dashboard" }];
 const METRICS = [
   { key: "total", label: "Total Grievances", icon: FileText, color: "blue" },
   { key: "pending", label: "Pending", icon: Clock3, color: "red" },
@@ -103,7 +102,7 @@ export default function CitizenDashboard() {
   const unavailable = !dashboard && Boolean(errorMessage);
 
   return (
-    <PortalLayout title="Citizen Dashboard" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Citizen Dashboard">
       <div className="citizen-dashboard">
         {errorMessage && (
           <div className="citizen-dashboard__error" role="alert">

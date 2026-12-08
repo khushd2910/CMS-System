@@ -14,7 +14,6 @@ import { redirectTarget } from "../utils/redirect";
 import { useResendCode } from "../hooks/useResendCode";
 import { validateCaptchaAnswer, validateIdentifier, validatePassword } from "../utils/validators";
 
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Citizen Login" }];
 const BENEFITS = [
   "Submit grievances online.",
   "Track grievance status.",
@@ -140,7 +139,7 @@ export default function CitizenLogin() {
   }
 
   return (
-    <PortalLayout title="Citizen Login" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Citizen Login">
       <div className="login-grid">
         <section className="card" aria-labelledby="login-heading">
           <h1 className="card__title" id="login-heading">

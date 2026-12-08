@@ -42,7 +42,7 @@ export default function PublicTrack() {
   const set = (name) => (event) => setForm((current) => ({ ...current, [name]: event.target.value }));
 
   return (
-    <PortalLayout title="Track Grievance" breadcrumb={[{ label: "Home", to: "/" }, { label: "Track Grievance" }]}>
+    <PortalLayout title="Track Grievance">
       <section className="citizen-page" aria-labelledby="public-track-title">
         <h1 id="public-track-title">Track your grievance</h1>
         <p>No sign-in needed. Enter the reference number you received and the e-mail address you used. <Link to="/login">Sign in</Link> to see full details.</p>

@@ -58,6 +58,7 @@ function DetailsDialog({ announcement, onClose }) {
             <div><dt>Publication date</dt><dd>{formatDay(a.publishDate)}</dd></div>
             <div><dt>Expiry date</dt><dd>{formatDay(a.expiryDate)}</dd></div>
             <div><dt>Status</dt><dd>{stateLabel(a.state)}{a.status === "published" && a.state !== "active" ? " (published)" : ""}</dd></div>
+            <div><dt>Eligible recipients</dt><dd>{typeof a.recipientCount === "number" ? a.recipientCount : "Not available"} active citizen account(s)</dd></div>
             <div><dt>Created</dt><dd>{formatWhen(a.createdAt)}{a.createdBy?.name ? ` by ${a.createdBy.name}` : ""}</dd></div>
             <div><dt>Last updated</dt><dd>{formatWhen(a.updatedAt)}{a.updatedBy?.name ? ` by ${a.updatedBy.name}` : ""}</dd></div>
           </dl>

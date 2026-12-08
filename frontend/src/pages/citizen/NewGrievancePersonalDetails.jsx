@@ -14,7 +14,8 @@ import { validateAddressText, validateEmail, validateFullName } from "../../util
 
 export const STEP1_PATH = "/citizen/grievances/new/personal-details";
 export const NEXT_STEP_PATH = "/citizen/grievances/new/category";
-const POLL_MS = 4000; // how often we check whether the emailed link has been opened
+// How often we check whether the emailed link has been opened: quickly at first, then less and less often.
+const POLL_STEPS_MS = [4000, 4000, 8000, 8000, 15000, 30000];
 
 function describeError(error) {
   if (error.code === "TIMEOUT") return "The server took too long to respond. Please try again.";
@@ -118,12 +119,22 @@ export default function NewGrievancePersonalDetails() {
         // A network hiccup: the next check will try again.
       }
     }
-    const timer = setInterval(check, POLL_MS);
+    let attempt = 0;
+    let timer;
+    const schedule = () => {
+      timer = setTimeout(async () => {
+        // A hidden tab does not poll; coming back to it checks straight away (see onVisible).
+        if (document.visibilityState === "visible") await check();
+        attempt += 1;
+        if (!stopped) schedule();
+      }, POLL_STEPS_MS[Math.min(attempt, POLL_STEPS_MS.length - 1)]);
+    };
+    schedule();
     const onVisible = () => { if (document.visibilityState === "visible") check(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       stopped = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [pending]);

@@ -5,7 +5,7 @@ import PortalLayout from "../components/layout/PortalLayout";
 // It keeps every link on the login page working without building those modules yet.
 export default function ComingSoon({ title }) {
   return (
-    <PortalLayout title={title} breadcrumb={[{ label: "Home", to: "/" }, { label: title }]}>
+    <PortalLayout title={title}>
       <section className="card" aria-labelledby="soon-heading">
         <h1 className="card__title" id="soon-heading">
           {title}

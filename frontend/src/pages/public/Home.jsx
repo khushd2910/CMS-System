@@ -96,7 +96,7 @@ export default function Home() {
   const signedInCitizen = status === "authenticated" && user?.role === "citizen";
 
   return (
-    <PortalLayout title="Home" breadcrumb={[{ label: "Home" }]}>
+    <PortalLayout title="Home">
       <div className="home">
         {/* A. Hero */}
         <section className="home-hero" aria-labelledby="home-hero-title">

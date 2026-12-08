@@ -1,5 +1,11 @@
 # Grievance Redressal Portal – Frontend
 
+## Reproducible setup
+
+- Use Node 22.12 or newer. The repository pins `22.12.0` in `.nvmrc`.
+- Install backend dependencies with `npm ci`, not an ad-hoc `npm install`, for a clean environment.
+- Run `npm run test:admin` inside `backend/` for the sequential admin/backend suites. These suites share MongoDB test data and must not run concurrently.
+
 React (Vite) frontend for the CMS project. Current modules include citizen registration/login, submission, tracking and notifications; admin grievance, department, manager, officer, reports, announcements, contact-inbox and activity-log modules; and department-manager grievance, officer-assignment, escalation and report modules.
 
 ## Run it
@@ -88,3 +94,19 @@ src/
 
 - `/contact` presents organisation-supplied contact details as placeholders when the organisation has not supplied official values.
 - The contact form submits to `POST /api/contact`, limited to five messages per visitor per 15 minutes. Administrators review and update submissions from the Contact Messages section of the admin dashboard.
+
+## Deploying the React app (BrowserRouter)
+
+The app uses `BrowserRouter`, so links such as `/reset-password/:token` only exist inside the browser. The web server
+must answer every path that is not a real file with `index.html`; otherwise a refresh or an emailed link returns 404.
+(`npm run dev` and `npm run preview` already do this.) Use the one that matches your host:
+
+- Netlify / Cloudflare Pages: `public/_redirects` is copied into `dist/` by the build. Nothing else to do.
+- Vercel: `vercel.json` in this folder.
+- nginx: inside the `server` block that serves `dist/`:
+
+      location / {
+        try_files $uri /index.html;
+      }
+
+Requests to `/api` must still reach the backend (reverse proxy, or set `VITE_API_BASE_URL` at build time).

@@ -364,32 +364,6 @@ html { scroll-padding-top: calc(var(--nav-sticky-height) + 8px); }
 .nav-bar__mobile-bar,
 .nav-bar__drawer { display: none; }
 
-/* ---------- Breadcrumb ---------- */
-.breadcrumb {
-  padding-block: 18px 16px;
-}
-
-.breadcrumb__list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-
-.breadcrumb__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.breadcrumb__item a {
-  color: var(--navy);
-}
-
-.breadcrumb__sep {
-  color: var(--text-muted);
-}
-
 /* ---------- Footer ---------- */
 .portal-footer {
   background: var(--navy-deep);

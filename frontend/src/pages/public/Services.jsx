@@ -48,7 +48,7 @@ const SERVICES = [
 
 export default function Services() {
   return (
-    <PortalLayout title="Services" breadcrumb={[{ label: "Home", to: "/" }, { label: "Services" }]}>
+    <PortalLayout title="Services">
       <div className="info-page">
         <header className="info-hero">
           <h1 className="info-hero__title">Services</h1>

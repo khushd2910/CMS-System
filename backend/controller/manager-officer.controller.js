@@ -2,7 +2,8 @@
 // Officers are staff RECORDS (no login). A manager can only see and use the officers and grievances of THEIR OWN
 // department. The department always comes from the signed-in manager's account (req.user.departmentId); a
 // departmentId sent in the query string or body is never read.
-const { Grievance, Officer, OfficerAssignment } = require("../models");
+const { Grievance, Officer, OfficerAssignment, Notification, User } = require("../models");
+const { sendOfficerAccountEmail, isEmailConfigured } = require("../utils/email");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
 const {

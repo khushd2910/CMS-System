@@ -9,7 +9,6 @@ import { useCooldown, formatWait } from "../hooks/useCooldown";
 import { authService } from "../services/authService";
 import { validateEmail } from "../utils/validators";
 
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Forgot Password" }];
 const COOLDOWN_SECONDS = 60;
 
 function describeError(error) {
@@ -90,7 +89,7 @@ export default function ForgotPassword() {
   }
 
   return (
-    <PortalLayout title="Forgot Password" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Forgot Password">
       <section className="card register-success" aria-labelledby="forgot-heading">
         <h1 className="card__title" id="forgot-heading">Forgot Password</h1>
         <p className="card__subtitle">

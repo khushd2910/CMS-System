@@ -7,6 +7,8 @@ const {
     listManagers,
     createManager,
     updateManager,
+    bulkUpdateManagerStatus,
+    bulkUpdateUserStatus,
     listAdminDepartments,
     getAdminDepartment,
     getDashboard,
@@ -32,6 +34,7 @@ const {
     createOfficer,
     updateOfficer,
     updateOfficerStatus,
+    bulkUpdateOfficerStatus,
 } = require("../controller/officer.controller");
 const { getReport, exportReportCsv, exportReportPdf } = require("../controller/admin-report.controller");
 const { listContactMessages, getContactMessage, updateContactMessage } = require("../controller/contact.controller");
@@ -47,15 +50,18 @@ router.get("/departments", listAdminDepartments);
 router.get("/departments/:id", getAdminDepartment);
 router.get("/managers", listManagers);
 router.post("/managers", createManager);
+router.patch("/managers/bulk-status", bulkUpdateManagerStatus);
 router.patch("/managers/:id", updateManager);
 router.get("/users", listUsers);
 router.post("/users", createUser);
+router.patch("/users/bulk-status", bulkUpdateUserStatus);
 router.patch("/users/:id", updateUser);
 // Officer Management: staff directory records (not login accounts). Fixed paths come before "/:id".
 router.get("/officers/summary", getOfficerSummary);
 router.get("/officers", listOfficers);
 router.post("/officers", createOfficer);
 router.get("/officers/:id", getOfficer);
+router.patch("/officers/bulk-status", bulkUpdateOfficerStatus);
 router.patch("/officers/:id/status", updateOfficerStatus);
 router.patch("/officers/:id", updateOfficer);
 // Activity Logs: read-only. Fixed paths come before "/:id". There is no POST / PATCH / PUT / DELETE here on purpose.

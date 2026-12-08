@@ -38,11 +38,7 @@ export default function CitizenTrackGrievance() {
   }
 
   return (
-    <PortalLayout title="Track Grievance" breadcrumb={[
-      { label: "Home", to: "/citizen/dashboard" },
-      { label: "Citizen Dashboard", to: "/citizen/dashboard" },
-      { label: "Track Grievance" },
-    ]}>
+    <PortalLayout title="Track Grievance">
       <section className="citizen-page citizen-track" aria-labelledby="citizen-track-title">
         <header className="citizen-page__header">
           <div>

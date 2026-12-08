@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { FileCheck2, Lock, Paperclip, ScrollText, ShieldCheck, Database } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { InfoSection, OrgPlaceholderBlock, OrgValue, PageContents } from "../../components/public/InfoBlocks";
@@ -17,8 +18,15 @@ const CONTENTS = [
 const maxMb = Math.round(MAX_BYTES / (1024 * 1024));
 
 export default function Policies() {
+  const { hash } = useLocation();
+  // Links such as /policies#terms: React Router does not scroll to the anchor on its own.
+  useEffect(() => {
+    if (!hash) return;
+    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
+  }, [hash]);
+
   return (
-    <PortalLayout title="Policies" breadcrumb={[{ label: "Home", to: "/" }, { label: "Policies" }]}>
+    <PortalLayout title="Policies">
       <div className="info-page">
         <header className="info-hero">
           <h1 className="info-hero__title">Policies</h1>

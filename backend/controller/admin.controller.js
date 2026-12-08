@@ -1,4 +1,4 @@
-const bcrypt = require("bcryptjs");
+const bcrypt = require("../utils/bcrypt");
 const { User, Department, Grievance, StatusHistory } = require("../models");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
@@ -7,7 +7,10 @@ const { passwordPolicyError } = require("../utils/password");
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTACT_NUMBER_PATTERN = /^\+?[0-9][0-9\s().-]{6,19}$/;
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
-const OVERDUE_DAYS = 7;
+const configuredOverdueDays = Number.parseInt(process.env.OVERDUE_DAYS, 10);
+const OVERDUE_DAYS = Number.isInteger(configuredOverdueDays) && configuredOverdueDays >= 1
+    ? configuredOverdueDays
+    : 7;
 const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 const safeSearch = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -55,12 +58,24 @@ const listUsers = async (req, res, next) => {
 
 const getDepartmentSummary = async () => {
     const departments = await Department.find({}).sort({ name: 1 }).lean();
-    return Promise.all(departments.map(async (department) => {
-        const [managerCount, grievanceCount] = await Promise.all([
-            User.countDocuments({ role: "manager", departmentId: department._id }),
-            Grievance.countDocuments({ departmentId: department._id }),
-        ]);
-        return { ...department, managerCount, grievanceCount };
+    if (!departments.length) return [];
+    const ids = departments.map((department) => department._id);
+    const [managerRows, grievanceRows] = await Promise.all([
+        User.aggregate([
+            { $match: { role: "manager", departmentId: { $in: ids } } },
+            { $group: { _id: "$departmentId", count: { $sum: 1 } } },
+        ]),
+        Grievance.aggregate([
+            { $match: { departmentId: { $in: ids } } },
+            { $group: { _id: "$departmentId", count: { $sum: 1 } } },
+        ]),
+    ]);
+    const managerCounts = new Map(managerRows.map((row) => [String(row._id), row.count]));
+    const grievanceCounts = new Map(grievanceRows.map((row) => [String(row._id), row.count]));
+    return departments.map((department) => ({
+        ...department,
+        managerCount: managerCounts.get(String(department._id)) || 0,
+        grievanceCount: grievanceCounts.get(String(department._id)) || 0,
     }));
 };
 
@@ -68,12 +83,7 @@ const getDashboard = async (req, res, next) => {
     try {
         const overdueBefore = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
         const [
-            totalGrievances,
-            pendingGrievances,
-            inReviewGrievances,
-            inProgressGrievances,
-            resolvedGrievances,
-            overdueGrievances,
+            grievanceStatusSummary,
             citizens,
             departments,
             managers,
@@ -82,12 +92,19 @@ const getDashboard = async (req, res, next) => {
             escalationAlerts,
             overdueCases,
         ] = await Promise.all([
-            Grievance.countDocuments(),
-            Grievance.countDocuments({ status: { $in: ["submitted", "assigned"] } }),
-            Grievance.countDocuments({ status: "under_review" }),
-            Grievance.countDocuments({ status: "in_progress" }),
-            Grievance.countDocuments({ status: { $in: ["resolved", "closed"] } }),
-            Grievance.countDocuments({ status: { $in: OPEN_STATUSES }, createdAt: { $lt: overdueBefore } }),
+            Grievance.aggregate([
+                {
+                    $facet: {
+                        total: [{ $count: "count" }],
+                        pending: [{ $match: { status: { $in: ["submitted", "assigned"] } } }, { $count: "count" }],
+                        inReview: [{ $match: { status: "under_review" } }, { $count: "count" }],
+                        inProgress: [{ $match: { status: "in_progress" } }, { $count: "count" }],
+                        resolved: [{ $match: { status: { $in: ["resolved", "closed"] } } }, { $count: "count" }],
+                        overdue: [{ $match: { status: { $in: OPEN_STATUSES }, createdAt: { $lt: overdueBefore } } }, { $count: "count" }],
+                        urgent: [{ $match: { status: { $in: OPEN_STATUSES }, priority: "urgent" } }, { $count: "count" }],
+                    },
+                },
+            ]),
             User.countDocuments({ role: "citizen" }),
             Department.countDocuments(),
             User.countDocuments({ role: "manager" }),
@@ -113,6 +130,16 @@ const getDashboard = async (req, res, next) => {
                 .lean(),
         ]);
 
+        const summary = grievanceStatusSummary[0] || {};
+        const firstCount = (rows) => rows?.[0]?.count || 0;
+        const totalGrievances = firstCount(summary.total);
+        const pendingGrievances = firstCount(summary.pending);
+        const inReviewGrievances = firstCount(summary.inReview);
+        const inProgressGrievances = firstCount(summary.inProgress);
+        const resolvedGrievances = firstCount(summary.resolved);
+        const overdueGrievances = firstCount(summary.overdue);
+        const escalationAlertCount = firstCount(summary.urgent);
+
         return res.json({
             stats: {
                 totalGrievances,
@@ -124,10 +151,7 @@ const getDashboard = async (req, res, next) => {
                 citizens,
                 departments,
                 managers,
-                escalationAlerts: await Grievance.countDocuments({
-                    status: { $in: OPEN_STATUSES },
-                    priority: "urgent",
-                }),
+                escalationAlerts: escalationAlertCount,
             },
             overdueThresholdDays: OVERDUE_DAYS,
             departmentSummary,
@@ -265,7 +289,7 @@ const listManagers = async (req, res, next) => {
 
 const createUser = async (req, res, next) => {
     try {
-        const { name, email, password, role, departmentId, contactNumber } = req.body || {};
+        const { name, email, password, role, departmentId, contactNumber, isActive } = req.body || {};
         const normalizedName = typeof name === "string" ? name.trim() : "";
         const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
         if (!normalizedName || !normalizedEmail || typeof password !== "string") {
@@ -287,6 +311,9 @@ const createUser = async (req, res, next) => {
         if (contactNumber && !CONTACT_NUMBER_PATTERN.test(contactNumber.trim())) {
             return res.status(400).json({ message: "Enter a valid work contact number." });
         }
+        if (isActive !== undefined && typeof isActive !== "boolean") {
+            return res.status(400).json({ message: "Account status must be active or inactive." });
+        }
 
         const user = await User.create({
             name: normalizedName,
@@ -294,7 +321,7 @@ const createUser = async (req, res, next) => {
             password: await bcrypt.hash(password, 12),
             role,
             contactNumber: typeof contactNumber === "string" && contactNumber.trim() ? contactNumber.trim() : undefined,
-            isActive: true,
+            isActive: isActive !== false,
             departmentId: role === "manager" ? departmentId : undefined,
         });
         await recordAudit(req, {
@@ -315,9 +342,33 @@ const updateUser = async (req, res, next) => {
         if (!user) {
             return res.status(404).json({ message: "User not found." });
         }
+        if (String(user._id) === String(req.user._id)) {
+            if (req.body?.role !== undefined || req.body?.isActive !== undefined) {
+                return res.status(400).json({ message: "You cannot change your own role or account status." });
+            }
+        }
         const updates = req.body || {};
         let invalidateSessions = false;
         let accountStatusChange = null; // "activated" | "deactivated" when isActive really changes
+        if (updates.email !== undefined) {
+            if (typeof updates.email !== "string" || !EMAIL_PATTERN.test(updates.email.trim())) {
+                return res.status(400).json({ message: "Enter a valid account email address." });
+            }
+            const normalizedEmail = updates.email.trim().toLowerCase();
+            if (await User.exists({ email: normalizedEmail, _id: { $ne: user._id } })) {
+                return res.status(409).json({ message: "An account with this email already exists.", code: "EMAIL_EXISTS" });
+            }
+            user.email = normalizedEmail;
+        }
+        if (updates.password !== undefined) {
+            if (typeof updates.password !== "string") {
+                return res.status(400).json({ message: "Password must be text." });
+            }
+            const passwordError = passwordPolicyError(updates.password);
+            if (passwordError) return res.status(400).json({ message: passwordError });
+            user.password = await bcrypt.hash(updates.password, 12);
+            invalidateSessions = true;
+        }
         if (updates.role !== undefined) {
             if (!["citizen", "manager", "admin"].includes(updates.role)) {
                 return res.status(400).json({ message: "Invalid user role." });
@@ -359,7 +410,7 @@ const updateUser = async (req, res, next) => {
         if (invalidateSessions) user.tokenVersion = (user.tokenVersion || 0) + 1;
         await user.save();
         // Field NAMES only: values (and passwords) never go into the log.
-        const changed = ["role", "name", "contactNumber", "isActive", "departmentId"].filter((field) => updates[field] !== undefined);
+        const changed = ["role", "name", "email", "password", "contactNumber", "isActive", "departmentId"].filter((field) => updates[field] !== undefined);
         await recordAudit(req, {
             event: "user_updated",
             targetType: "User",
@@ -530,6 +581,62 @@ const updateManager = async (req, res, next) => {
     }
 };
 
+const bulkUpdateManagerStatus = async (req, res, next) => {
+    try {
+        const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+        const isActive = req.body?.isActive;
+        if (!ids.length) return res.status(400).json({ message: "Select at least one manager." });
+        if (typeof isActive !== "boolean") return res.status(400).json({ message: "Account status must be active or inactive." });
+        if (ids.length > 100 || ids.some((id) => !OBJECT_ID_PATTERN.test(String(id)))) {
+            return res.status(400).json({ message: "Invalid manager selection." });
+        }
+        const managers = await User.find({ _id: { $in: ids }, role: "manager" });
+        for (const manager of managers) {
+            const changed = (manager.isActive !== false) !== isActive;
+            if (!changed) continue;
+            manager.isActive = isActive;
+            manager.tokenVersion = (manager.tokenVersion || 0) + 1;
+            await manager.save();
+        }
+        await recordAudit(req, {
+            event: "user_status_changed",
+            targetType: "User",
+            details: `Bulk ${isActive ? "activated" : "deactivated"} ${managers.length} manager account(s)`,
+        });
+        return res.json({ updated: managers.length });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const bulkUpdateUserStatus = async (req, res, next) => {
+    try {
+        const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+        const isActive = req.body?.isActive;
+        if (!ids.length) return res.status(400).json({ message: "Select at least one account." });
+        if (typeof isActive !== "boolean") return res.status(400).json({ message: "Account status must be active or inactive." });
+        if (ids.length > 100 || ids.some((id) => !OBJECT_ID_PATTERN.test(String(id)))) {
+            return res.status(400).json({ message: "Invalid account selection." });
+        }
+        // An administrator cannot deactivate or reactivate their own account through a bulk operation.
+        const accounts = await User.find({ _id: { $in: ids, $ne: req.user._id } });
+        for (const account of accounts) {
+            if ((account.isActive !== false) === isActive) continue;
+            account.isActive = isActive;
+            account.tokenVersion = (account.tokenVersion || 0) + 1;
+            await account.save();
+        }
+        await recordAudit(req, {
+            event: "user_status_changed",
+            targetType: "User",
+            details: `Bulk ${isActive ? "activated" : "deactivated"} ${accounts.length} account(s)`,
+        });
+        return res.json({ updated: accounts.length });
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     listUsers,
     createUser,
@@ -537,6 +644,8 @@ module.exports = {
     listManagers,
     createManager,
     updateManager,
+    bulkUpdateManagerStatus,
+    bulkUpdateUserStatus,
     listAdminDepartments,
     getAdminDepartment,
     getDashboard,

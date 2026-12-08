@@ -1,43 +1,48 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import CitizenLogin from "./pages/CitizenLogin";
 import CitizenRegister from "./pages/CitizenRegister";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import AdminLogin from "./pages/AdminLogin";
-import AdminDashboard from "./pages/AdminDashboard";
-import AdminOtpVerification from "./pages/AdminOtpVerification";
 import ManagerLogin from "./pages/ManagerLogin";
+import OfficerLogin from "./pages/OfficerLogin";
 import VerifyEmail from "./pages/VerifyEmail";
 import VerifyEmailChange from "./pages/VerifyEmailChange";
-import ManagerDashboard from "./pages/ManagerDashboard";
-import ManagerGrievances from "./pages/manager/ManagerGrievances";
-import ManagerGrievanceDetail from "./pages/manager/ManagerGrievanceDetail";
-import ManagerProgressMonitoring from "./pages/manager/ManagerProgressMonitoring";
-import ManagerOfficers from "./pages/manager/ManagerOfficers";
-import ManagerReports from "./pages/manager/ManagerReports";
-import ManagerEscalations from "./pages/manager/ManagerEscalations";
-import CitizenDashboard from "./pages/CitizenDashboard";
-import CitizenGrievanceHistory from "./pages/citizen/CitizenGrievanceHistory";
-import CitizenGrievanceDetail from "./pages/citizen/CitizenGrievanceDetail";
-import NewGrievancePersonalDetails from "./pages/citizen/NewGrievancePersonalDetails";
-import NewGrievanceCategoryDepartment from "./pages/citizen/NewGrievanceCategoryDepartment";
-import NewGrievanceLocationDetails from "./pages/citizen/NewGrievanceLocationDetails";
-import NewGrievanceDescriptionMedia from "./pages/citizen/NewGrievanceDescriptionMedia";
-import NewGrievanceReviewSubmit from "./pages/citizen/NewGrievanceReviewSubmit";
-import CitizenNotifications from "./pages/citizen/CitizenNotifications";
-import CitizenProfile from "./pages/citizen/CitizenProfile";
-import CitizenTrackGrievance from "./pages/citizen/CitizenTrackGrievance";
-import PublicTrack from "./pages/public/PublicTrack";
-import ComingSoon from "./pages/ComingSoon";
 import Home from "./pages/public/Home";
-import AboutUs from "./pages/public/AboutUs";
-import Services from "./pages/public/Services";
-import Policies from "./pages/public/Policies";
-import ContactUs from "./pages/public/ContactUs";
-import PublicAnnouncements from "./pages/public/PublicAnnouncements";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuth } from "./context/AuthContext";
-import { ADMIN_LOGIN_PATH, ADMIN_PORTAL_ROLES, MANAGER_LOGIN_PATH, MANAGER_PORTAL_ROLES } from "./config/auth.config";
+import { ADMIN_LOGIN_PATH, ADMIN_PORTAL_ROLES, MANAGER_LOGIN_PATH, MANAGER_PORTAL_ROLES, OFFICER_LOGIN_PATH, OFFICER_PORTAL_ROLES } from "./config/auth.config";
+
+// Pages are loaded when first visited, so a citizen never downloads the admin and manager screens (and the reverse).
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const AdminOtpVerification = lazy(() => import("./pages/AdminOtpVerification"));
+const ManagerDashboard = lazy(() => import("./pages/ManagerDashboard"));
+const ManagerGrievances = lazy(() => import("./pages/manager/ManagerGrievances"));
+const ManagerGrievanceDetail = lazy(() => import("./pages/manager/ManagerGrievanceDetail"));
+const ManagerProgressMonitoring = lazy(() => import("./pages/manager/ManagerProgressMonitoring"));
+const ManagerOfficers = lazy(() => import("./pages/manager/ManagerOfficers"));
+const ManagerReports = lazy(() => import("./pages/manager/ManagerReports"));
+const ManagerEscalations = lazy(() => import("./pages/manager/ManagerEscalations"));
+const OfficerDashboard = lazy(() => import("./pages/OfficerDashboard"));
+const CitizenDashboard = lazy(() => import("./pages/CitizenDashboard"));
+const CitizenGrievanceHistory = lazy(() => import("./pages/citizen/CitizenGrievanceHistory"));
+const CitizenGrievanceDetail = lazy(() => import("./pages/citizen/CitizenGrievanceDetail"));
+const NewGrievancePersonalDetails = lazy(() => import("./pages/citizen/NewGrievancePersonalDetails"));
+const NewGrievanceCategoryDepartment = lazy(() => import("./pages/citizen/NewGrievanceCategoryDepartment"));
+const NewGrievanceLocationDetails = lazy(() => import("./pages/citizen/NewGrievanceLocationDetails"));
+const NewGrievanceDescriptionMedia = lazy(() => import("./pages/citizen/NewGrievanceDescriptionMedia"));
+const NewGrievanceReviewSubmit = lazy(() => import("./pages/citizen/NewGrievanceReviewSubmit"));
+const CitizenNotifications = lazy(() => import("./pages/citizen/CitizenNotifications"));
+const CitizenProfile = lazy(() => import("./pages/citizen/CitizenProfile"));
+const CitizenTrackGrievance = lazy(() => import("./pages/citizen/CitizenTrackGrievance"));
+const PublicTrack = lazy(() => import("./pages/public/PublicTrack"));
+const ComingSoon = lazy(() => import("./pages/ComingSoon"));
+const AboutUs = lazy(() => import("./pages/public/AboutUs"));
+const Services = lazy(() => import("./pages/public/Services"));
+const Policies = lazy(() => import("./pages/public/Policies"));
+const ContactUs = lazy(() => import("./pages/public/ContactUs"));
+const PublicAnnouncements = lazy(() => import("./pages/public/PublicAnnouncements"));
 
 export default function App() {
   const { status } = useAuth();
@@ -46,6 +51,7 @@ export default function App() {
   if (status === "checking") return <p className="page-status" role="status">Loading…</p>;
 
   return (
+    <Suspense fallback={<p className="page-status" role="status">Loading…</p>}>
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<CitizenLogin />} />
@@ -118,6 +124,15 @@ export default function App() {
       />
 
       <Route path="/manager/login" element={<ManagerLogin />} />
+      <Route path="/officer/login" element={<OfficerLogin />} />
+      <Route
+        path="/officer/dashboard"
+        element={
+          <ProtectedRoute roles={OFFICER_PORTAL_ROLES} loginPath={OFFICER_LOGIN_PATH}>
+            <OfficerDashboard />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/manager/dashboard"
         element={
@@ -187,5 +202,6 @@ export default function App() {
       <Route path="/announcements" element={<PublicAnnouncements />} />
       <Route path="*" element={<ComingSoon title="Page Not Found" />} />
     </Routes>
+    </Suspense>
   );
 }

@@ -36,7 +36,7 @@ export default function PublicAnnouncements() {
   const pagination = result?.pagination;
 
   return (
-    <PortalLayout title="Public Announcements" breadcrumb={[{ label: "Home", to: "/" }, { label: "Announcements" }]}>
+    <PortalLayout title="Public Announcements">
       <section className="info-page" aria-labelledby="public-announcements-title">
         <header className="info-hero">
           <h1 className="info-hero__title" id="public-announcements-title">Public Announcements</h1>

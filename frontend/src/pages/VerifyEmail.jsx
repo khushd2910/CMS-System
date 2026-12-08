@@ -10,7 +10,6 @@ import { formatWait } from "../hooks/useCooldown";
 import { useResendCode } from "../hooks/useResendCode";
 import { clearPendingRegistration, getPendingRegistration } from "../utils/pendingRegistration";
 
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Verify Email" }];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Email verification by six-digit code. Registration details stay in router memory and are sent only after code entry.
@@ -74,7 +73,7 @@ export default function VerifyEmail() {
   const resendWait = resend.secondsLeftFor(email);
 
   return (
-    <PortalLayout title="Verify Email" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Verify Email">
       <section className="card register-success" aria-labelledby="verify-heading" aria-live="polite">
         <h1 className="card__title" id="verify-heading">Verify Your Email</h1>
         <p className="card__subtitle">

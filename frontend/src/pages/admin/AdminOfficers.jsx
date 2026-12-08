@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Eye, Pencil, RotateCcw, Search, UserMinus, UserPlus, Users } from "lucide-react";
+import { CheckCircle2, Download, Eye, Pencil, RotateCcw, Search, UserMinus, UserPlus, Users } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import TextField from "../../components/ui/TextField";
@@ -18,9 +18,7 @@ const PAGE_SIZE = 10;
 const idOf = (officer) => officer.id || officer._id;
 const departmentIdOf = (officer) => String(officer.departmentId?._id || officer.departmentId || "");
 
-// Officers are staff records, not login accounts, and grievances are still assigned to departments only.
-// So the grievance column and the workload section say "not enabled" instead of showing a number or a 0.
-const NOT_ENABLED_MESSAGE = "Officer-level grievance assignment is not enabled in the current workflow.";
+const ASSIGNMENT_MESSAGE = "Current grievance assignments are managed by the department manager.";
 
 function StatusBadge({ status }) {
   return (
@@ -37,8 +35,9 @@ function DetailRow({ label, children }) {
   );
 }
 
-function NotEnabled() {
-  return <span className="off-not-enabled" title={NOT_ENABLED_MESSAGE}>Not enabled</span>;
+function AssignmentCount({ officer }) {
+  const count = Number(officer?.activeAssignmentCount || 0);
+  return <span className="off-not-enabled" title={ASSIGNMENT_MESSAGE}>{count} active</span>;
 }
 
 // Native <dialog> helper: opens / closes with the `open` flag (focus stays inside, Esc closes).
@@ -74,7 +73,7 @@ function ViewDialog({ open, officer, loading, error, onClose }) {
           </DetailRow>
           <DetailRow label="Designation">{officer.designation}</DetailRow>
           <DetailRow label="Status"><StatusBadge status={officer.status} /></DetailRow>
-          <DetailRow label="Assigned grievances"><NotEnabled /></DetailRow>
+          <DetailRow label="Assigned grievances">{officer.activeAssignmentCount || 0} active</DetailRow>
           <DetailRow label="Created">{formatDateTime(officer.createdAt)}</DetailRow>
           <DetailRow label="Last updated">{formatDateTime(officer.updatedAt)}</DetailRow>
         </dl>
@@ -234,6 +233,7 @@ export default function AdminOfficers() {
   const [formState, setFormState] = useState({ open: false, officer: null, key: 0 });
   const [viewing, setViewing] = useState({ open: false, officer: null, loading: false, error: "" });
   const [busyId, setBusyId] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const loadOfficers = useCallback(async () => {
     setLoading(true);
@@ -261,8 +261,8 @@ export default function AdminOfficers() {
   // Departments for the filter and the form come from the existing department API (real records).
   useEffect(() => {
     let cancelled = false;
-    adminService.departments({ limit: 100 })
-      .then((result) => { if (!cancelled) setDepartments(result.departments || []); })
+    adminService.allDepartments()
+      .then((result) => { if (!cancelled) setDepartments(result); })
       .catch(() => { if (!cancelled) setListError((current) => current || "Could not load departments."); });
     return () => { cancelled = true; };
   }, []);
@@ -314,6 +314,26 @@ export default function AdminOfficers() {
     else loadOfficers();
   }
 
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const { blob, rowCount } = await adminService.downloadListCsv("officers");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "officers.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotice(`Exported ${rowCount} officer record(s).`);
+    } catch (error) {
+      setListError(error.message || "Could not export officers.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const total = pagination?.total ?? 0;
   const totalPages = Math.max(1, pagination?.totalPages || 1);
   const firstShown = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
@@ -332,6 +352,9 @@ export default function AdminOfficers() {
         </div>
         <Button type="button" variant="secondary" onClick={loadOfficers} disabled={loading}>
           <RotateCcw size={16} aria-hidden="true" /> Refresh
+        </Button>
+        <Button type="button" variant="secondary" onClick={exportCsv} loading={exporting} loadingText="Exporting…">
+          <Download size={16} aria-hidden="true" /> Export CSV
         </Button>
       </header>
 
@@ -429,7 +452,7 @@ export default function AdminOfficers() {
                             {officer.departmentId?.isActive === false && <span className="admin-table__sub">Department is inactive</span>}
                           </td>
                           <td>{officer.designation}</td>
-                          <td><NotEnabled /></td>
+                          <td><AssignmentCount officer={officer} /></td>
                           <td><StatusBadge status={officer.status} /></td>
                           <td>
                             <div className="admin-row-actions dept-actions">
@@ -464,7 +487,7 @@ export default function AdminOfficers() {
         <section className="admin-panel off-workload" aria-labelledby="officer-workload-title">
           <h2 id="officer-workload-title">Officer Workload Overview</h2>
           <div className="off-workload__bar" aria-hidden="true" />
-          <p role="note">{NOT_ENABLED_MESSAGE}</p>
+          <p role="note">{ASSIGNMENT_MESSAGE}</p>
         </section>
       </div>
 

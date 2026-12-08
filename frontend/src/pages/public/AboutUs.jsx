@@ -7,7 +7,7 @@ import { BENEFITS, OBJECTIVES, PURPOSE_TEXT } from "../../config/aboutContent";
 
 export default function AboutUs() {
   return (
-    <PortalLayout title="About Us" breadcrumb={[{ label: "Home", to: "/" }, { label: "About Us" }]}>
+    <PortalLayout title="About Us">
       <div className="info-page">
         <header className="info-hero">
           <h1 className="info-hero__title">About the {PORTAL_NAME}</h1>

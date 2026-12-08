@@ -27,7 +27,6 @@ import {
 } from "../utils/validators";
 import { setPendingRegistration } from "../utils/pendingRegistration";
 
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Citizen Registration" }];
 const BENEFITS = [
   "Submit grievances online.",
   "Track grievance status.",
@@ -200,7 +199,7 @@ export default function CitizenRegister() {
 
   if (done) {
     return (
-      <PortalLayout title="Registration Successful" breadcrumb={BREADCRUMB}>
+      <PortalLayout title="Registration Successful">
         <section className="card register-success" aria-labelledby="success-heading">
           <CircleCheck className="register-success__icon" size={44} aria-hidden="true" />
           <h1 className="card__title" id="success-heading" tabIndex={-1} ref={(node) => node?.focus()}>
@@ -241,7 +240,7 @@ export default function CitizenRegister() {
   }
 
   return (
-    <PortalLayout title="Citizen Registration" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Citizen Registration">
       <div className="login-grid">
         <section className="card" aria-labelledby="register-heading">
           <h1 className="card__title" id="register-heading">
@@ -366,8 +365,8 @@ export default function CitizenRegister() {
                   aria-describedby={errors.agree ? "agree-error" : undefined}
                 />
                 <span>
-                  I agree to the <Link className="link" to="/policies">Terms and Conditions</Link> and{" "}
-                  <Link className="link" to="/policies">Privacy Policy</Link>
+                  I agree to the <Link className="link" to="/policies#terms" target="_blank" rel="noopener noreferrer">Terms and Conditions<span className="visually-hidden"> (opens in a new tab)</span></Link> and{" "}
+                  <Link className="link" to="/policies#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy<span className="visually-hidden"> (opens in a new tab)</span></Link>
                   <span className="field__required" aria-hidden="true"> *</span>
                 </span>
               </label>

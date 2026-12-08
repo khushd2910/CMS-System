@@ -39,6 +39,10 @@ const officerSchema = new mongoose.Schema(
             ref: "Department",
             required: true,
         },
+        userId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+        },
         designation: {
             type: String,
             required: true,

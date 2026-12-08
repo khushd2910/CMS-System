@@ -279,7 +279,9 @@ const buildGrievanceListFilter = async (req) => {
             { title: { $regex: escapedSearch, $options: "i" } },
             { description: { $regex: escapedSearch, $options: "i" } },
         ];
-        if (typeof User.find === "function") {
+        // Staff may search by citizen name/email. A citizen is already scoped to their own grievances, so scanning
+        // the whole users collection for them would be wasted work.
+        if (req.user.role !== "citizen" && typeof User.find === "function") {
             const matchingCitizens = await User.find({
                 role: "citizen",
                 $or: [
@@ -288,6 +290,7 @@ const buildGrievanceListFilter = async (req) => {
                 ],
             })
                 .select("_id")
+                .limit(500)
                 .lean();
             if (matchingCitizens.length > 0) {
                 orClauses.push({ citizenId: { $in: matchingCitizens.map((c) => c._id) } });

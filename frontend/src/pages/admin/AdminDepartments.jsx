@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Building2, CirclePlus, Eye, Pencil, RotateCcw, Search } from "lucide-react";
+import { Building2, CirclePlus, Download, Eye, Pencil, RotateCcw, Search } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import TextField from "../../components/ui/TextField";
@@ -121,6 +121,7 @@ export default function AdminDepartments() {
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [notice, setNotice] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   // Register form
   const [form, setForm] = useState(EMPTY_DEPARTMENT_FORM);
@@ -203,6 +204,26 @@ export default function AdminDepartments() {
     setFormError("");
   }
 
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const { blob, rowCount } = await adminService.downloadListCsv("departments");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "departments.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotice(`Exported ${rowCount} department record(s).`);
+    } catch (error) {
+      setListError(error.message || "Could not export departments.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function handleRegister(event) {
     event.preventDefault();
     if (savingRef.current) return;
@@ -229,11 +250,16 @@ export default function AdminDepartments() {
       const result = await adminService.createDepartment(payload);
       resetForm();
       setNotice(`Department registered as ${result.department?.code || "a new department"} – ${result.department?.name || payload.name}.`);
-      // A new department sorts by ID, so go to the first page and clear filters to show it.
-      setSearchText("");
-      setSearch("");
+      // Narrow to the exact new name so sorted paginated lists cannot bury it after creation.
+      const createdName = result.department?.name || payload.name;
+      setSearchText(createdName);
+      setSearch(createdName);
       setStatusFilter("");
-      if (page === 1) await loadDepartments(); else setPage(1);
+      setPage(1);
+      const createdList = await adminService.departments({ page: 1, limit: PAGE_SIZE, search: createdName });
+      setDepartments(createdList.departments);
+      setSummary(createdList.summary || null);
+      setPagination(createdList.pagination || null);
     } catch (error) {
       setFormError(error.message || "Could not register the department.");
     } finally {
@@ -345,6 +371,9 @@ export default function AdminDepartments() {
         </div>
         <Button type="button" variant="secondary" onClick={loadDepartments} disabled={loading}>
           <RotateCcw size={16} aria-hidden="true" /> Refresh
+        </Button>
+        <Button type="button" variant="secondary" onClick={exportCsv} loading={exporting} loadingText="Exporting…">
+          <Download size={16} aria-hidden="true" /> Export CSV
         </Button>
       </header>
 

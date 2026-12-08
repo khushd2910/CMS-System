@@ -4,16 +4,14 @@ import { CircleCheck, LoaderCircle } from "lucide-react";
 import PortalLayout from "../components/layout/PortalLayout";
 import Alert from "../components/ui/Alert";
 import { useAuth } from "../context/AuthContext";
+import { homePathForRole } from "../config/auth.config";
 import { authService } from "../services/authService";
-
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Verify Email Address" }];
-const FORM_PATH = "/citizen/grievances/new/personal-details";
 
 // The page the link in the "Confirm your new email address" email opens.
 // POST /api/auth/verify-email-change/:token (the link works once, for 60 minutes).
 export default function VerifyEmailChange() {
   const { token } = useParams();
-  const { status, refreshUser } = useAuth();
+  const { status, user, refreshUser } = useAuth();
   const [state, setState] = useState({ phase: "working", message: "" });
   const started = useRef(false); // the link is single-use: make sure we only call the server once
 
@@ -37,10 +35,10 @@ export default function VerifyEmailChange() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const continuePath = status === "authenticated" ? FORM_PATH : "/login";
+  const continuePath = status === "authenticated" ? homePathForRole(user?.role) : "/login";
 
   return (
-    <PortalLayout title="Verify Email Address" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Verify Email Address">
       <section className="card" aria-labelledby="verify-change-heading">
         <h1 className="card__title" id="verify-change-heading">Verify Email Address</h1>
         {state.phase === "working" && (
@@ -51,14 +49,14 @@ export default function VerifyEmailChange() {
             <p className="gw-verified" role="status"><CircleCheck size={20} aria-hidden="true" /> Your email address has been verified and updated.</p>
             <p>
               If your grievance form is still open in another tab, it will continue automatically. You can also{" "}
-              <Link className="link" to={continuePath}>{status === "authenticated" ? "go back to the grievance form" : "sign in again"}</Link>.
+              <Link className="link" to={continuePath}>{status === "authenticated" ? "go to your dashboard" : "sign in again"}</Link>.
             </p>
           </>
         )}
         {state.phase === "failed" && (
           <>
             <Alert title="Could not verify your email">{state.message}</Alert>
-            <p><Link className="link" to={continuePath}>{status === "authenticated" ? "Back to the grievance form" : "Go to sign in"}</Link></p>
+            <p><Link className="link" to={continuePath}>{status === "authenticated" ? "Back to your dashboard" : "Go to sign in"}</Link></p>
           </>
         )}
       </section>

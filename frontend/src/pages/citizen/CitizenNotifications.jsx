@@ -71,11 +71,7 @@ export default function CitizenNotifications() {
   const pagination = result?.pagination;
 
   return (
-    <PortalLayout title="Notifications" breadcrumb={[
-      { label: "Home", to: "/citizen/dashboard" },
-      { label: "Citizen Dashboard", to: "/citizen/dashboard" },
-      { label: "Notifications" },
-    ]}>
+    <PortalLayout title="Notifications">
       <section className="citizen-page" aria-labelledby="citizen-notifications-title">
         <header className="citizen-page__header">
           <div>

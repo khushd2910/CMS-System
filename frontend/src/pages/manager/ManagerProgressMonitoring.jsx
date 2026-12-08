@@ -8,11 +8,6 @@ import { managerService } from "../../services/managerService";
 import { PRIORITIES, STATUSES, priorityLabel, statusLabel, statusSlug } from "../../utils/grievanceRules";
 
 const PAGE_SIZE = 20;
-const BREADCRUMB = [
-  { label: "Home", to: "/" },
-  { label: "Manager Dashboard", to: "/manager/dashboard" },
-  { label: "Grievance Progress Monitoring" },
-];
 
 const SUMMARY_CARDS = [
   { key: "totalAssigned", label: "Total Assigned", icon: FileText, variant: "blue", status: "" },
@@ -161,7 +156,7 @@ export default function ManagerProgressMonitoring() {
   );
 
   return (
-    <PortalLayout title="Grievance Progress Monitoring" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Grievance Progress Monitoring">
       <div className="manager-dashboard">
         <section className="manager-panel manager-grievances" aria-labelledby="progress-monitoring-heading">
           <div className="manager-grievances__header">

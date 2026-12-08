@@ -965,6 +965,55 @@
   .admin-sidebar__nav { grid-template-columns: minmax(0, 1fr); }
 }
 
+@media (max-width: 560px) {
+  .admin-module__header {
+    align-items: flex-start;
+  }
+  .admin-module__header .btn,
+  .admin-module__header .admin-text-button {
+    width: auto;
+  }
+  .admin-list-toolbar,
+  .admin-list-filters,
+  .admin-module__header,
+  .admin-form-actions {
+    width: 100%;
+  }
+  .admin-list-filters .admin-search,
+  .admin-list-filters .admin-filter {
+    width: 100%;
+  }
+  .admin-table-wrap {
+    margin-inline: -8px;
+    width: calc(100% + 16px);
+  }
+  .admin-table {
+    min-width: 680px;
+  }
+  .admin-module__grid,
+  .contact-inbox__grid,
+  .admin-detail__grid,
+  .dept-layout,
+  .ann-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .confirm-dialog,
+  .dept-dialog {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+  .admin-welcome {
+    flex-wrap: wrap;
+  }
+  .admin-welcome .admin-text-button {
+    margin-left: 55px;
+  }
+  .admin-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 650px) {
   .admin-overview-grid,
   .admin-overview-bottom,

@@ -21,8 +21,13 @@ const seed = async () => {
 
     await connectDB();
 
+    // Codes must match frontend/src/config/departmentMapping.js, otherwise that category shows every department.
     const departmentsToSeed = [
         ["Public Works", "PWD"], ["Water Supply", "WATER"], ["Electricity", "ELECTRICITY"], ["Sanitation", "SANITATION"],
+        ["Public Health", "HEALTH"], ["Education", "EDUCATION"], ["Transportation", "TRANSPORT"],
+        ["Municipal Services", "MUNICIPAL"], ["Revenue and Land Administration", "REVENUE"],
+        ["Social Welfare", "WELFARE"], ["Agriculture", "AGRICULTURE"], ["Police and Public Safety", "POLICE"],
+        ["Government Employee Services", "PERSONNEL"],
     ];
     const departments = await Promise.all(
         departmentsToSeed.map(([name, code]) =>

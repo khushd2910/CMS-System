@@ -50,11 +50,7 @@ export default function CitizenGrievanceHistory() {
   const pagination = result?.pagination;
 
   return (
-    <PortalLayout title="Grievance History" breadcrumb={[
-      { label: "Home", to: "/citizen/dashboard" },
-      { label: "Citizen Dashboard", to: "/citizen/dashboard" },
-      { label: "Grievance History" },
-    ]}>
+    <PortalLayout title="Grievance History">
       <section className="citizen-page" aria-labelledby="citizen-history-title">
         <header className="citizen-page__header">
           <div>

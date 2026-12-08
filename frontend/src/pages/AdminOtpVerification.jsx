@@ -10,7 +10,6 @@ import { useAuth } from "../context/AuthContext";
 import { clearAdminOtpChallenge, readAdminOtpChallenge, saveAdminOtpChallenge } from "../services/adminOtpChallengeStorage";
 import { redirectTarget } from "../utils/redirect";
 
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Admin Login", to: ADMIN_LOGIN_PATH }, { label: "Verify Identity" }];
 
 function describeError(error) {
   if (error.status === 0) return "Could not reach the server. Check your connection and try again.";
@@ -105,7 +104,7 @@ export default function AdminOtpVerification() {
   }
 
   return (
-    <PortalLayout title="Verify Your Identity" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Verify Your Identity">
       <div className="login-grid admin-grid">
         <section className="card admin-card admin-otp-card" aria-labelledby="admin-otp-heading">
           <span className="admin-otp-card__icon" aria-hidden="true"><LockKeyhole size={38} /></span>

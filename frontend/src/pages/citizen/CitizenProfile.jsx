@@ -197,11 +197,7 @@ export default function CitizenProfile() {
   const setPasswordField = (field) => (event) => { setPasswordForm((current) => ({ ...current, [field]: event.target.value })); setPasswordError(""); setPasswordNotice(""); };
 
   return (
-    <PortalLayout title="Update Profile" breadcrumb={[
-      { label: "Home", to: "/citizen/dashboard" },
-      { label: "Citizen Dashboard", to: "/citizen/dashboard" },
-      { label: "Update Profile" },
-    ]}>
+    <PortalLayout title="Update Profile">
       <section className="citizen-page citizen-profile" aria-labelledby="citizen-profile-title">
         <header className="citizen-page__header">
           <div>

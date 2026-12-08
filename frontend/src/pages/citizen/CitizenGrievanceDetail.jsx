@@ -70,11 +70,7 @@ export default function CitizenGrievanceDetail() {
   }, grievance?.location?.state);
 
   return (
-    <PortalLayout title="Grievance Details" breadcrumb={[
-      { label: "Home", to: "/citizen/dashboard" },
-      { label: "Grievance History", to: "/citizen/grievances" },
-      { label: "Details" },
-    ]}>
+    <PortalLayout title="Grievance Details">
       <section className="citizen-page citizen-detail" aria-labelledby="citizen-detail-title">
         <p className="citizen-eyebrow">Track your submission</p>
         <div className="citizen-detail__heading">

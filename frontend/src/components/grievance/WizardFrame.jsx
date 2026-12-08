@@ -16,11 +16,7 @@ export default function WizardFrame({ currentStep, intro = DEFAULT_INTRO, childr
   }, [currentStep]);
 
   return (
-    <PortalLayout title="Submit New Grievance" breadcrumb={[
-      { label: "Home", to: DASHBOARD_PATH },
-      { label: "Citizen Dashboard", to: DASHBOARD_PATH },
-      { label: "Submit New Grievance" },
-    ]}>
+    <PortalLayout title="Submit New Grievance">
       <section className="gw-page" aria-labelledby="gw-title">
         <header className="gw-intro">
           <h1 id="gw-title" ref={headingRef} tabIndex={-1}>Submit New Grievance</h1>

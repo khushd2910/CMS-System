@@ -25,9 +25,15 @@ export const MANAGER_PORTAL_ROLES = ["manager"];
 export const MANAGER_HOME_PATH = "/manager/dashboard";
 export const MANAGER_LOGIN_PATH = "/manager/login";
 
+export const SUPPORTS_OFFICER_ID_LOGIN = false;
+export const OFFICER_PORTAL_ROLES = ["officer"];
+export const OFFICER_HOME_PATH = "/officer/dashboard";
+export const OFFICER_LOGIN_PATH = "/officer/login";
+
 // Each role's own landing page. Used to send an already signed-in person to the right place.
 export function homePathForRole(role) {
   if (role === "admin") return ADMIN_HOME_PATH;
   if (role === "manager") return MANAGER_HOME_PATH;
+  if (role === "officer") return OFFICER_HOME_PATH;
   return CITIZEN_HOME_PATH;
 }

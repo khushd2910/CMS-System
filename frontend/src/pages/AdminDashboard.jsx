@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -16,17 +16,20 @@ import {
   UserCheck,
   ScrollText,
   Users,
+  RotateCcw,
 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import PortalLayout from "../components/layout/PortalLayout";
 import Alert from "../components/ui/Alert";
-import AdminActivityLogs from "./admin/AdminActivityLogs";
-import AdminAnnouncements from "./admin/AdminAnnouncements";
-import AdminContactMessages from "./admin/AdminContactMessages";
-import AdminDepartments from "./admin/AdminDepartments";
-import AdminGrievances from "./admin/AdminGrievances";
-import AdminManagers from "./admin/AdminManagers";
-import AdminOfficers from "./admin/AdminOfficers";
-import AdminReports from "./admin/AdminReports";
+const AdminActivityLogs = lazy(() => import("./admin/AdminActivityLogs"));
+const AdminAnnouncements = lazy(() => import("./admin/AdminAnnouncements"));
+const AdminContactMessages = lazy(() => import("./admin/AdminContactMessages"));
+const AdminDepartments = lazy(() => import("./admin/AdminDepartments"));
+const AdminGrievances = lazy(() => import("./admin/AdminGrievances"));
+const AdminManagers = lazy(() => import("./admin/AdminManagers"));
+const AdminOfficers = lazy(() => import("./admin/AdminOfficers"));
+const AdminReports = lazy(() => import("./admin/AdminReports"));
+const AdminUsers = lazy(() => import("./admin/AdminUsers"));
 import { useAuth } from "../context/AuthContext";
 import { adminService } from "../services/adminService";
 
@@ -35,6 +38,7 @@ const SECTIONS = [
   { id: "grievances", label: "Grievances", icon: ClipboardList },
   { id: "departments", label: "Department Management", icon: Building2 },
   { id: "managers", label: "Department Managers", icon: Users },
+  { id: "users", label: "User Accounts", icon: Users },
   { id: "officers", label: "Officer Management", icon: UserCheck },
   { id: "reports", label: "Reports", icon: BarChart3 },
   { id: "announcements", label: "Announcements", icon: Megaphone },
@@ -51,7 +55,6 @@ const NAV_ITEMS = [
   { key: "overdueGrievances", label: "Open 7+ Days", icon: AlertTriangle, variant: "red" },
 ];
 
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Admin Dashboard" }];
 
 function activityText(activity) {
   if (activity.details) return activity.details;
@@ -63,7 +66,7 @@ function formatDate(value) {
   return value ? new Date(value).toLocaleString() : "—";
 }
 
-function Overview({ summary, loading, onNavigate }) {
+function Overview({ summary, loading, onNavigate, onRefresh }) {
   const stats = summary?.stats;
   const departments = summary?.departmentSummary || [];
   const maxDepartmentCount = Math.max(1, ...departments.map((department) => department.grievanceCount || 0));
@@ -81,7 +84,9 @@ function Overview({ summary, loading, onNavigate }) {
             ? new Date(summary.generatedAt).toLocaleDateString()
             : "today"}.</p>
         </div>
-        {loading && <span className="admin-welcome__loading" role="status">Updating…</span>}
+        <button type="button" className="admin-text-button" onClick={onRefresh} disabled={loading}>
+          <RotateCcw size={15} aria-hidden="true" /> {loading ? "Updating…" : "Refresh"}
+        </button>
       </div>
 
       <section className="admin-metric-grid" aria-label="Grievance statistics">
@@ -197,7 +202,10 @@ function Overview({ summary, loading, onNavigate }) {
 
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
-  const [activeSection, setActiveSection] = useState("overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSection = searchParams.get("section");
+  const initialSection = SECTIONS.some((section) => section.id === requestedSection) ? requestedSection : "overview";
+  const [activeSection, setActiveSection] = useState(initialSection);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -205,13 +213,21 @@ export default function AdminDashboard() {
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarRef = useRef(null);
   const menuToggleRef = useRef(null);
+  const dashboardAbortRef = useRef(null);
   const activeLabel = SECTIONS.find((section) => section.id === activeSection)?.label || "Menu";
   const ActiveIcon = SECTIONS.find((section) => section.id === activeSection)?.icon || LayoutDashboard;
+
+  useEffect(() => {
+    const section = searchParams.get("section");
+    if (SECTIONS.some((item) => item.id === section)) setActiveSection(section);
+    else setActiveSection("overview");
+  }, [searchParams]);
 
   // Choose a section. On small screens this also folds the list away and puts
   // focus back on the toggle button, so keyboard users do not lose their place.
   function chooseSection(id) {
     setActiveSection(id);
+    setSearchParams({ section: id }, { replace: false });
     if (menuOpen) {
       setMenuOpen(false);
       menuToggleRef.current?.focus();
@@ -239,11 +255,15 @@ export default function AdminDashboard() {
   }, [menuOpen]);
 
   const loadDashboard = useCallback(async () => {
+    dashboardAbortRef.current?.abort();
+    const controller = new AbortController();
+    dashboardAbortRef.current = controller;
     setLoading(true);
     try {
-      setSummary(await adminService.dashboard());
+      setSummary(await adminService.dashboard(controller.signal));
       setErrorMessage("");
     } catch (error) {
+      if (controller.signal.aborted) return;
       setErrorMessage(error.message || "Could not load dashboard data.");
     } finally {
       setLoading(false);
@@ -255,7 +275,7 @@ export default function AdminDashboard() {
   }, [loadDashboard]);
 
   return (
-    <PortalLayout title="Admin Dashboard" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Admin Dashboard">
       <div className="admin-dashboard">
         <aside ref={sidebarRef} className="admin-sidebar" aria-label="Administrator menu">
           <div className="admin-sidebar__identity">
@@ -297,22 +317,25 @@ export default function AdminDashboard() {
 
         <main className="admin-dashboard__main">
           {errorMessage && <Alert title="Dashboard unavailable">{errorMessage}</Alert>}
-          {activeSection === "overview" && (
-            <Overview summary={summary} loading={loading} onNavigate={setActiveSection} />
-          )}
-          {activeSection === "grievances" && (
-            <AdminGrievances
-              departments={summary?.departmentSummary || []}
-              onChanged={loadDashboard}
-            />
-          )}
-          {activeSection === "departments" && <AdminDepartments />}
-          {activeSection === "managers" && <AdminManagers />}
-          {activeSection === "officers" && <AdminOfficers />}
-          {activeSection === "reports" && <AdminReports />}
-          {activeSection === "announcements" && <AdminAnnouncements />}
-          {activeSection === "contact-messages" && <AdminContactMessages />}
-          {activeSection === "activity" && <AdminActivityLogs />}
+          <Suspense fallback={<p className="admin-empty" role="status">Loading section…</p>}>
+            {activeSection === "overview" && (
+              <Overview summary={summary} loading={loading} onNavigate={chooseSection} onRefresh={loadDashboard} />
+            )}
+            {activeSection === "grievances" && (
+              <AdminGrievances
+                departments={summary?.departmentSummary || []}
+                onChanged={loadDashboard}
+              />
+            )}
+            {activeSection === "departments" && <AdminDepartments />}
+            {activeSection === "managers" && <AdminManagers />}
+            {activeSection === "users" && <AdminUsers />}
+            {activeSection === "officers" && <AdminOfficers />}
+            {activeSection === "reports" && <AdminReports />}
+            {activeSection === "announcements" && <AdminAnnouncements />}
+            {activeSection === "contact-messages" && <AdminContactMessages />}
+            {activeSection === "activity" && <AdminActivityLogs />}
+          </Suspense>
           <div className="admin-dashboard__footer-note">National Grievance Redressal Portal · Administrative workspace</div>
         </main>
       </div>

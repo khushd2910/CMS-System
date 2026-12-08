@@ -12,7 +12,7 @@
 //
 // Role and department always come from the user record the auth middleware loaded, never from the request body.
 const mongoose = require("mongoose");
-const { Announcement, Department, AuditLog } = require("../models");
+const { Announcement, Department, AuditLog, User, Notification } = require("../models");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit, eventLabel } = require("../utils/audit");
 const rules = require("../utils/announcement-rules");
@@ -72,6 +72,33 @@ const serializePublic = (doc) => {
 };
 
 const loadForAdmin = (id) => Announcement.findOne({ _id: id, isDeleted: { $ne: true } }).populate(POPULATE_ADMIN);
+
+const recipientFilter = (announcement) => {
+    const filter = { role: "citizen", isActive: { $ne: false } };
+    if (announcement.audience === "department") {
+        filter.departmentId = idOf(announcement.departmentId);
+    }
+    return filter;
+};
+
+const deliverPublishedAnnouncement = async (announcement, now = new Date()) => {
+    if (!announcement || announcement.status !== "published") return 0;
+    if (new Date(announcement.publishDate).getTime() > now.getTime()) return 0;
+    const filter = recipientFilter(announcement);
+    if (!User || typeof User.find !== "function" || !Notification || typeof Notification.insertMany !== "function") return 0;
+    const users = await User.find(filter).select("_id").lean();
+    if (!users.length) return 0;
+    await Notification.insertMany(users.map((user) => ({
+        userId: user._id,
+        message: `New announcement: ${announcement.title}`,
+    })), { ordered: false });
+    return users.length;
+};
+
+const countRecipients = async (announcement) => {
+    if (!User || typeof User.countDocuments !== "function") return 0;
+    return User.countDocuments(recipientFilter(announcement));
+};
 
 const sameDay = (a, b) => rules.toDateOnly(a) === rules.toDateOnly(b);
 
@@ -211,7 +238,11 @@ const listAnnouncements = async (req, res, next) => {
             .sort({ createdAt: -1 })
             .skip(pagination.skip)
             .limit(pagination.limit);
-        return res.json({ announcements: rows.map((row) => serializeAdmin(row, now)), pagination: paginationMeta(pagination, total) });
+        const announcements = await Promise.all(rows.map(async (row) => ({
+            ...serializeAdmin(row, now),
+            recipientCount: await countRecipients(row),
+        })));
+        return res.json({ announcements, pagination: paginationMeta(pagination, total) });
     } catch (error) {
         return next(error);
     }
@@ -249,7 +280,8 @@ const createAnnouncement = async (req, res, next) => {
             targetId: created._id,
             details: `${resultStatus === "published" ? "Published" : "Saved draft"} ${describe(created, announcement.departmentId)}`,
         });
-        return res.status(201).json({ announcement: serializeAdmin(announcement, now) });
+        const recipientCount = await deliverPublishedAnnouncement(created, now);
+        return res.status(201).json({ announcement: { ...serializeAdmin(announcement, now), recipientCount } });
     } catch (error) {
         if (error && error.name === "ValidationError") return res.status(400).json({ message: "Announcement details are not valid." });
         return next(error);
@@ -287,7 +319,10 @@ const updateAnnouncement = async (req, res, next) => {
             targetId: existing._id,
             details: `${transition ? "Published" : "Updated"} ${describe(existing, announcement.departmentId)}${changed.length ? ` (changed: ${changed.join(", ")})` : ""}`,
         });
-        return res.json({ announcement: serializeAdmin(announcement, now) });
+        const recipientCount = transition
+            ? await deliverPublishedAnnouncement(existing, now)
+            : await countRecipients(existing);
+        return res.json({ announcement: { ...serializeAdmin(announcement, now), recipientCount } });
     } catch (error) {
         if (error && error.name === "ValidationError") return res.status(400).json({ message: "Announcement details are not valid." });
         return next(error);

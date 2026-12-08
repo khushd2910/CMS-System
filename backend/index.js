@@ -3,12 +3,14 @@ dotenv.config();
 
 const express = require("express");
 const cors = require("cors");
+const compression = require("compression");
 const connectDB = require("./config/db");
 const authRoutes = require("./routes/auth.routes");
 const departmentRoutes = require("./routes/department.routes");
 const grievanceRoutes = require("./routes/grievance.routes");
 const adminRoutes = require("./routes/admin.routes");
 const managerRoutes = require("./routes/manager.routes");
+const officerRoutes = require("./routes/officer.routes");
 const attachmentRoutes = require("./routes/attachment.routes");
 const notificationRoutes = require("./routes/notification.routes");
 const announcementRoutes = require("./routes/announcement.routes");
@@ -16,6 +18,7 @@ const publicRoutes = require("./routes/public.routes");
 const contactRoutes = require("./routes/contact.routes");
 const errorHandler = require("./middleware/error-handler");
 const { parseTrustProxy } = require("./config/trust-proxy");
+const { parseClientOrigins } = require("./utils/client-url");
 const Attachment = require("./models/attachment.model");
 const EmailRequestLimit = require("./models/email-request-limit.model");
 
@@ -23,11 +26,17 @@ const app=express();
 // Needed behind a reverse proxy so req.ip is the visitor, not the proxy (see config/trust-proxy.js).
 const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
-const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
-    .split(",")
-    .map((origin) => origin.trim().replace(/\/$/, ""))
-    .filter(Boolean);
+const allowedOrigins = parseClientOrigins();
+app.use(compression()); // gzip/deflate for JSON responses
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) }));
+app.use((req, res, next) => {
+    const unsafe = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
+    if (!unsafe) return next();
+    const origin = req.get("origin");
+    if (!origin) return next(); // non-browser clients and same-origin requests may omit Origin
+    if (allowedOrigins.includes(origin.replace(/\/$/, ""))) return next();
+    return res.status(403).json({ message: "Request origin is not allowed." });
+});
 app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
@@ -50,6 +59,7 @@ app.use("/api/departments", departmentRoutes);
 app.use("/api/grievances", grievanceRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/manager", managerRoutes);
+app.use("/api/officer", officerRoutes);
 app.use("/api", attachmentRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/announcements", announcementRoutes);
@@ -60,6 +70,18 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 3000;
 
 async function startServer() {
+    if (process.env.NODE_ENV === "production") {
+        const required = [
+            ["TURNSTILE_SECRET_KEY", "Cloudflare Turnstile server verification"],
+            ["TRUST_PROXY", "reverse-proxy visitor IP handling"],
+            ["CLOUDINARY_CLOUD_NAME", "attachment storage"],
+            ["CLOUDINARY_API_KEY", "attachment storage"],
+            ["CLOUDINARY_API_SECRET", "attachment storage"],
+        ];
+        for (const [key, purpose] of required) {
+            if (!process.env[key]) console.warn(`[config] ${key} is not set. Required for ${purpose} in production.`);
+        }
+    }
     if (process.env.NODE_ENV === "production" && trustProxy === undefined) {
         console.warn("[security] TRUST_PROXY is not set. If this server runs behind a proxy or load balancer, set TRUST_PROXY=1 (number of proxies) so IP-based lock-outs and the audit trail see the real visitor.");
     }

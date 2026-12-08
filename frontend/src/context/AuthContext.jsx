@@ -3,7 +3,7 @@ import { authService } from "../services/authService";
 import { tokenStorage } from "../services/tokenStorage";
 import { onSessionEnded } from "../services/apiClient";
 import { tokenExpiryMs } from "../utils/jwt";
-import { ADMIN_PORTAL_ROLES, CITIZEN_PORTAL_ROLES, MANAGER_PORTAL_ROLES } from "../config/auth.config";
+import { ADMIN_PORTAL_ROLES, CITIZEN_PORTAL_ROLES, MANAGER_PORTAL_ROLES, OFFICER_PORTAL_ROLES } from "../config/auth.config";
 import { clearAllGrievanceDrafts } from "../hooks/useGrievanceDraft";
 
 const AuthContext = createContext(null);
@@ -151,6 +151,10 @@ export function AuthProvider({ children }) {
     (credentials) => staffSignIn(authService.managerLogin(credentials), MANAGER_PORTAL_ROLES),
     [staffSignIn]
   );
+  const officerLogin = useCallback(
+    (credentials) => staffSignIn(authService.officerLogin(credentials), OFFICER_PORTAL_ROLES),
+    [staffSignIn]
+  );
 
   // Registration remains pending until the email verification code is accepted.
   const register = useCallback(async (payload) => {
@@ -195,8 +199,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, changePassword, refreshUser, logout,
-  }), [user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, register, verifyEmail, updateProfile, changePassword, refreshUser, logout]);
+    user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, officerLogin, register, verifyEmail, updateProfile, changePassword, refreshUser, logout,
+  }), [user, status, sessionExpired, login, adminLogin, verifyAdminOtp, resendAdminOtp, managerLogin, officerLogin, register, verifyEmail, updateProfile, changePassword, refreshUser, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

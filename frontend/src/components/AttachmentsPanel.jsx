@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Image as ImageIcon, Paperclip, Trash2, Video } from "lucide-react";
+import { Eye, FileText, Image as ImageIcon, Paperclip, Trash2, Video } from "lucide-react";
 import Alert from "./ui/Alert";
 import Button from "./ui/Button";
 import ConfirmDialog from "./grievance/ConfirmDialog";
@@ -127,6 +127,26 @@ export default function AttachmentsPanel({
     }
   }
 
+  async function preview(attachment) {
+    const canPreview = attachment.fileType?.startsWith("image/")
+      || attachment.fileType === "application/pdf"
+      || isVideoType(attachment.fileType);
+    if (!canPreview) return;
+    setDownloadingId(attachment._id);
+    setErrorMessage("");
+    try {
+      const blob = await attachmentService.download(attachment._id);
+      const url = URL.createObjectURL(blob);
+      const opened = window.open(url, "_blank", "noopener,noreferrer");
+      if (!opened) setNotice("Allow pop-ups to preview this attachment.");
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      setErrorMessage(error.message || "The file could not be previewed.");
+    } finally {
+      setDownloadingId("");
+    }
+  }
+
   // Mirrors backend deleteAttachment: admin may delete anything; other roles only their own upload, and only
   // while the grievance status allows it (citizen: "submitted" only; manager: while the case is still open).
   const statusAllowsDelete = () => {
@@ -167,6 +187,14 @@ export default function AttachmentsPanel({
             {attachment.uploadedBy?.role ? ` (${attachment.uploadedBy.role})` : ""} · {formatDate(attachment.uploadedAt)}
           </small>
         </div>
+        {(attachment.fileType?.startsWith("image/")
+          || attachment.fileType === "application/pdf"
+          || isVideoType(attachment.fileType)) && (
+          <button type="button" className="attachments__download" onClick={() => preview(attachment)}
+            disabled={downloadingId === attachment._id} aria-label={`Preview ${attachment.fileName}`}>
+            <Eye size={15} aria-hidden="true" /> Preview
+          </button>
+        )}
         {canDelete(attachment) && (
           <button type="button" className="attachments__delete" onClick={() => setPendingDelete(attachment)}
             disabled={deletingId === attachment._id} aria-label={`Delete ${attachment.fileName}`}>

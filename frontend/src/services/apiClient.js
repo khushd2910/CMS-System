@@ -14,6 +14,12 @@ export function onSessionEnded(handler) {
   };
 }
 
+export function notifySessionEnded(sentToken) {
+  if (sentToken && tokenStorage.get() === sentToken) {
+    sessionEndedHandler?.();
+  }
+}
+
 export class ApiError extends Error {
   // status 0 means the request never reached the server.
   constructor({ status, message, code, details, serverCode, serverData, retryAfterSeconds }) {

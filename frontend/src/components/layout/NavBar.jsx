@@ -60,6 +60,8 @@ const MANAGER_MORE = [
 
 const ADMIN_MAIN = [HOME, { to: homePathForRole("admin"), label: "Dashboard" }, ANNOUNCEMENTS];
 const ADMIN_MORE = [ABOUT, SERVICES, CONTACT];
+const OFFICER_MAIN = [HOME, { to: homePathForRole("officer"), label: "Dashboard" }];
+const OFFICER_MORE = [ANNOUNCEMENTS, ABOUT, SERVICES, CONTACT];
 
 function isLinkActive(pathname, link) {
   if (link.isHistory) {
@@ -105,6 +107,12 @@ function NavigationLinks({ links, pathname, onNavigate, unreadCount, showCount, 
   });
 }
 
+// The unread-notification badge is remembered between pages. Every page renders its own NavBar, so without this
+// each navigation would ask the server again. It is refreshed at most once a minute, plus whenever the citizen
+// reads or deletes a notification (NOTIFICATIONS_UPDATED_EVENT) or comes back to the tab.
+const UNREAD_MAX_AGE_MS = 60 * 1000;
+const unreadCache = { userId: null, count: 0, fetchedAt: 0 };
+
 export default function NavBar() {
   const { pathname } = useLocation();
   const { status, user, logout } = useAuth();
@@ -113,7 +121,8 @@ export default function NavBar() {
   const isCitizen = isAuthenticated && user?.role === "citizen";
   const isManager = isAuthenticated && user?.role === "manager";
   const isAdmin = isAuthenticated && user?.role === "admin";
-  const roleLabel = isAdmin ? "Administrator" : isManager ? "Manager" : isCitizen ? "Citizen" : "Account";
+  const isOfficer = isAuthenticated && user?.role === "officer";
+  const roleLabel = isAdmin ? "Administrator" : isManager ? "Manager" : isOfficer ? "Officer" : isCitizen ? "Citizen" : "Account";
   const displayName = (user?.name || "").trim() || roleLabel;
   const initial = displayName.charAt(0).toUpperCase();
 
@@ -123,11 +132,13 @@ export default function NavBar() {
   if (isCitizen) { mainLinks = CITIZEN_MAIN; moreLinks = CITIZEN_MORE; }
   else if (isManager) { mainLinks = MANAGER_MAIN; moreLinks = MANAGER_MORE; }
   else if (isAdmin) { mainLinks = ADMIN_MAIN; moreLinks = ADMIN_MORE; }
+  else if (isOfficer) { mainLinks = OFFICER_MAIN; moreLinks = OFFICER_MORE; }
   const accountLinks = isCitizen ? [CITIZEN_NOTIFICATIONS, CITIZEN_PROFILE] : [];
 
   const [open, setOpen] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const userId = user?.id || user?._id || null;
+  const [unreadCount, setUnreadCount] = useState(() => (unreadCache.userId && unreadCache.userId === userId ? unreadCache.count : 0));
   const [countError, setCountError] = useState("");
   const [stuck, setStuck] = useState(false);
   const rootRef = useRef(null);
@@ -147,27 +158,42 @@ export default function NavBar() {
     setOpen(true);
   }
 
-  const refreshUnreadCount = useCallback(async () => {
+  const refreshUnreadCount = useCallback(async (force = false) => {
     if (!isCitizen) {
       setUnreadCount(0);
       setCountError("");
       return;
     }
+    const cacheIsFresh = unreadCache.userId === userId && Date.now() - unreadCache.fetchedAt < UNREAD_MAX_AGE_MS;
+    if (!force && cacheIsFresh) {
+      setUnreadCount(unreadCache.count);
+      return;
+    }
+    // Mark the cache as just fetched before asking, so two NavBars mounting together make one request.
+    unreadCache.userId = userId;
+    unreadCache.fetchedAt = Date.now();
     try {
       const result = await citizenService.notifications({ page: 1, limit: 1 });
-      setUnreadCount(result.unreadCount || 0);
+      unreadCache.count = result.unreadCount || 0;
+      setUnreadCount(unreadCache.count);
       setCountError("");
     } catch (error) {
+      unreadCache.fetchedAt = 0; // try again next time
       setCountError(error.message || "Unread notification count is unavailable.");
     }
-  }, [isCitizen]);
+  }, [isCitizen, userId]);
 
   useEffect(() => { refreshUnreadCount(); }, [refreshUnreadCount, pathname]);
 
   useEffect(() => {
-    const refresh = () => refreshUnreadCount();
+    const refresh = () => refreshUnreadCount(true);
+    const onVisible = () => { if (document.visibilityState === "visible") refreshUnreadCount(); };
     window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, refresh);
-    return () => window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [refreshUnreadCount]);
 
   // Add a small shadow once the navbar is "stuck" to the top of the window.

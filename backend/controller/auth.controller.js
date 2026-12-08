@@ -1,4 +1,4 @@
-const bcrypt = require("bcryptjs");
+const bcrypt = require("../utils/bcrypt");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const { User, PendingRegistration, AdminLoginChallenge, AuditLog } = require("../models");
@@ -9,7 +9,9 @@ const {
     sendAdminLoginOtpEmail,
     sendEmailChangeVerificationEmail,
     sendEmailChangedNoticeEmail,
+    isEmailConfigured,
 } = require("../utils/email");
+const { getClientUrl } = require("../utils/client-url");
 const { createCaptcha, verifyHumanChallenge } = require("../utils/captcha");
 const {
     getLockStatus,
@@ -30,6 +32,7 @@ const publicUser = (user) => ({
     name: user.name,
     email: user.email,
     departmentId: user.departmentId,
+    officerId: user.officerId,
 });
 
 const createToken = (user) =>
@@ -41,7 +44,7 @@ const createToken = (user) =>
 // takes as long to reject as a wrong password (no account-enumeration through timing).
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
 
-const smtpConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+const smtpConfigured = isEmailConfigured;
 const requireValidCaptcha = async (req, res, onFailure) => {
     const result = await verifyHumanChallenge({
         id: req.body?.captchaId,
@@ -860,7 +863,7 @@ const requestEmailChange = async (req, res, next) => {
         user.emailChangeExpires = new Date(Date.now() + EMAIL_CHANGE_TTL_MS);
         await user.save();
 
-        const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+        const clientUrl = getClientUrl();
         try {
             await sendEmailChangeVerificationEmail({
                 email,
@@ -1006,7 +1009,7 @@ const forgotPasswordForRoles = async (req, res, next, roles, resetPath) => {
         );
 
         if (user) {
-            const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+            const clientUrl = getClientUrl();
             const resetUrl = `${clientUrl}${resetPath}/${resetToken}`;
             setImmediate(() => {
                 sendPasswordResetEmail({ email: user.email, name: user.name, resetUrl }).catch(async (error) => {
@@ -1405,10 +1408,11 @@ const resendAdminLoginOtp = async (req, res, next) => {
 
 const adminLogin = createStaffLogin("admin", "Invalid Admin ID or Password.");
 const managerLogin = createStaffLogin("manager", "Invalid Manager ID or Password.");
+const officerLogin = createStaffLogin("officer", "Invalid officer email or password.");
 
 module.exports = {
     register, login, getMe, logout, forgotPassword, forgotStaffPassword, resetPassword, resetStaffPassword,
-    getCaptcha, adminLogin, managerLogin, updateCitizenProfile,
+    getCaptcha, adminLogin, managerLogin, officerLogin, updateCitizenProfile,
     verifyEmailCode, resendVerification, verifyAdminLoginOtp, resendAdminLoginOtp,
     requestEmailChange, verifyEmailChange, changePassword,
 };

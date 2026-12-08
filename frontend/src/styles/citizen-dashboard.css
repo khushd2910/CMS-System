@@ -104,6 +104,7 @@
   display: none;
 }
 
+.citizen-metric--blue strong { color: var(--link); }
 .citizen-metric--red strong { color: #bd3232; }
 .citizen-metric--orange strong { color: #bd7816; }
 .citizen-metric--green strong { color: #2b8a61; }
@@ -483,6 +484,12 @@
 .citizen-track__form label span,
 .citizen-form label span {
   display: block;
+}
+
+/* The search box gets more room than the other filters. */
+.citizen-filter-bar .citizen-filter-bar__search,
+.citizen-track__form .citizen-filter-bar__search {
+  flex: 2 1 260px;
 }
 
 .citizen-filter-bar input,
@@ -947,5 +954,5 @@
 .danger-zone { border: 1px solid var(--error); }
 
 @media print {
-  .portal-header, .nav-bar, .portal-footer, .citizen-actions, .citizen-page__actions, .attachments-panel, .breadcrumb { display: none !important; }
+  .portal-header, .nav-bar, .portal-footer, .citizen-actions, .citizen-page__actions, .attachments-panel { display: none !important; }
 }

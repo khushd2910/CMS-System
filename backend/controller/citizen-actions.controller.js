@@ -8,7 +8,7 @@
 //   DELETE /api/auth/me                      delete (anonymise) the citizen account
 // None of these invents a status: withdrawing uses the existing final status "closed" (withdrawnAt marks it),
 // reopening uses the existing resolved -> in_progress move, and requests only add a history entry + notifications.
-const bcrypt = require("bcryptjs");
+const bcrypt = require("../utils/bcrypt");
 const { Grievance, StatusHistory, User, Notification, Department } = require("../models");
 const { recordAudit } = require("../utils/audit");
 const { statusLabel } = require("../utils/status-label");

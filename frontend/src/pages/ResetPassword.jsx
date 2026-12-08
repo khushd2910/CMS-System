@@ -8,7 +8,6 @@ import Alert from "../components/ui/Alert";
 import { authService } from "../services/authService";
 import { passwordStrength, validateConfirmPassword, validateNewPassword } from "../utils/validators";
 
-const BREADCRUMB = [{ label: "Home", to: "/" }, { label: "Reset Password" }];
 const EMPTY_FORM = { password: "", confirm: "" };
 const NO_ERRORS = { password: "", confirm: "" };
 
@@ -76,7 +75,7 @@ export default function ResetPassword({ staffMode = false }) {
 
   if (done) {
     return (
-      <PortalLayout title="Password Reset" breadcrumb={BREADCRUMB}>
+      <PortalLayout title="Password Reset">
         <section className="card register-success" aria-labelledby="reset-heading">
           <CircleCheck className="register-success__icon" size={44} aria-hidden="true" />
           <h1 className="card__title" id="reset-heading" tabIndex={-1} ref={(node) => node?.focus()}>
@@ -100,7 +99,7 @@ export default function ResetPassword({ staffMode = false }) {
 
   if (linkProblem) {
     return (
-      <PortalLayout title="Reset Password" breadcrumb={BREADCRUMB}>
+      <PortalLayout title="Reset Password">
         <section className="card register-success" aria-labelledby="reset-heading">
           <h1 className="card__title" id="reset-heading">Reset Password</h1>
           <Alert title="This reset link cannot be used">
@@ -121,7 +120,7 @@ export default function ResetPassword({ staffMode = false }) {
   }
 
   return (
-    <PortalLayout title="Reset Password" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Reset Password">
       <section className="card register-success" aria-labelledby="reset-heading">
         <h1 className="card__title" id="reset-heading">Reset Password</h1>
         <p className="card__subtitle">Choose a new password for your account.</p>

@@ -15,7 +15,7 @@ export const CATEGORY_DEPARTMENT_CODES = {
   Electricity: ["ELECTRICITY"],
   "Sanitation and Waste Management": ["SANITATION"],
   "Public Health": ["HEALTH"],
-  Education: ["EDUCATION"],
+  Education: ["EDUCATION", "EDU"], // "EDU" is the code scripts/seed-demo.js creates
   Transportation: ["TRANSPORT"],
   "Municipal Services": ["MUNICIPAL"],
   "Revenue and Land Administration": ["REVENUE"],

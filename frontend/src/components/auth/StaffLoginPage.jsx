@@ -43,7 +43,6 @@ export default function StaffLoginPage({ config }) {
   const auth = useAuth();
   const { status, user } = auth;
   const signIn = auth[config.loginAction];
-  const breadcrumb = [{ label: "Home", to: "/" }, { label: config.title }];
   const navigate = useNavigate();
   const location = useLocation();
   const { captcha, loading: captchaLoading, loadError, refresh: refreshCaptcha } = useCaptcha();
@@ -129,7 +128,7 @@ export default function StaffLoginPage({ config }) {
   }
 
   return (
-    <PortalLayout title={config.title} breadcrumb={breadcrumb}>
+    <PortalLayout title={config.title}>
       <div className="login-grid admin-grid">
         <section className="card admin-card" aria-labelledby="staff-heading">
           <h1 className={`admin-card__title ${config.centerHeading ? "" : "admin-card__title--left"}`.trim()} id="staff-heading">

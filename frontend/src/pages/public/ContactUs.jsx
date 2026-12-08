@@ -46,7 +46,7 @@ export default function ContactUs() {
   }
 
   return (
-    <PortalLayout title="Contact Us" breadcrumb={[{ label: "Home", to: "/" }, { label: "Contact Us" }]}>
+    <PortalLayout title="Contact Us">
       <div className="info-page">
         <header className="info-hero">
           <h1 className="info-hero__title">Contact Us</h1>

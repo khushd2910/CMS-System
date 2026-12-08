@@ -8,11 +8,6 @@ import Button from "../../components/ui/Button";
 import { managerService } from "../../services/managerService";
 import { STATUSES, statusLabel } from "../../utils/grievanceRules";
 
-const BREADCRUMB = [
-  { label: "Home", to: "/" },
-  { label: "Manager Dashboard", to: "/manager/dashboard" },
-  { label: "Department Reports & Performance" },
-];
 
 const STATUS_COLORS = {
   submitted: "#64748b",
@@ -273,7 +268,7 @@ export default function ManagerReports() {
   const maxStatusCount = Math.max(1, ...STATUSES.map((s) => distribution[s] || 0));
 
   return (
-    <PortalLayout title="Department Reports & Performance" breadcrumb={BREADCRUMB}>
+    <PortalLayout title="Department Reports & Performance">
       <div className="manager-dashboard">
         <section className="manager-panel manager-grievances" aria-labelledby="dept-reports-heading">
           <div className="manager-grievances__header">
