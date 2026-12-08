@@ -125,6 +125,9 @@ const grievanceSchema = new mongoose.Schema(
             default: "medium",
         },
         resolvedAt: Date,
+        // How many times the citizen has reopened this grievance, and when last (see REOPEN_LIMITS in grievance-rules).
+        reopenCount: { type: Number, min: 0, default: 0 },
+        lastReopenedAt: Date,
         // Set when the citizen withdraws the grievance (status becomes "closed"; no new status is added).
         withdrawnAt: Date,
         // Set when the citizen edits the title/description before staff have started reviewing.

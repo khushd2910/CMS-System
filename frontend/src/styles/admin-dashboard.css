@@ -1057,6 +1057,7 @@
 .admin-status--assigned,
 .admin-status--in-progress { background: #e6eefb; color: #245c93; }
 .admin-status--rejected { background: #fde9e8; color: #9e3029; }
+.admin-status--withdrawn { background: #eceff3; color: #4a5563; }
 
 .admin-priority {
   display: inline-flex;

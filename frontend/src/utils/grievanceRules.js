@@ -25,6 +25,11 @@ export const priorityLabel = (priority) => PRIORITY_LABELS[priority] || String(p
 export const statusLabel = (status) => String(status || "").replaceAll("_", " ");
 export const statusSlug = (status) => String(status || "").replaceAll("_", "-");
 
+// A withdrawn grievance is stored as status "closed" (plus withdrawnAt), but a person reading a list must not mistake
+// it for one that staff closed. Use displayStatus() wherever a status badge is shown, then statusLabel/statusSlug on it.
+export const isWithdrawn = (grievance) => Boolean(grievance?.withdrawnAt);
+export const displayStatus = (grievance) => (isWithdrawn(grievance) ? "withdrawn" : grievance?.status);
+
 // Rejecting, resolving, or sending a resolved grievance back for more work needs a written reason.
 export const remarksRequired = (from, to) =>
   to === "rejected" || to === "resolved" || (from === "resolved" && to === "in_progress");

@@ -19,6 +19,7 @@ import { useAuth } from "../context/AuthContext";
 import { citizenService, notifyNotificationsUpdated } from "../services/citizenService";
 import { humanizeStatusText } from "../utils/statusText";
 import { formatDate } from "../utils/dateTime";
+import { displayStatus } from "../utils/grievanceRules";
 
 const METRICS = [
   { key: "total", label: "Total Grievances", icon: FileText, color: "blue" },
@@ -158,7 +159,7 @@ export default function CitizenDashboard() {
                         <td>{grievance.title}</td>
                         <td>{grievance.departmentId?.name || "Awaiting assignment"}</td>
                         <td>{formatDate(grievance.createdAt)}</td>
-                        <td><span className={statusClass(grievance.status)}>{statusLabel(grievance.status)}</span></td>
+                        <td><span className={statusClass(displayStatus(grievance))}>{statusLabel(displayStatus(grievance))}</span></td>
                       </tr>
                     ))}
                   </tbody>

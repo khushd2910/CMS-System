@@ -14,6 +14,7 @@ import {
   priorityLabel,
   remarksRequired,
   statusLabel,
+  displayStatus,
   statusSlug,
 } from "../../utils/grievanceRules";
 
@@ -321,7 +322,7 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
           <p className="admin-eyebrow">{grievance.referenceNumber}</p>
           <h1 className="admin-module__title" id="admin-detail-title">{grievance.title}</h1>
           <div className="admin-detail__badges">
-            <span className={`admin-status admin-status--${statusSlug(grievance.status)}`}>{statusLabel(grievance.status)}</span>
+            <span className={`admin-status admin-status--${statusSlug(displayStatus(grievance))}`}>{statusLabel(displayStatus(grievance))}</span>
             <span className={`admin-priority admin-priority--${grievance.priority}`}>{priorityLabel(grievance.priority)} priority</span>
           </div>
         </div>
@@ -355,7 +356,7 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
               <Field label="Incident date" value={hasText(details.incidentDate) ? formatIncidentDate(details.incidentDate) : ""} />
               <Field label="Suggested department" value={grievance.requestedDepartmentId?.name} />
               <Field label="Assigned department" value={grievance.departmentId?.name || "Not assigned yet"} />
-              <Field label="Current status" value={titleCase(statusLabel(grievance.status))} />
+              <Field label="Current status" value={titleCase(statusLabel(displayStatus(grievance)))} />
               <Field label="Priority" value={priorityLabel(grievance.priority)} />
               <Field label="Submission date" value={formatDate(grievance.createdAt)} />
               <Field label="Last updated" value={formatDate(grievance.updatedAt)} />

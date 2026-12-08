@@ -752,7 +752,7 @@ const updateGrievanceStatus = async (req, res, next) => {
         if (!STATUSES.includes(status)) {
             return res.status(400).json({ message: "Invalid grievance status." });
         }
-        const grievance = await Grievance.findById(req.params.id).populate("citizenId", "name email");
+        let grievance = await Grievance.findById(req.params.id).populate("citizenId", "name email");
         if (!grievance) {
             return res.status(404).json({ message: "Grievance not found." });
         }
@@ -779,13 +779,24 @@ const updateGrievanceStatus = async (req, res, next) => {
             return res.status(400).json({ message: `Remarks are required to change status to ${statusLabel(status)}.` });
         }
 
-        grievance.status = status;
+        // Compare-and-swap on the status we just checked: if the citizen withdrew/reopened (or another staff member
+        // moved it) in the meantime, nothing is written and this request gets a 409 instead of overwriting that change.
+        const change = { $set: { status } };
         if (status === "resolved") {
-            grievance.resolvedAt = new Date();
+            change.$set.resolvedAt = new Date();
         } else if (oldStatus === "resolved" && status === "in_progress") {
-            grievance.resolvedAt = undefined; // sent back for more work
+            // Sent back for more work: the old resolution date and the rating given for it no longer apply.
+            change.$unset = { resolvedAt: 1, feedback: 1 };
         } // resolved -> closed keeps the original resolution date
-        await grievance.save();
+        const updated = await Grievance.findOneAndUpdate({ _id: grievance._id, status: oldStatus }, change, { new: true })
+            .populate("citizenId", "name email");
+        if (!updated) {
+            return res.status(409).json({
+                message: "This grievance was just updated by someone else. Please refresh the page and try again.",
+                code: "GRIEVANCE_CHANGED",
+            });
+        }
+        grievance = updated;
 
         await retryWrite(() => StatusHistory.create({
             grievanceId: grievance._id,
@@ -832,7 +843,7 @@ const assignDepartment = async (req, res, next) => {
         if (!department) {
             return res.status(400).json({ message: "Department is not active or does not exist." });
         }
-        const grievance = await Grievance.findById(req.params.id).populate("citizenId", "name email");
+        let grievance = await Grievance.findById(req.params.id).populate("citizenId", "name email");
         if (!grievance) {
             return res.status(404).json({ message: "Grievance not found." });
         }
@@ -856,10 +867,22 @@ const assignDepartment = async (req, res, next) => {
         const oldStatus = grievance.status;
         const oldPriority = grievance.priority;
 
-        grievance.departmentId = department._id;
-        grievance.status = "assigned";
-        if (priority !== undefined) grievance.priority = priority;
-        await grievance.save();
+        // Compare-and-swap on the status and department we just checked, so an assignment cannot overwrite a citizen's
+        // withdrawal (or another admin's assignment) that happened after we loaded the grievance.
+        const assignment = { status: "assigned", departmentId: department._id };
+        if (priority !== undefined) assignment.priority = priority;
+        const updated = await Grievance.findOneAndUpdate(
+            { _id: grievance._id, status: oldStatus, departmentId: grievance.departmentId || null },
+            { $set: assignment },
+            { new: true }
+        ).populate("citizenId", "name email");
+        if (!updated) {
+            return res.status(409).json({
+                message: "This grievance was just updated by someone else. Please refresh the page and try again.",
+                code: "GRIEVANCE_CHANGED",
+            });
+        }
+        grievance = updated;
 
         const details = [
             previousDepartment

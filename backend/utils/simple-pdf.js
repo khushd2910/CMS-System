@@ -11,22 +11,101 @@ const toLatin1 = (text) =>
         .replace(/\u2026/g, "...")
         .replace(/[^\x20-\x7E\xA0-\xFF]/g, "?");
 const escapeText = (text) => toLatin1(text).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+// Advance widths (1/1000 em) of the built-in Helvetica fonts for ASCII 32..126, from the standard Adobe font metrics.
+// Characters outside this range (Latin-1 accents etc.) use the fallback below, a little wider than average on purpose.
+const HELVETICA = [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+];
+const HELVETICA_BOLD = [
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
+    975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
+    333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611,
+    611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
+];
+const FALLBACK_WIDTH = 600;
+const glyphWidth = (char, bold) => {
+    const code = char.charCodeAt(0);
+    return (bold ? HELVETICA_BOLD : HELVETICA)[code - 32] ?? FALLBACK_WIDTH;
+};
+
+/** Width in points of `value` in Helvetica (or Helvetica-Bold) at `size`. Uses the same Latin-1 conversion as text(). */
+const textWidth = (value, size = 10, bold = false) => {
+    let total = 0;
+    for (const char of toLatin1(value)) total += glyphWidth(char, bold);
+    return (total * size) / 1000;
+};
+
+/**
+ * Splits text into lines that fit `maxWidth` points. Line breaks in the text are kept (a blank line stays blank),
+ * words are never cut unless one word alone is wider than a line, and then it is split between characters.
+ */
+const wrapText = (value, maxWidth, size = 10, bold = false) => {
+    const lines = [];
+    for (const paragraph of String(value ?? "").replace(/\r\n?/g, "\n").split("\n").map(toLatin1)) {
+        let current = "";
+        for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+            const candidate = current ? `${current} ${word}` : word;
+            if (textWidth(candidate, size, bold) <= maxWidth) { current = candidate; continue; }
+            if (current) lines.push(current);
+            current = "";
+            let rest = word;
+            while (textWidth(rest, size, bold) > maxWidth) {
+                let cut = rest.length - 1;
+                while (cut > 1 && textWidth(rest.slice(0, cut), size, bold) > maxWidth) cut -= 1;
+                lines.push(rest.slice(0, cut));
+                rest = rest.slice(cut);
+            }
+            current = rest;
+        }
+        lines.push(current);
+    }
+    return lines;
+};
 const num = (value) => Number(value.toFixed(2));
 const colour = ([r, g, b]) => `${num(r / 255)} ${num(g / 255)} ${num(b / 255)}`;
 
 class SimplePdf {
     constructor() {
         this.pages = [];
+        this.current = 0;
         this.addPage();
     }
 
+    // Starts a new page and draws on it from now on.
     addPage() {
         this.pages.push([]);
+        this.current = this.pages.length - 1;
         return this;
     }
 
+    // Goes back to draw on an earlier page (for example to add "Page 1 of 3" once the page count is known).
+    setPage(index) {
+        if (index < 0 || index >= this.pages.length) throw new RangeError("No such page.");
+        this.current = index;
+        return this;
+    }
+
+    get pageCount() {
+        return this.pages.length;
+    }
+
     get ops() {
-        return this.pages[this.pages.length - 1];
+        return this.pages[this.current];
+    }
+
+    textWidth(value, size, bold) {
+        return textWidth(value, size, bold);
+    }
+
+    wrap(value, maxWidth, size, bold) {
+        return wrapText(value, maxWidth, size, bold);
     }
 
     // y counts from the TOP of the page, which is easier to lay out than the PDF's bottom-left origin.
@@ -86,4 +165,4 @@ class SimplePdf {
     }
 }
 
-module.exports = { SimplePdf, PAGE_W, PAGE_H, toLatin1 };
+module.exports = { SimplePdf, PAGE_W, PAGE_H, toLatin1, textWidth, wrapText };

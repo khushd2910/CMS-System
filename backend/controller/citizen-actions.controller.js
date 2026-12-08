@@ -14,6 +14,7 @@ const { recordAudit } = require("../utils/audit");
 const { statusLabel } = require("../utils/status-label");
 const { LIMITS } = require("../utils/grievance-input");
 const { SimplePdf } = require("../utils/simple-pdf");
+const { REOPEN_LIMITS, getReopenBlock } = require("../utils/grievance-rules");
 
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 const text = (value) => (typeof value === "string" ? value.trim() : "");
@@ -75,6 +76,12 @@ const log = (grievance, req, action, newStatus, remarks, details) =>
         details,
     });
 
+// Every change below is a compare-and-swap: the update only applies if the grievance is STILL in the state we just
+// checked (same status, no feedback yet, ...). If a manager/admin (or a second click) changed it in between, the
+// update matches nothing and the citizen gets this 409 instead of silently overwriting the newer state.
+const changedMessage = (res) =>
+    res.status(409).json({ message: "This grievance was just updated by someone else. Please refresh the page and try again.", code: "GRIEVANCE_CHANGED" });
+
 const editGrievance = async (req, res, next) => {
     try {
         const grievance = await loadOwn(req, res);
@@ -93,13 +100,15 @@ const editGrievance = async (req, res, next) => {
         if (title === grievance.title && description === grievance.description) {
             return res.status(400).json({ message: "Nothing was changed." });
         }
-        grievance.title = title;
-        grievance.description = description;
-        grievance.editedAt = new Date();
-        await grievance.save();
-        await log(grievance, req, "edited", null, null, "Citizen edited the title or description");
-        await recordAudit(req, { event: "grievance_edited_by_citizen", targetType: "Grievance", targetId: grievance._id, details: grievance.referenceNumber });
-        return res.json({ grievance });
+        const updated = await Grievance.findOneAndUpdate(
+            { _id: grievance._id, citizenId: req.user._id, status: "submitted" },
+            { $set: { title, description, editedAt: new Date() } },
+            { new: true, runValidators: true }
+        );
+        if (!updated) return changedMessage(res);
+        await log(updated, req, "edited", null, null, "Citizen edited the title or description");
+        await recordAudit(req, { event: "grievance_edited_by_citizen", targetType: "Grievance", targetId: updated._id, details: updated.referenceNumber });
+        return res.json({ grievance: updated });
     } catch (error) {
         return next(error);
     }
@@ -114,16 +123,19 @@ const withdrawGrievance = async (req, res, next) => {
         }
         const reason = text(req.body?.reason);
         const oldStatus = grievance.status;
-        grievance.status = "closed";
-        grievance.withdrawnAt = new Date();
-        await grievance.save();
+        const updated = await Grievance.findOneAndUpdate(
+            { _id: grievance._id, citizenId: req.user._id, status: oldStatus },
+            { $set: { status: "closed", withdrawnAt: new Date() } },
+            { new: true }
+        );
+        if (!updated) return changedMessage(res);
         await StatusHistory.create({
-            grievanceId: grievance._id, oldStatus, newStatus: "closed", changedBy: req.user._id,
+            grievanceId: updated._id, oldStatus, newStatus: "closed", changedBy: req.user._id,
             action: "withdrawn", remarks: reason || undefined, details: "Withdrawn by the citizen",
         });
-        await Notification.create({ userId: req.user._id, grievanceId: grievance._id, message: `You withdrew grievance ${grievance.referenceNumber}.` });
-        await recordAudit(req, { event: "grievance_withdrawn", targetType: "Grievance", targetId: grievance._id, details: grievance.referenceNumber });
-        return res.json({ grievance });
+        await Notification.create({ userId: req.user._id, grievanceId: updated._id, message: `You withdrew grievance ${updated.referenceNumber}.` });
+        await recordAudit(req, { event: "grievance_withdrawn", targetType: "Grievance", targetId: updated._id, details: updated.referenceNumber });
+        return res.json({ grievance: updated });
     } catch (error) {
         return next(error);
     }
@@ -141,18 +153,40 @@ const reopenGrievance = async (req, res, next) => {
             return res.status(400).json({ message: `Tell us why you are reopening it (at least ${REOPEN_REASON_MIN} characters).` });
         }
         if (reason.length > REQUEST_MAX) return res.status(400).json({ message: `Use ${REQUEST_MAX} characters or fewer.` });
+        const now = new Date();
+        const block = getReopenBlock(grievance, now);
+        if (block) {
+            return res.status(409).json({ message: block.message, code: block.code, retryAfterSeconds: block.retryAfterSeconds });
+        }
         const oldStatus = grievance.status;
-        grievance.status = "in_progress";
-        grievance.resolvedAt = undefined;
-        await grievance.save();
+        // Same limits again inside the update filter ($not/$gte also matches a grievance that has no counter yet),
+        // so two quick clicks, or a click racing a staff change, cannot slip past the cap or the cooldown.
+        const updated = await Grievance.findOneAndUpdate(
+            {
+                _id: grievance._id,
+                citizenId: req.user._id,
+                status: "resolved",
+                reopenCount: { $not: { $gte: REOPEN_LIMITS.maxReopens } },
+                lastReopenedAt: { $not: { $gt: new Date(now.getTime() - REOPEN_LIMITS.cooldownMs) } },
+            },
+            {
+                $set: { status: "in_progress", lastReopenedAt: now },
+                $inc: { reopenCount: 1 },
+                // The rating was for the earlier resolution; the citizen can rate again once it is resolved again.
+                // (The old rating stays visible in the history as a "feedback_given" entry.)
+                $unset: { resolvedAt: 1, feedback: 1 },
+            },
+            { new: true }
+        );
+        if (!updated) return changedMessage(res);
         await StatusHistory.create({
-            grievanceId: grievance._id, oldStatus, newStatus: "in_progress", changedBy: req.user._id,
-            action: "reopened", remarks: reason, details: "Reopened by the citizen",
+            grievanceId: updated._id, oldStatus, newStatus: "in_progress", changedBy: req.user._id,
+            action: "reopened", remarks: reason, details: `Reopened by the citizen (${updated.reopenCount} of ${REOPEN_LIMITS.maxReopens})`,
         });
-        await Notification.create({ userId: req.user._id, grievanceId: grievance._id, message: `Grievance ${grievance.referenceNumber} was reopened and is in progress again.` });
-        await notifyStaff(grievance, `The citizen reopened grievance ${grievance.referenceNumber}: it moved from ${statusLabel(oldStatus)} to in progress.`);
-        await recordAudit(req, { event: "grievance_reopened_by_citizen", targetType: "Grievance", targetId: grievance._id, details: grievance.referenceNumber });
-        return res.json({ grievance });
+        await Notification.create({ userId: req.user._id, grievanceId: updated._id, message: `Grievance ${updated.referenceNumber} was reopened and is in progress again.` });
+        await notifyStaff(updated, `The citizen reopened grievance ${updated.referenceNumber}: it moved from ${statusLabel(oldStatus)} to in progress.`);
+        await recordAudit(req, { event: "grievance_reopened_by_citizen", targetType: "Grievance", targetId: updated._id, details: updated.referenceNumber });
+        return res.json({ grievance: updated });
     } catch (error) {
         return next(error);
     }
@@ -174,10 +208,26 @@ const submitFeedback = async (req, res, next) => {
         }
         const comment = text(req.body?.comment);
         if (comment.length > 1000) return res.status(400).json({ message: "Use 1000 characters or fewer." });
-        grievance.feedback = { rating, comment: comment || undefined, submittedAt: new Date() };
-        await grievance.save();
-        await log(grievance, req, "feedback_given", null, comment, `Citizen rated the handling ${rating}/5`);
-        return res.json({ feedback: grievance.feedback });
+        // Only one rating can ever win: the filter requires "no rating yet" and a resolved/closed, non-withdrawn grievance.
+        const updated = await Grievance.findOneAndUpdate(
+            {
+                _id: grievance._id,
+                citizenId: req.user._id,
+                status: { $in: ["resolved", "closed"] },
+                withdrawnAt: null,
+                "feedback.rating": null,
+            },
+            { $set: { feedback: { rating, comment: comment || undefined, submittedAt: new Date() } } },
+            { new: true, runValidators: true }
+        );
+        if (!updated) {
+            // Tell a double submit apart from a status change, so the message is accurate.
+            const current = await Grievance.findById(grievance._id).select("feedback status withdrawnAt");
+            if (current?.feedback?.rating) return res.status(409).json({ message: "You have already given feedback on this grievance." });
+            return changedMessage(res);
+        }
+        await log(updated, req, "feedback_given", null, comment, `Citizen rated the handling ${rating}/5`);
+        return res.json({ feedback: updated.feedback });
     } catch (error) {
         return next(error);
     }
@@ -211,46 +261,75 @@ const sendRequest = async (req, res, next) => {
     }
 };
 
+// Receipt layout (A4, points; y counts from the top). Text is measured with the real Helvetica widths and wrapped, so
+// nothing is cut off, and every line is checked against the bottom limit so the footer can never be overlapped.
+const RECEIPT = { left: 40, right: 555, valueX: 190, bottom: 780, footerY: 806, topAfterBreak: 60 };
+const FOOTER_NOTE = "Keep this reference number to track your grievance. This receipt is not a decision on your complaint.";
+
+const buildReceipt = ({ grievance, submittedBy, departmentName }) => {
+    const pdf = new SimplePdf();
+    const submitted = new Date(grievance.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    pdf.rect(0, 0, 595, 70, [18, 58, 102]);
+    pdf.text(RECEIPT.left, 38, "Grievance Redressal Portal", { size: 18, bold: true, color: [255, 255, 255] });
+    pdf.text(RECEIPT.left, 58, "Acknowledgement receipt", { size: 11, color: [255, 255, 255] });
+    let y = 110;
+    // Starts a new page when `needed` more points of height would run into the footer area.
+    const ensureSpace = (needed) => {
+        if (y + needed <= RECEIPT.bottom) return;
+        pdf.addPage();
+        y = RECEIPT.topAfterBreak;
+    };
+    const LINE = 15;
+    const row = (label, value) => {
+        const lines = pdf.wrap(String(value || "-"), RECEIPT.right - RECEIPT.valueX, 10);
+        ensureSpace(LINE);
+        pdf.text(RECEIPT.left, y, label, { size: 10, bold: true });
+        lines.forEach((line, index) => {
+            if (index > 0) ensureSpace(LINE);
+            pdf.text(RECEIPT.valueX, y, line, { size: 10 });
+            y += LINE;
+        });
+        y += 7;
+    };
+    row("Reference number", grievance.referenceNumber);
+    row("Submitted on", submitted);
+    row("Submitted by", submittedBy);
+    row("Title", grievance.title);
+    row("Category", grievance.category);
+    row("Current status", grievance.withdrawnAt ? "withdrawn" : statusLabel(grievance.status));
+    row("Department", departmentName || "Not assigned yet");
+    y += 1;
+    pdf.line(RECEIPT.left, y, RECEIPT.right, y);
+    y += 24;
+    ensureSpace(LINE * 2);
+    pdf.text(RECEIPT.left, y, "Description", { size: 10, bold: true });
+    y += 18;
+    for (const line of pdf.wrap(grievance.description, RECEIPT.right - RECEIPT.left, 10)) {
+        ensureSpace(LINE);
+        pdf.text(RECEIPT.left, y, line, { size: 10 });
+        y += LINE;
+    }
+    // Footer note and page number on every page, below the content limit.
+    const footerLines = pdf.wrap(FOOTER_NOTE, RECEIPT.right - RECEIPT.left, 8);
+    const total = pdf.pageCount;
+    for (let index = 0; index < total; index += 1) {
+        pdf.setPage(index);
+        footerLines.forEach((line, n) => pdf.text(RECEIPT.left, RECEIPT.footerY + n * 11, line, { size: 8, color: [90, 90, 90] }));
+        pdf.text(RECEIPT.right, RECEIPT.footerY + footerLines.length * 11, `Page ${index + 1} of ${total}`, { size: 8, color: [90, 90, 90], align: "right" });
+    }
+    return pdf;
+};
+
 const downloadReceipt = async (req, res, next) => {
     try {
         const grievance = await loadOwn(req, res);
         if (!grievance) return undefined;
         const department = grievance.departmentId ? await Department.findById(grievance.departmentId).select("name") : null;
-        const submitted = new Date(grievance.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-        const pdf = new SimplePdf();
-        pdf.rect(0, 0, 595, 70, [18, 58, 102]);
-        pdf.text(40, 38, "Grievance Redressal Portal", { size: 18, bold: true, color: [255, 255, 255] });
-        pdf.text(40, 58, "Acknowledgement receipt", { size: 11, color: [255, 255, 255] });
-        let y = 110;
-        const row = (label, value) => {
-            pdf.text(40, y, label, { size: 10, bold: true });
-            pdf.text(190, y, String(value || "-").slice(0, 80), { size: 10 });
-            y += 22;
-        };
-        row("Reference number", grievance.referenceNumber);
-        row("Submitted on", submitted);
-        row("Submitted by", grievance.citizenSnapshot?.name || req.user.name);
-        row("Title", grievance.title);
-        row("Category", grievance.category);
-        row("Current status", statusLabel(grievance.status));
-        row("Department", department?.name || "Not assigned yet");
-        y += 8;
-        pdf.line(40, y, 555, y);
-        y += 24;
-        pdf.text(40, y, "Description", { size: 10, bold: true });
-        y += 18;
-        const words = grievance.description.split(/\s+/);
-        let current = "";
-        for (const word of words) {
-            if ((current + " " + word).length > 95) {
-                pdf.text(40, y, current, { size: 10 });
-                y += 15;
-                current = word;
-                if (y > 780) { pdf.addPage(); y = 60; }
-            } else current = current ? `${current} ${word}` : word;
-        }
-        if (current) pdf.text(40, y, current, { size: 10 });
-        pdf.text(40, 815, "Keep this reference number to track your grievance. This receipt is not a decision on your complaint.", { size: 8, color: [90, 90, 90] });
+        const pdf = buildReceipt({
+            grievance,
+            submittedBy: grievance.citizenSnapshot?.name || req.user.name,
+            departmentName: department?.name,
+        });
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="receipt-${grievance.referenceNumber}.pdf"`);
         return res.send(pdf.toBuffer());
@@ -294,4 +373,4 @@ const deleteAccount = async (req, res, next) => {
     }
 };
 
-module.exports = { editGrievance, withdrawGrievance, reopenGrievance, submitFeedback, sendRequest, downloadReceipt, deleteAccount };
+module.exports = { editGrievance, withdrawGrievance, reopenGrievance, submitFeedback, sendRequest, downloadReceipt, deleteAccount, buildReceipt };

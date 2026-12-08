@@ -1,7 +1,7 @@
 const bcrypt = require("../utils/bcrypt");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
-const { User, PendingRegistration, AdminLoginChallenge, AuditLog } = require("../models");
+const { User, PendingRegistration, AdminLoginChallenge, AuditLog, Grievance } = require("../models");
 const { getSecret } = require("../middleware/auth");
 const {
     sendPasswordResetEmail,
@@ -943,6 +943,15 @@ const verifyEmailChange = async (req, res, next) => {
                 });
             }
             throw error;
+        }
+
+        // Public tracking matches on the e-mail stored on each grievance, so move the citizen's grievances to the new
+        // address. The old address stops working for tracking and the new one starts working. If this fails the account
+        // change still stands; scripts/sync-citizen-snapshot-email.js repairs any grievance that was missed.
+        try {
+            await Grievance.updateMany({ citizenId: user._id }, { $set: { "citizenSnapshot.email": newEmail } });
+        } catch (error) {
+            console.error(`Could not update grievance tracking email for user ${user._id}: ${error.message}`);
         }
 
         await recordAudit(req, {

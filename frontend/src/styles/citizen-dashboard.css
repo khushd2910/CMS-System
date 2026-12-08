@@ -218,6 +218,7 @@
 .citizen-status--resolved,
 .citizen-status--closed { background: #e3f4e9; color: #26734a; }
 .citizen-status--rejected { background: #fde9e8; color: #9e3029; }
+.citizen-status--withdrawn { background: #eceff3; color: #4a5563; }
 
 .citizen-notification-list {
   display: grid;

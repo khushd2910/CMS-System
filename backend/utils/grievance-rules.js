@@ -81,6 +81,42 @@ const ASSIGNABLE_STATUSES = ["submitted", "under_review", "assigned", "in_progre
 // frontend/src/utils/grievanceRules.js mirrors this list so the upload box is only shown when the server will accept it.
 const ATTACHMENT_MUTABLE_STATUSES = ASSIGNABLE_STATUSES;
 
+/**
+ * How often a citizen may reopen the same resolved grievance.
+ *  - maxReopens:  total reopens allowed over the life of one grievance.
+ *  - cooldownMs:  minimum wait after a reopen before the citizen can reopen again.
+ */
+const REOPEN_LIMITS = {
+    maxReopens: 3,
+    cooldownMs: 24 * 60 * 60 * 1000,
+};
+
+/**
+ * Why a citizen cannot reopen this grievance right now, or null if they can.
+ * Pure function (no database) so the server check and the tests share the same rule.
+ * Returns { code, message, retryAfterSeconds? }.
+ */
+const getReopenBlock = (grievance, now = new Date()) => {
+    const count = Number(grievance?.reopenCount) || 0;
+    if (count >= REOPEN_LIMITS.maxReopens) {
+        return {
+            code: "REOPEN_LIMIT_REACHED",
+            message: `This grievance has already been reopened ${REOPEN_LIMITS.maxReopens} times and cannot be reopened again. Please contact the department or file a new grievance.`,
+        };
+    }
+    const last = grievance?.lastReopenedAt ? new Date(grievance.lastReopenedAt).getTime() : 0;
+    const waitMs = last ? last + REOPEN_LIMITS.cooldownMs - now.getTime() : 0;
+    if (waitMs > 0) {
+        const hours = Math.ceil(waitMs / (60 * 60 * 1000));
+        return {
+            code: "REOPEN_COOLDOWN",
+            message: `This grievance was reopened recently. You can reopen it again in about ${hours} hour${hours === 1 ? "" : "s"}.`,
+            retryAfterSeconds: Math.ceil(waitMs / 1000),
+        };
+    }
+    return null;
+};
+
 /** Statuses in which the priority can still be changed. */
 const PRIORITY_EDITABLE_STATUSES = [
     "submitted",
@@ -154,6 +190,8 @@ module.exports = {
     ASSIGNABLE_STATUSES,
     PRIORITY_EDITABLE_STATUSES,
     ATTACHMENT_MUTABLE_STATUSES,
+    REOPEN_LIMITS,
+    getReopenBlock,
     getId,
     canAccessGrievance,
     getGrievanceListScope,

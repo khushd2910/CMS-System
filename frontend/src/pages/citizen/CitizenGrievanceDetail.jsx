@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import Alert from "../../components/ui/Alert";
+import Button from "../../components/ui/Button";
 import AttachmentsPanel from "../../components/AttachmentsPanel";
 import CitizenGrievanceActions from "../../components/CitizenGrievanceActions";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { useAuth } from "../../context/AuthContext";
 import { citizenService } from "../../services/citizenService";
 import { formatLocationSummary } from "../../utils/locationDetails";
-import { canAttachFiles, priorityLabel } from "../../utils/grievanceRules";
+import { canAttachFiles, displayStatus, priorityLabel } from "../../utils/grievanceRules";
 import { formatDateTime as formatDate } from "../../utils/dateTime";
 import { formatIncidentDate } from "../../utils/descriptionMedia";
 
@@ -35,28 +36,45 @@ export default function CitizenGrievanceDetail() {
   const [errorMessage, setErrorMessage] = useState("");
   const [attachedCount, setAttachedCount] = useState(null); // filled once the attachment list has loaded
 
-  // Refreshes the page after an action. A failed refresh shows a message instead of an unhandled error.
-  const reload = () => citizenService.grievance(id)
-    .then((data) => { setResult(data); setErrorMessage(""); })
-    .catch((error) => setErrorMessage(error.message || "Could not refresh this grievance. Reload the page."));
+  // The newest request wins: a slow answer from an earlier request (or from another grievance, or after leaving the
+  // page) is ignored, so it can never overwrite newer data.
+  const latestRequest = useRef(0);
+  const [refreshError, setRefreshError] = useState("");
+
+  // Refreshes the page after an action. It never throws: if the refresh fails the old data stays on screen, but with
+  // a clear "may be out of date" warning and a Try again button, instead of looking like the latest state.
+  const reload = useCallback(async () => {
+    const ticket = ++latestRequest.current;
+    try {
+      const data = await citizenService.grievance(id);
+      if (ticket !== latestRequest.current) return;
+      setResult(data);
+      setErrorMessage("");
+      setRefreshError("");
+    } catch (error) {
+      if (ticket !== latestRequest.current) return;
+      setRefreshError(error?.message || "Could not refresh this grievance.");
+    }
+  }, [id]);
 
   useEffect(() => {
-    let active = true;
+    const ticket = ++latestRequest.current;
     setLoading(true);
+    setResult(null);
+    setRefreshError("");
     citizenService.grievance(id)
       .then((data) => {
-        if (active) {
-          setResult(data);
-          setErrorMessage("");
-        }
+        if (ticket !== latestRequest.current) return;
+        setResult(data);
+        setErrorMessage("");
       })
       .catch((error) => {
-        if (active) setErrorMessage(error.message || "Could not load this grievance.");
+        if (ticket === latestRequest.current) setErrorMessage(error?.message || "Could not load this grievance.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (ticket === latestRequest.current) setLoading(false);
       });
-    return () => { active = false; };
+    return () => { latestRequest.current += 1; };
   }, [id]);
 
   const grievance = result?.grievance;
@@ -87,8 +105,8 @@ export default function CitizenGrievanceDetail() {
             {grievance && <p>{grievance.referenceNumber} · Filed {formatDate(grievance.createdAt)}</p>}
           </div>
           {grievance && (
-            <span className={`citizen-status citizen-status--${grievance.status.replaceAll("_", "-")}`}>
-              {statusLabel(grievance.status)}
+            <span className={`citizen-status citizen-status--${displayStatus(grievance).replaceAll("_", "-")}`}>
+              {statusLabel(displayStatus(grievance))}
             </span>
           )}
         </div>
@@ -104,6 +122,12 @@ export default function CitizenGrievanceDetail() {
           </Alert>
         )}
         {errorMessage && <Alert title="Grievance unavailable">{errorMessage}</Alert>}
+        {refreshError && grievance && (
+          <Alert title="This page may be out of date">
+            {refreshError} What you see below is the last version that loaded.{" "}
+            <Button type="button" variant="secondary" onClick={reload}>Try again</Button>
+          </Alert>
+        )}
         {missingFiles > 0 && (
           <Alert title="Some of your files are missing">
             You chose {expectedFiles} file{expectedFiles === 1 ? "" : "s"} when you submitted, but only {attachedCount} {attachedCount === 1 ? "is" : "are"} attached.

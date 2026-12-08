@@ -15,8 +15,12 @@ export default function CitizenGrievanceActions({ grievance, onChanged }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [text, setText] = useState("");
-  const [title, setTitle] = useState(grievance.title);
-  const [description, setDescription] = useState(grievance.description);
+  // The edit form shows what the citizen has typed, or the grievance's CURRENT title/description until they type.
+  // (null = "not edited yet"), so a reload or a staff change can never leave the form showing old text.
+  const [titleDraft, setTitleDraft] = useState(null);
+  const [descriptionDraft, setDescriptionDraft] = useState(null);
+  const title = titleDraft ?? grievance.title;
+  const description = descriptionDraft ?? grievance.description;
   const [requestType, setRequestType] = useState("information");
   const [rating, setRating] = useState(0);
 
@@ -25,10 +29,12 @@ export default function CitizenGrievanceActions({ grievance, onChanged }) {
   const open = ["submitted", "under_review", "assigned", "in_progress"].includes(status);
   const canEdit = status === "submitted";
   const canWithdraw = ["submitted", "under_review"].includes(status);
+  // The server also caps reopens (3 per grievance) and adds a 24-hour cooldown, and explains it if the citizen hits it.
   const canReopen = status === "resolved";
   const canRate = !withdrawn && ["resolved", "closed"].includes(status) && !grievance.feedback?.rating;
 
-  const choose = (name) => { setPanel(panel === name ? "" : name); setError(""); setNotice(""); setText(""); };
+  const clearDrafts = () => { setTitleDraft(null); setDescriptionDraft(null); };
+  const choose = (name) => { setPanel(panel === name ? "" : name); setError(""); setNotice(""); setText(""); clearDrafts(); };
 
   async function run(task, success) {
     setBusy(true); setError(""); setNotice("");
@@ -37,9 +43,12 @@ export default function CitizenGrievanceActions({ grievance, onChanged }) {
       setNotice(success);
       setPanel("");
       setText("");
+      clearDrafts();
       await onChanged?.();
     } catch (problem) {
       setError(problem.message || "Something went wrong.");
+      // The grievance may have changed under us (409): reload it so the buttons match what the server now allows.
+      if (problem.status === 409) await onChanged?.();
     } finally {
       setBusy(false);
     }
@@ -93,11 +102,11 @@ export default function CitizenGrievanceActions({ grievance, onChanged }) {
       )}
       {withdrawn && <p className="citizen-note">You withdrew this grievance.</p>}
 
-      {panel === "edit" && (
+      {panel === "edit" && canEdit && (
         <form className="citizen-form" onSubmit={saveEdit}>
           <p className="citizen-profile__hint">You can edit the title and description until staff start reviewing the grievance.</p>
-          <label><span>Title</span><input value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} /></label>
-          <label><span>Description</span><textarea rows={6} value={description} maxLength={DESC_MAX} onChange={(e) => setDescription(e.target.value)} /></label>
+          <label><span>Title</span><input value={title} maxLength={TITLE_MAX} onChange={(e) => setTitleDraft(e.target.value)} /></label>
+          <label><span>Description</span><textarea rows={6} value={description} maxLength={DESC_MAX} onChange={(e) => setDescriptionDraft(e.target.value)} /></label>
           <div className="citizen-form__actions"><Button type="submit" loading={busy} loadingText="Saving…">Save changes</Button></div>
         </form>
       )}

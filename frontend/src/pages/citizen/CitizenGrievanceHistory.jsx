@@ -5,6 +5,7 @@ import Button from "../../components/ui/Button";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { citizenService } from "../../services/citizenService";
 import { formatDate } from "../../utils/dateTime";
+import { displayStatus } from "../../utils/grievanceRules";
 
 const STATUSES = ["", "submitted", "under_review", "assigned", "in_progress", "resolved", "rejected", "closed"];
 const statusClass = (status) => `citizen-status citizen-status--${String(status || "").replaceAll("_", "-")}`;
@@ -102,7 +103,7 @@ export default function CitizenGrievanceHistory() {
                       <td>{grievance.departmentId?.name || "Awaiting assignment"}</td>
                       <td>{formatDate(grievance.createdAt)}</td>
                       <td>{formatDate(grievance.updatedAt)}</td>
-                      <td><span className={statusClass(grievance.status)}>{statusLabel(grievance.status)}</span></td>
+                      <td><span className={statusClass(displayStatus(grievance))}>{statusLabel(displayStatus(grievance))}</span></td>
                     </tr>
                   ))}
                 </tbody>
