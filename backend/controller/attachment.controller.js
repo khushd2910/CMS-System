@@ -1,4 +1,6 @@
 const multer = require("multer");
+const { Readable, Transform } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
 const cloudinary = require("../config/cloudinary");
 const { Attachment, Grievance } = require("../models");
 const { canAccessGrievance, ATTACHMENT_MUTABLE_STATUSES } = require("../utils/grievance-rules");
@@ -36,9 +38,33 @@ const safeFileName = (fileName) => {
     return cleaned || "attachment";
 };
 
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+// A file that passed the malware scan recently (on upload, or on an earlier download) is streamed straight through.
+// Older ones (and files uploaded before scannedAt existed) are scanned again first, because ClamAV signatures keep
+// being updated. ATTACHMENT_RESCAN_AFTER_HOURS=0 scans on every download, like before.
+const rescanAfterMs = () => {
+    const hours = Number.parseFloat(process.env.ATTACHMENT_RESCAN_AFTER_HOURS ?? "24");
+    return (Number.isFinite(hours) && hours >= 0 ? hours : 24) * 60 * 60 * 1000;
+};
+const scanIsFresh = (attachment) =>
+    Boolean(attachment.scannedAt) && Date.now() - new Date(attachment.scannedAt).getTime() < rescanAfterMs();
+
+// Fails the stream if more than MAX_ATTACHMENT_BYTES pass through (covers a storage reply with no Content-Length).
+const sizeGuard = () => {
+    let seen = 0;
+    return new Transform({
+        transform(chunk, encoding, callback) {
+            seen += chunk.length;
+            if (seen > MAX_ATTACHMENT_BYTES) return callback(new Error("Stored attachment exceeds the permitted size."));
+            return callback(null, chunk);
+        },
+    });
+};
+
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 10 * 1024 * 1024 },
+    limits: { fileSize: MAX_ATTACHMENT_BYTES },
     fileFilter: (req, file, callback) => {
         const extension = fileExtension(file);
         const type = declaredOrExtensionType(file);
@@ -182,11 +208,12 @@ const listAttachments = async (req, res, next) => {
             .populate("uploadedBy", "name role")
             .sort({ uploadedAt: -1 })
             .skip(pagination.skip)
-            .limit(pagination.limit);
+            .limit(pagination.limit)
+            .lean();
         return res.json({
-            attachments: attachments.map((attachment) => {
+            attachments: attachments.map(({ scannedAt, ...attachment }) => {
                 const item = {
-                    ...attachment.toObject(),
+                    ...attachment,
                     fileUrl: publicDownloadPath(attachment),
                 };
                 if (req.user.role === "citizen" && attachment.uploadedBy?.role !== "citizen") {
@@ -226,6 +253,7 @@ const uploadAttachment = async (req, res, next) => {
                 publicId: result.public_id,
                 fileType: req.file.mimetype,
                 resourceType: result.resource_type,
+                scannedAt: new Date(), // scanBuffer above passed for exactly these bytes
             });
             if (!attachment) {
                 await cloudinary.uploader.destroy(result.public_id, {
@@ -248,7 +276,7 @@ const uploadAttachment = async (req, res, next) => {
             details: `${grievance.referenceNumber}: ${safeFileName(req.file.originalname)}`,
         });
         return res.status(201).json({
-            attachment: { ...attachment.toObject(), fileUrl: publicDownloadPath(attachment) },
+            attachment: { ...attachment.toObject(), scannedAt: undefined, fileUrl: publicDownloadPath(attachment) },
         });
     } catch (error) {
         return next(error);
@@ -270,20 +298,43 @@ const downloadAttachment = async (req, res, next) => {
             return res.status(502).json({ message: "Attachment storage is unavailable." });
         }
         const contentLength = Number(upstream.headers.get("content-length"));
-        if (Number.isFinite(contentLength) && contentLength > 10 * 1024 * 1024) {
+        if (Number.isFinite(contentLength) && contentLength > MAX_ATTACHMENT_BYTES) {
             return res.status(502).json({ message: "Stored attachment exceeds the permitted size." });
         }
-        const buffer = Buffer.from(await upstream.arrayBuffer());
-        if (buffer.length > 10 * 1024 * 1024) {
-            return res.status(502).json({ message: "Stored attachment exceeds the permitted size." });
-        }
-        await scanBuffer(buffer);
-        res.set({
+        const headers = {
             "Content-Type": attachment.fileType || "application/octet-stream",
             "Content-Disposition": `attachment; filename="${safeFileName(attachment.fileName)}"`,
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
-        });
+        };
+
+        // Recently scanned: stream it to the browser without holding the whole file in memory.
+        if (scanIsFresh(attachment)) {
+            if (Number.isFinite(contentLength) && contentLength > 0) headers["Content-Length"] = String(contentLength);
+            res.set(headers);
+            try {
+                await pipeline(Readable.fromWeb(upstream.body), sizeGuard(), res);
+            } catch (streamError) {
+                // Once bytes have gone out a JSON error is impossible: cut the connection so the download visibly fails.
+                if (res.headersSent) {
+                    res.destroy();
+                    if (streamError.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error(`[storage] download stream failed: ${streamError.message}`);
+                    return undefined;
+                }
+                throw streamError;
+            }
+            return undefined;
+        }
+
+        // Not scanned recently: the whole file is needed to scan it, so buffer it, scan it, then remember the result.
+        const buffer = Buffer.from(await upstream.arrayBuffer());
+        if (buffer.length > MAX_ATTACHMENT_BYTES) {
+            return res.status(502).json({ message: "Stored attachment exceeds the permitted size." });
+        }
+        await scanBuffer(buffer);
+        Attachment.updateOne({ _id: attachment._id }, { $set: { scannedAt: new Date() } })
+            .catch((error) => console.error(`[storage] could not record scan time: ${error.message}`));
+        res.set(headers);
         return res.send(buffer);
     } catch (error) {
         return next(error);

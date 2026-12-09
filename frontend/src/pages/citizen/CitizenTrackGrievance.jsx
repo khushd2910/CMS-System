@@ -6,6 +6,7 @@ import Button from "../../components/ui/Button";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { citizenService } from "../../services/citizenService";
 import { formatDate } from "../../utils/dateTime";
+import { displayStatus } from "../../utils/grievanceRules";
 
 
 export default function CitizenTrackGrievance() {
@@ -36,6 +37,8 @@ export default function CitizenTrackGrievance() {
       setLoading(false);
     }
   }
+
+  const displayedStatus = displayStatus(grievance);
 
   return (
     <PortalLayout title="Track Grievance">
@@ -75,8 +78,8 @@ export default function CitizenTrackGrievance() {
               <h2>{grievance.title}</h2>
               <p>{grievance.departmentId?.name || "Awaiting department assignment"} · Filed {formatDate(grievance.createdAt)}</p>
             </div>
-            <span className={`citizen-status citizen-status--${grievance.status.replaceAll("_", "-")}`}>
-              {grievance.status.replaceAll("_", " ")}
+            <span className={`citizen-status citizen-status--${displayedStatus.replaceAll("_", "-")}`}>
+              {displayedStatus.replaceAll("_", " ")}
             </span>
             <Link to={`/citizen/grievances/${grievance._id}`}>View details and history</Link>
           </article>

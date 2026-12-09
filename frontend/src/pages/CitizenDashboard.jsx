@@ -148,18 +148,18 @@ export default function CitizenDashboard() {
               <p className="citizen-empty">Your grievances could not be loaded. Use "Try again" above.</p>
             ) : grievances.length ? (
               <div className="citizen-table-wrap">
-                <table className="citizen-table">
+                <table className="citizen-table citizen-table--stack">
                   <thead>
                     <tr><th>Reference</th><th>Title</th><th>Department</th><th>Date</th><th>Status</th></tr>
                   </thead>
                   <tbody>
                     {grievances.map((grievance) => (
                       <tr key={grievance._id}>
-                        <td><Link to={`/citizen/grievances/${grievance._id}`}>{grievance.referenceNumber}</Link></td>
-                        <td>{grievance.title}</td>
-                        <td>{grievance.departmentId?.name || "Awaiting assignment"}</td>
-                        <td>{formatDate(grievance.createdAt)}</td>
-                        <td><span className={statusClass(displayStatus(grievance))}>{statusLabel(displayStatus(grievance))}</span></td>
+                        <td data-label="Reference"><Link to={`/citizen/grievances/${grievance._id}`}>{grievance.referenceNumber}</Link></td>
+                        <td data-label="Title">{grievance.title}</td>
+                        <td data-label="Department">{grievance.departmentId?.name || "Awaiting assignment"}</td>
+                        <td data-label="Date">{formatDate(grievance.createdAt)}</td>
+                        <td data-label="Status"><span className={statusClass(displayStatus(grievance))}>{statusLabel(displayStatus(grievance))}</span></td>
                       </tr>
                     ))}
                   </tbody>

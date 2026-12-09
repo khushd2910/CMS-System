@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const { User } = require("../models");
+const { userApiLimiter } = require("./rate-limit");
 
 const getSecret = () => {
     if (!process.env.JWT_SECRET) {
@@ -43,7 +44,7 @@ const authenticate = async (req, res, next) => {
 
         req.user = user;
         req.authPayload = payload; // lets /auth/refresh read when this login first started
-        return next();
+        return userApiLimiter(req, res, next); // per-account request limit (the IP limit ran earlier)
     } catch (error) {
         if (error.name === "TokenExpiredError" || error.name === "JsonWebTokenError") {
             return res.status(401).json({ message: "Invalid or expired authentication token." });

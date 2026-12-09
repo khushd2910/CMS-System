@@ -9,7 +9,7 @@ const Module = require("node:module");
 
 let lastFilter = null;
 const fakeQuery = (rows) => {
-    const q = { populate: () => q, sort: () => q, skip: () => q, limit: () => Promise.resolve(rows) };
+    const q = { populate: () => q, sort: () => q, skip: () => q, limit: () => q, lean: () => Promise.resolve(rows) };
     return q;
 };
 const fakes = {
@@ -123,6 +123,17 @@ const manager = { _id: "m1", role: "manager", departmentId: waterId };
         assert.equal(r.filter.priority, "high");
         assert.equal(r.filter.departmentId, waterId);
         assert.ok(Array.isArray(r.filter.$and));
+    });
+    await check("citizen withdrawn filter matches only citizen withdrawals", async () => {
+        const r = await run(citizen, { status: "withdrawn" });
+        assert.deepEqual(r.filter, { status: "closed", withdrawnAt: { $ne: null }, citizenId: "c1" });
+    });
+    await check("citizen closed filter excludes withdrawn grievances", async () => {
+        const r = await run(citizen, { status: "closed" });
+        assert.deepEqual(r.filter, { status: "closed", withdrawnAt: null, citizenId: "c1" });
+    });
+    await check("staff cannot use the citizen-only withdrawn filter", async () => {
+        assert.equal((await run(manager, { status: "withdrawn" })).status, 400);
     });
 
     console.log("requireRole on the list route");

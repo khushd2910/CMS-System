@@ -44,6 +44,11 @@ const attachmentSchema = new mongoose.Schema({
         type: Date,
         default: Date.now,
     },
+    // When the stored file last passed the malware scan (set on upload). Downloads skip the re-scan while this is
+    // recent (ATTACHMENT_RESCAN_AFTER_HOURS, default 24) so the file can be streamed instead of held in memory.
+    scannedAt: {
+        type: Date,
+    },
 });
 
 attachmentSchema.index({ grievanceId: 1, uploadedAt: -1 });

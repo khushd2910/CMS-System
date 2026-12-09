@@ -31,3 +31,6 @@ export function homePathForRole(role) {
   if (role === "manager") return MANAGER_HOME_PATH;
   return CITIZEN_HOME_PATH;
 }
+
+// Name of the browser channel the email-verification page uses to tell the open grievance form "your email is verified".
+export const EMAIL_CHANGE_CHANNEL = "cms-email-change";

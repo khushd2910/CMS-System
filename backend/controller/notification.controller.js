@@ -12,10 +12,12 @@ const listNotifications = async (req, res, next) => {
             .populate("grievanceId", "referenceNumber title status")
             .sort({ createdAt: -1 })
             .skip(pagination.skip)
-            .limit(pagination.limit);
+            .limit(pagination.limit)
+            .lean();
         const unreadCount = await Notification.countDocuments({ userId: req.user._id, readAt: null });
         return res.json({
-            notifications,
+            // lean() skips the model's toJSON, which is what adds isRead, so add it here.
+            notifications: notifications.map((item) => ({ ...item, isRead: Boolean(item.readAt) })),
             unreadCount,
             pagination: paginationMeta(pagination, total),
         });

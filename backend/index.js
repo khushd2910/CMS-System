@@ -4,6 +4,7 @@ dotenv.config();
 const express = require("express");
 const cors = require("cors");
 const compression = require("compression");
+const mongoose = require("mongoose");
 const connectDB = require("./config/db");
 const authRoutes = require("./routes/auth.routes");
 const departmentRoutes = require("./routes/department.routes");
@@ -28,8 +29,11 @@ const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
 const allowedOrigins = parseClientOrigins();
 app.use(compression()); // gzip/deflate for JSON responses
-app.use(globalApiLimiter);
+// CORS runs BEFORE the rate limiter on purpose: (1) a "429 Too many requests" reply then carries the CORS headers, so the
+// browser can read it and show the real message instead of a vague network error; (2) preflight (OPTIONS) requests are
+// answered here and never count against the limit.
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) }));
+app.use(globalApiLimiter);
 app.use((req, res, next) => {
     const unsafe = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
     if (!unsafe) return next();
@@ -52,8 +56,18 @@ app.use((req, res, next) => {
 });
 app.use(express.json());
 
+// Liveness: the process is up. Used by hosting platforms and uptime monitors. No database call, no secrets.
 app.get("/", (req, res) => {
-    res.send("Hello World");
+    res.json({ service: "Grievance Redressal Portal API", status: "ok" });
+});
+// Readiness: also checks the MongoDB connection (1 = connected). Returns 503 when the database is not reachable.
+app.get("/api/health", (req, res) => {
+    const databaseUp = mongoose.connection.readyState === 1;
+    res.status(databaseUp ? 200 : 503).json({
+        status: databaseUp ? "ok" : "degraded",
+        database: databaseUp ? "connected" : "unavailable",
+        uptimeSeconds: Math.round(process.uptime()),
+    });
 });
 app.use("/api/auth", authRoutes);
 app.use("/api/departments", departmentRoutes);
@@ -83,7 +97,7 @@ async function startServer() {
         }
     }
     if (process.env.NODE_ENV === "production" && trustProxy === undefined) {
-        console.warn("[security] TRUST_PROXY is not set. If this server runs behind a proxy or load balancer, set TRUST_PROXY=1 (number of proxies) so IP-based lock-outs and the audit trail see the real visitor.");
+        console.warn("[security] TRUST_PROXY is not set. If this server runs behind a proxy or load balancer, set TRUST_PROXY=1 (number of proxies) so IP-based lock-outs, the request rate limiter and the audit trail see the real visitor (otherwise every visitor shares ONE rate-limit bucket).");
     }
     if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL) {
         console.warn("[security] REDIS_URL is not set. CAPTCHA/resend/rate-limit state can disagree across multiple Node.js instances.");

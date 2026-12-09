@@ -168,21 +168,24 @@ export default function CitizenGrievanceDetail() {
                 <h2 id="citizen-timeline-title">Status History</h2>
                 {result.history?.length ? (
                   <ol className="citizen-timeline">
-                    {result.history.map((item) => (
-                      <li key={item._id}>
-                        <span className="citizen-timeline__dot" aria-hidden="true" />
-                        <div>
-                          <strong>{ACTION_TITLES[item.action] || statusLabel(item.newStatus)}</strong>
-                          <p>{item.oldStatus && item.oldStatus !== item.newStatus
-                            ? `Status: ${statusLabel(item.oldStatus)} → ${statusLabel(item.newStatus)}`
-                            : `Status: ${statusLabel(item.newStatus)}`}</p>
-                          {item.remarks && (
-                            <p className="citizen-timeline__remarks"><strong>{item.changedBy?.name === "You" ? "Your note" : "Remarks from staff"}:</strong> {item.remarks}</p>
-                          )}
-                          <small>{item.changedBy?.name || "Portal staff"} · {formatDate(item.createdAt)}</small>
-                        </div>
-                      </li>
-                    ))}
+                    {result.history.map((item) => {
+                      const timelineStatus = item.action === "withdrawn" ? "withdrawn" : item.newStatus;
+                      return (
+                        <li key={item._id}>
+                          <span className="citizen-timeline__dot" aria-hidden="true" />
+                          <div>
+                            <strong>{ACTION_TITLES[item.action] || statusLabel(item.newStatus)}</strong>
+                            <p>{item.oldStatus && item.oldStatus !== timelineStatus
+                              ? `Status: ${statusLabel(item.oldStatus)} → ${statusLabel(timelineStatus)}`
+                              : `Status: ${statusLabel(timelineStatus)}`}</p>
+                            {item.remarks && (
+                              <p className="citizen-timeline__remarks"><strong>{item.changedBy?.name === "You" ? "Your note" : "Remarks from staff"}:</strong> {item.remarks}</p>
+                            )}
+                            <small>{item.changedBy?.name || "Portal staff"} · {formatDate(item.createdAt)}</small>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ol>
                 ) : <p className="citizen-empty">No status updates have been recorded yet.</p>}
               </section>

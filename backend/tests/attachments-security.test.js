@@ -135,7 +135,8 @@ const startScanner = async () => {
                 const buffer = objects.get(publicId);
                 return {
                     ok: true,
-                    body: {},
+                    // A real web stream, like fetch() gives: fresh downloads are piped, stale ones are buffered.
+                    body: new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(buffer)); controller.close(); } }),
                     headers: { get: () => String(buffer.length) },
                     arrayBuffer: async () => buffer,
                 };
@@ -150,11 +151,21 @@ const startScanner = async () => {
             assert.equal(downloaded.headers.get("cache-control"), "private, no-store");
             assert.match(upstreamSource, /authenticated/);
             assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), objects.get([...objects.keys()][0]));
+
+            // A file whose last scan is old (or missing) is scanned again before it is delivered, then stamped.
+            await Attachment.updateOne({ _id: attachmentId }, { $unset: { scannedAt: "" } });
+            const rescanned = await fetch(`${base}/api/attachments/${attachmentId}/file`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            assert.equal(rescanned.status, 200);
+            assert.deepEqual(Buffer.from(await rescanned.arrayBuffer()), objects.get([...objects.keys()][0]));
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            assert.ok((await Attachment.findById(attachmentId).lean()).scannedAt, "a successful re-scan is remembered");
         } finally {
             global.fetch = originalStoredFetch;
         }
 
-        console.log("Attachment authorization, scanner fail-closed, private proxy, and concurrent quota: 10 checks passed");
+        console.log("Attachment authorization, scanner fail-closed, private proxy, streamed and re-scanned downloads, and concurrent quota: 12 checks passed");
     } finally {
         global.fetch = originalFetch;
         cloudinary.uploader.upload_stream = originalUploadStream;

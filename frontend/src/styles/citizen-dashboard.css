@@ -963,6 +963,59 @@
 .citizen-note { margin-block: 8px; color: var(--text-muted); }
 .danger-zone { border: 1px solid var(--error); }
 
+/* Narrow screens: each table row becomes a small card (label on the left, value on the right), so nothing scrolls sideways. */
+@media (max-width: 600px) {
+  .citizen-table--stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .citizen-table--stack,
+  .citizen-table--stack tbody,
+  .citizen-table--stack tr,
+  .citizen-table--stack td {
+    display: block;
+    width: 100%;
+  }
+
+  .citizen-table--stack tr {
+    margin-bottom: 10px;
+    border: 1px solid #d8dee8;
+    border-radius: var(--radius);
+    background: #fff;
+  }
+
+  .citizen-table--stack td {
+    display: grid;
+    grid-template-columns: minmax(80px, 34%) minmax(0, 1fr);
+    gap: 8px;
+    max-width: none;
+    border: 0;
+    border-bottom: 1px solid #eef1f5;
+    overflow-wrap: anywhere;
+  }
+
+  .citizen-table--stack td:last-child { border-bottom: 0; }
+
+  .citizen-table--stack td::before {
+    content: attr(data-label);
+    color: #3d4c60;
+    font-weight: 700;
+  }
+
+  .citizen-table--stack td a { white-space: normal; }
+  .citizen-history-table-wrap { border: 0; background: transparent; }
+}
+
+/* Printing a grievance: only the content, no site chrome or action buttons. */
 @media print {
-  .portal-header, .nav-bar, .portal-footer, .citizen-actions, .citizen-page__actions, .attachments-panel { display: none !important; }
+  .portal-header, .nav-bar, .portal-footer, .skip-link, .breadcrumb,
+  .citizen-actions, .citizen-page__actions,
+  .attachments__upload, .attachments__delete { display: none !important; }
+  .portal, .portal__main { background: #fff !important; }
+  .citizen-detail__grid { display: block !important; }
+  .citizen-panel { break-inside: avoid; box-shadow: none !important; margin-bottom: 12px; }
 }

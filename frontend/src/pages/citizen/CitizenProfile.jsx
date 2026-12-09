@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
+import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import PortalLayout from "../../components/layout/PortalLayout";
 import { useAuth } from "../../context/AuthContext";
 import { yearsAgoIST } from "../../utils/dateTime";
@@ -58,6 +59,7 @@ export default function CitizenProfile() {
   const [deleteForm, setDeleteForm] = useState({ password: "", confirm: "" });
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false); // the "are you sure?" box (replaces window.confirm)
 
   useEffect(() => {
     let active = true;
@@ -151,22 +153,29 @@ export default function CitizenProfile() {
     }
   }
 
-  async function handleDeleteSubmit(event) {
+  // Step 1: check the form, then ask "are you sure?" in the app's own dialog.
+  function handleDeleteSubmit(event) {
     event.preventDefault();
     if (deleteBusy) return;
     if (!deleteForm.password) return setDeleteError("Enter your password.");
     if (deleteForm.confirm !== "DELETE") return setDeleteError("Type DELETE to confirm.");
-    if (!window.confirm("Delete your account permanently? This cannot be undone.")) return undefined;
+    setDeleteError("");
+    return setDeleteConfirmOpen(true);
+  }
+
+  // Step 2: runs only when the person presses the dialog's confirm button.
+  async function handleDeleteConfirmed() {
+    if (deleteBusy) return;
     setDeleteBusy(true);
     setDeleteError("");
     try {
       await authService.deleteAccount(deleteForm);
       await logout();
     } catch (error) {
+      setDeleteConfirmOpen(false);
       setDeleteError(error.message || "The account could not be deleted.");
       setDeleteBusy(false);
     }
-    return undefined;
   }
 
   async function handlePasswordSubmit(event) {
@@ -334,6 +343,18 @@ export default function CitizenProfile() {
                 <Button type="submit" variant="secondary" loading={deleteBusy} loadingText="Deleting…">Delete my account</Button>
               </div>
             </form>
+
+            <ConfirmDialog
+              open={deleteConfirmOpen}
+              title="Delete your account permanently?"
+              message="Your personal details and notifications will be removed and you will be signed out for good. This cannot be undone."
+              confirmLabel="Yes, delete my account"
+              busyLabel="Deleting…"
+              cancelLabel="Keep my account"
+              busy={deleteBusy}
+              onCancel={() => setDeleteConfirmOpen(false)}
+              onConfirm={handleDeleteConfirmed}
+            />
           </>
         )}
       </section>

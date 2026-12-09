@@ -53,7 +53,14 @@ models.Grievance.findOneAndUpdate = (filter, update) => thenable((async () => {
 })());
 const history = [];
 const notifications = [];
-models.StatusHistory.create = async (row) => { history.push(row); return row; };
+models.StatusHistory.create = async (row) => { history.push({ createdAt: new Date(), ...row }); return row; };
+// find() as sendRequest uses it: filter by grievance, author, action and time, then sort/select/lean.
+models.StatusHistory.find = (filter) => {
+    const rows = history.filter((h) => String(h.grievanceId) === String(filter.grievanceId) && String(h.changedBy) === String(filter.changedBy)
+        && filter.action.$in.includes(h.action) && h.createdAt > filter.createdAt.$gt);
+    const q = { sort: () => q, select: () => q, lean: () => Promise.resolve(rows) };
+    return q;
+};
 models.Notification.create = async (row) => { notifications.push(row); return row; };
 models.Notification.insertMany = async (rows) => { notifications.push(...rows); return rows; };
 models.User.find = () => thenable(Promise.resolve([{ _id: "507f1f77bcf86cd799439099" }]));
@@ -61,7 +68,7 @@ models.AuditLog.create = async (row) => row;
 
 const citizen = { _id: "507f1f77bcf86cd799439011", role: "citizen", name: "Citizen" };
 const manager = { _id: "507f1f77bcf86cd799439022", role: "manager", name: "Manager", departmentId: "507f1f77bcf86cd799439033" };
-const { editGrievance, withdrawGrievance, reopenGrievance, submitFeedback } = require("../controller/citizen-actions.controller");
+const { editGrievance, withdrawGrievance, reopenGrievance, submitFeedback, sendRequest } = require("../controller/citizen-actions.controller");
 const { updateGrievanceStatus } = require("../controller/grievance.controller");
 
 const fresh = (fields = {}) => {
@@ -220,6 +227,83 @@ const check = async (name, fn) => {
         assert.equal(getReopenBlock({}), null);
         assert.equal(getReopenBlock({ reopenCount: REOPEN_LIMITS.maxReopens }).code, "REOPEN_LIMIT_REACHED");
         assert.equal(getReopenBlock({ lastReopenedAt: new Date() }).code, "REOPEN_COOLDOWN");
+    });
+
+    // ---- withdraw: reason length, telling the department --------------------------------------------------------
+    await check("withdraw: a reason over 500 characters is refused and nothing changes", async () => {
+        fresh();
+        const r = await call(withdrawGrievance, { reason: "x".repeat(501) });
+        assert.equal(r.status, 400);
+        assert.equal(store.status, "submitted");
+        assert.equal(history.length, 0);
+    });
+    await check("withdraw: a grievance that already has a department tells that department's staff", async () => {
+        fresh();
+        const r = await call(withdrawGrievance, { reason: "sorted out" });
+        assert.equal(r.status, 200);
+        assert.equal(notifications.length, 1);
+        assert.match(notifications[0].message, /withdrew grievance GRV-20260101-ABC123/);
+    });
+    await check("withdraw: a grievance with no department yet does not notify anyone", async () => {
+        fresh({ departmentId: undefined });
+        const r = await call(withdrawGrievance, {});
+        assert.equal(r.status, 200);
+        assert.equal(notifications.length, 0);
+    });
+
+    // ---- a failing notification must not turn a saved change into an error ---------------------------------------
+    const realInsertMany = models.Notification.insertMany;
+    await check("reopen: the change is saved and answered 200 even if telling the staff fails", async () => {
+        fresh({ status: "resolved" });
+        models.Notification.insertMany = async () => { throw new Error("notifications are down"); };
+        const quiet = console.error; console.error = () => {};
+        try {
+            const r = await call(reopenGrievance, { reason: "The pothole is back again" });
+            assert.equal(r.status, 200);
+            assert.equal(store.status, "in_progress");
+        } finally { console.error = quiet; models.Notification.insertMany = realInsertMany; }
+    });
+    await check("send request: saved and answered 201 even if telling the staff fails", async () => {
+        fresh();
+        models.Notification.insertMany = async () => { throw new Error("notifications are down"); };
+        const quiet = console.error; console.error = () => {};
+        try {
+            const r = await call(sendRequest, { type: "information", message: "Please call me about this case" });
+            assert.equal(r.status, 201);
+            assert.equal(history.filter((h) => h.action === "information_requested").length, 1);
+        } finally { console.error = quiet; models.Notification.insertMany = realInsertMany; }
+    });
+
+    // ---- send request: not a flood, not the same text twice -------------------------------------------------------
+    await check("send request: the same message twice in a row is refused (409)", async () => {
+        fresh();
+        const first = await call(sendRequest, { type: "information", message: "Please call me about this case" });
+        const again = await call(sendRequest, { type: "review", message: "Please call me about this case" });
+        assert.equal(first.status, 201);
+        assert.equal(again.status, 409);
+        assert.equal(again.body.code, "REQUEST_DUPLICATE");
+        assert.equal(history.length, 1);
+        assert.equal(notifications.length, 1);
+    });
+    await check("send request: after 5 messages in the hour the 6th is refused with a wait time (429)", async () => {
+        fresh();
+        for (let n = 1; n <= 5; n += 1) {
+            const r = await call(sendRequest, { type: "information", message: `Question number ${n} about my case` });
+            assert.equal(r.status, 201);
+        }
+        const sixth = await call(sendRequest, { type: "information", message: "One more question about my case" });
+        assert.equal(sixth.status, 429);
+        assert.equal(sixth.body.code, "REQUEST_RATE_LIMITED");
+        assert.ok(sixth.body.retryAfterSeconds > 0 && sixth.body.retryAfterSeconds <= 3600);
+        assert.equal(history.length, 5);
+        assert.equal(notifications.length, 5);
+    });
+    await check("send request: messages older than the hour no longer count", async () => {
+        fresh();
+        for (let n = 1; n <= 5; n += 1) await call(sendRequest, { type: "information", message: `Question number ${n} about my case` });
+        history.forEach((row) => { row.createdAt = new Date(Date.now() - 2 * 60 * 60 * 1000); });
+        const r = await call(sendRequest, { type: "information", message: "A fresh question about my case" });
+        assert.equal(r.status, 201);
     });
 
     console.log(`citizen action races and reopen limits: ${passed} checks passed`);

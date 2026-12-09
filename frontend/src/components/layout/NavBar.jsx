@@ -193,14 +193,22 @@ export default function NavBar() {
 
   // Add a small shadow once the navbar is "stuck" to the top of the window.
   useEffect(() => {
-    function update() {
+    // Scroll events can fire many times per frame. Measure at most once per frame (requestAnimationFrame);
+    // React skips the re-render when the value has not changed, so scrolling does not re-render the navbar.
+    let frame = 0;
+    function measure() {
+      frame = 0;
       const top = rootRef.current?.getBoundingClientRect().top ?? 1;
       setStuck(top <= 0 && window.scrollY > 0);
     }
-    update();
+    function update() {
+      if (!frame) frame = window.requestAnimationFrame(measure);
+    }
+    measure();
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     return () => {
+      if (frame) window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
     };

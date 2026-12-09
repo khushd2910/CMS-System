@@ -158,3 +158,31 @@
   color: var(--text-muted);
 }
 .attachments__progress progress { width: 100%; height: 10px; }
+
+/* Small screens: the file row stacks (icon + name on top, delete button below) and the picker fits the width. */
+@media (max-width: 520px) {
+  .attachments { padding: 12px; }
+
+  .attachments__list li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .attachments__delete {
+    grid-column: 1 / -1;
+    justify-self: end;
+    width: auto;
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+
+  .attachments__upload { justify-items: stretch; }
+  .attachments__upload input[type="file"] { width: 100%; }
+
+  .attachment-picker__list li { flex-wrap: wrap; }
+  .attachment-picker__list button { min-height: 40px; }
+}
+
+@media (max-width: 360px) {
+  .attachments__info a,
+  .attachments__download { font-size: 0.82rem; }
+}

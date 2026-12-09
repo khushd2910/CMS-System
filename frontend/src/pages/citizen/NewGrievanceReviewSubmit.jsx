@@ -9,7 +9,7 @@ import ReviewSection from "../../components/grievance/ReviewSection";
 import PendingFileItem from "../../components/grievance/PendingFileItem";
 import SubmissionSuccess from "../../components/grievance/SubmissionSuccess";
 import { useAuth } from "../../context/AuthContext";
-import { useGrievanceDraft } from "../../hooks/useGrievanceDraft";
+import { newSubmissionKey, useGrievanceDraft } from "../../hooks/useGrievanceDraft";
 import { useUnloadWarning } from "../../hooks/useUnloadWarning";
 import { attachmentService } from "../../services/attachmentService";
 import { citizenService } from "../../services/citizenService";
@@ -35,6 +35,8 @@ function describeError(error) {
   if (error.status === 400) return error.message;
   if (error.status === 403) return "Your account is not allowed to submit grievances.";
   if (error.status === 429) return "Too many requests. Please wait a little and try again.";
+  // The same submission key was already used for different details; submit() has just issued a fresh key.
+  if (error.status === 409 && error.serverCode === "SUBMISSION_CHANGED") return error.message;
   return "Something went wrong while submitting. Your information has been kept; please try again in a few minutes.";
 }
 
@@ -46,7 +48,7 @@ function describeError(error) {
 export default function NewGrievanceReviewSubmit() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { draft, clearDraft } = useGrievanceDraft(user?.id);
+  const { draft, saveStep, clearDraft } = useGrievanceDraft(user?.id);
 
   const [declared, setDeclared] = useState({ truth: false, review: false });
   const [confirming, setConfirming] = useState(false);
@@ -117,9 +119,25 @@ export default function NewGrievanceReviewSubmit() {
     setStage("Submitting your grievance…");
     let savedReference = ""; // filled once the backend has the grievance
     try {
+      // The submission key makes a RETRY safe: the server returns the grievance it already saved. That must only
+      // happen for the SAME details. If anything was edited since the last attempt (and that attempt may have been
+      // saved but not answered, for example after a timeout), a fresh key is used so the new details are not lost.
+      // The number of files is left out of the comparison: dropping a failed file must not start a second grievance.
+      const fingerprint = JSON.stringify({ ...payload, idempotencyKey: undefined, attachmentCount: undefined });
+      let idempotencyKey = payload.idempotencyKey;
+      if (draft.lastAttempt && draft.lastAttempt !== fingerprint) {
+        idempotencyKey = newSubmissionKey();
+        saveStep("submissionKey", idempotencyKey);
+      }
+      saveStep("lastAttempt", fingerprint);
       const { grievance } = await citizenService.createGrievance({
         ...payload,
+        idempotencyKey,
         declarations: { truth: true, review: true },
+      }).catch((error) => {
+        // Safety net: the server saw this key with different details. Use a new key for the next press of Submit.
+        if (error.status === 409 && error.serverCode === "SUBMISSION_CHANGED") saveStep("submissionKey", newSubmissionKey());
+        throw error;
       });
       // The grievance is saved. Files are uploaded one by one; if one fails we do NOT undo the grievance,
       // we keep the file so the success screen can offer to try it again.

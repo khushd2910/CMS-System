@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download, Printer } from "lucide-react";
 import Alert from "./ui/Alert";
 import Button from "./ui/Button";
+import ConfirmDialog from "./grievance/ConfirmDialog";
 import { citizenService } from "../services/citizenService";
 
 const TITLE_MIN = 5, TITLE_MAX = 120, DESC_MIN = 50, DESC_MAX = 2000;
@@ -23,6 +24,8 @@ export default function CitizenGrievanceActions({ grievance, onChanged }) {
   const description = descriptionDraft ?? grievance.description;
   const [requestType, setRequestType] = useState("information");
   const [rating, setRating] = useState(0);
+  // The "are you sure?" box for Withdraw (replaces the browser's window.confirm).
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
   const { status } = grievance;
   const withdrawn = Boolean(grievance.withdrawnAt);
@@ -132,8 +135,7 @@ export default function CitizenGrievanceActions({ grievance, onChanged }) {
       {panel === "withdraw" && (
         <form className="citizen-form" onSubmit={(e) => {
           e.preventDefault();
-          if (!window.confirm("Withdraw this grievance? This cannot be undone.")) return undefined;
-          return run(() => citizenService.withdrawGrievance(grievance._id, text.trim()), "Your grievance was withdrawn.");
+          setConfirmWithdraw(true); // the real withdrawal runs from the dialog's Confirm button
         }}>
           <p className="citizen-profile__hint">A withdrawn grievance is closed and cannot be reopened. Withdrawal is possible only before it is assigned to a department.</p>
           <label><span>Reason (optional)</span><textarea rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} /></label>
@@ -170,6 +172,19 @@ export default function CitizenGrievanceActions({ grievance, onChanged }) {
           <div className="citizen-form__actions"><Button type="submit" loading={busy} loadingText="Sending…">Submit feedback</Button></div>
         </form>
       )}
+
+      <ConfirmDialog
+        open={confirmWithdraw}
+        title="Withdraw this grievance?"
+        message="A withdrawn grievance is closed and cannot be reopened. This cannot be undone."
+        confirmLabel="Yes, withdraw"
+        cancelLabel="Keep grievance"
+        onCancel={() => setConfirmWithdraw(false)}
+        onConfirm={() => {
+          setConfirmWithdraw(false);
+          run(() => citizenService.withdrawGrievance(grievance._id, text.trim()), "Your grievance was withdrawn.");
+        }}
+      />
     </section>
   );
 }

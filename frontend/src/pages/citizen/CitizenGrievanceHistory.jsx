@@ -7,7 +7,7 @@ import { citizenService } from "../../services/citizenService";
 import { formatDate } from "../../utils/dateTime";
 import { displayStatus } from "../../utils/grievanceRules";
 
-const STATUSES = ["", "submitted", "under_review", "assigned", "in_progress", "resolved", "rejected", "closed"];
+const STATUSES = ["", "submitted", "under_review", "assigned", "in_progress", "resolved", "rejected", "closed", "withdrawn"];
 const statusClass = (status) => `citizen-status citizen-status--${String(status || "").replaceAll("_", "-")}`;
 const statusLabel = (status) => String(status || "").replaceAll("_", " ");
 
@@ -91,19 +91,19 @@ export default function CitizenGrievanceHistory() {
         ) : errorMessage ? null : grievances.length ? (
           <>
             <div className="citizen-table-wrap citizen-history-table-wrap">
-              <table className="citizen-table">
+              <table className="citizen-table citizen-table--stack">
                 <thead>
                   <tr><th>Reference</th><th>Grievance</th><th>Department</th><th>Filed</th><th>Last updated</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   {grievances.map((grievance) => (
                     <tr key={grievance._id}>
-                      <td><Link to={`/citizen/grievances/${grievance._id}`}>{grievance.referenceNumber}</Link></td>
-                      <td>{grievance.title}</td>
-                      <td>{grievance.departmentId?.name || "Awaiting assignment"}</td>
-                      <td>{formatDate(grievance.createdAt)}</td>
-                      <td>{formatDate(grievance.updatedAt)}</td>
-                      <td><span className={statusClass(displayStatus(grievance))}>{statusLabel(displayStatus(grievance))}</span></td>
+                      <td data-label="Reference"><Link to={`/citizen/grievances/${grievance._id}`}>{grievance.referenceNumber}</Link></td>
+                      <td data-label="Grievance">{grievance.title}</td>
+                      <td data-label="Department">{grievance.departmentId?.name || "Awaiting assignment"}</td>
+                      <td data-label="Filed">{formatDate(grievance.createdAt)}</td>
+                      <td data-label="Last updated">{formatDate(grievance.updatedAt)}</td>
+                      <td data-label="Status"><span className={statusClass(displayStatus(grievance))}>{statusLabel(displayStatus(grievance))}</span></td>
                     </tr>
                   ))}
                 </tbody>

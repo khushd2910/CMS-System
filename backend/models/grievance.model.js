@@ -97,6 +97,9 @@ const grievanceSchema = new mongoose.Schema(
         expectedAttachmentCount: { type: Number, min: 0, max: 5, default: 0 },
         // Stable client-generated key used to make retries safe.
         idempotencyKey: { type: String, trim: true, select: false },
+        // Fingerprint of the details sent with that key, so a retry with DIFFERENT details is refused instead of
+        // silently returning the first grievance (see createGrievance).
+        idempotencyHash: { type: String, select: false },
         citizenId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
@@ -146,6 +149,8 @@ grievanceSchema.index({ citizenId: 1, createdAt: -1 });
 grievanceSchema.index({ departmentId: 1, status: 1 });
 // Admin dashboard: open / overdue counts and lists filter on status and sort by age.
 grievanceSchema.index({ status: 1, createdAt: 1 });
+// Admin list filtered by category (a manager's list is already narrowed by departmentId above), newest first.
+grievanceSchema.index({ category: 1, createdAt: -1 });
 // A sparse compound index would still index documents because citizenId is always present. Use a partial index so
 // legacy/admin submissions without an idempotency key remain valid while keyed wizard submissions are unique.
 grievanceSchema.index(

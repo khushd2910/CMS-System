@@ -68,10 +68,24 @@ setInterval(() => {
     for (const [key, bucket] of buckets) if (bucket.expiresAt <= now) buckets.delete(key);
 }, 60 * 1000).unref();
 
+const readLimit = (name, fallback) => {
+    const value = Number.parseInt(process.env[name] ?? "", 10);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+};
+
 const requestKey = (prefix) => (req) => `${prefix}:${req.user?._id || req.ip || req.socket?.remoteAddress || "unknown"}`;
 
 module.exports = {
-    globalApiLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 300, key: requestKey("global-api") }),
+    // Coarse flood guard that runs BEFORE sign-in is checked, so it can only key on the IP address. Shared addresses
+    // (college or office networks, mobile-carrier NAT) put many people behind one IP, so the ceiling is generous; the
+    // sensitive routes (login, registration, uploads, password and email changes) have their own tighter limits, and
+    // signed-in people are limited per account by userApiLimiter below. API_IP_RATE_LIMIT_MAX changes the number.
+    globalApiLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: readLimit("API_IP_RATE_LIMIT_MAX", 1000), key: requestKey("global-api") }),
+    // Per signed-in account (called from authenticate once the token is verified), so one person's activity never
+    // uses up the allowance of someone else on the same network. API_USER_RATE_LIMIT_MAX changes the number.
+    userApiLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: readLimit("API_USER_RATE_LIMIT_MAX", 600), key: requestKey("user-api") }),
+    // Deleting an account asks for the password, so wrong guesses must be limited (per account, counts every attempt).
+    accountDeleteLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 5, key: requestKey("account-delete") }),
     grievanceCreateLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("grievance-create") }),
     // CSV exports of the audit trail are bulk reads: a few per quarter hour is plenty for a person.
     auditExportLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("audit-export") }),

@@ -6,7 +6,8 @@ const assert = require("node:assert/strict");
 const models = require("../models");
 const { STATUSES } = require("../utils/grievance-rules");
 
-const chain = (rows) => { const q = { populate: () => q, sort: () => q, limit: () => Promise.resolve(rows) }; return q; };
+// The controller chains select/populate/sort/limit and finishes with lean(), which is what returns the rows.
+const chain = (rows) => { const q = { select: () => q, populate: () => q, sort: () => q, limit: () => q, lean: () => Promise.resolve(rows) }; return q; };
 const { getCitizenDashboard } = require("../controller/grievance.controller");
 
 const run = async (counts) => {

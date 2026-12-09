@@ -6,6 +6,7 @@ import Alert from "../components/ui/Alert";
 import { useAuth } from "../context/AuthContext";
 import { homePathForRole } from "../config/auth.config";
 import { authService } from "../services/authService";
+import { EMAIL_CHANGE_CHANNEL } from "../config/auth.config";
 
 // The page the link in the "Confirm your new email address" email opens.
 // POST /api/auth/verify-email-change/:token (the link works once, for 60 minutes).
@@ -22,6 +23,13 @@ export default function VerifyEmailChange() {
       .verifyEmailChange(token)
       .then(() => {
         setState({ phase: "done", message: "" });
+        // Tell the grievance form open in another tab of this browser, so it continues at once instead of waiting
+        // for its next check. (Harmless if no other tab is listening or the browser has no BroadcastChannel.)
+        try {
+          const channel = new BroadcastChannel(EMAIL_CHANGE_CHANNEL);
+          channel.postMessage("verified");
+          channel.close();
+        } catch { /* not supported: the form's slow check will notice instead */ }
         // If this browser is signed in, update the name/email shown around the portal.
         if (status === "authenticated") refreshUser().catch(() => {});
       })
@@ -48,8 +56,12 @@ export default function VerifyEmailChange() {
           <>
             <p className="gw-verified" role="status"><CircleCheck size={20} aria-hidden="true" /> Your email address has been verified and updated.</p>
             <p>
-              If your grievance form is still open in another tab, it will continue automatically. You can also{" "}
-              <Link className="link" to={continuePath}>{status === "authenticated" ? "go to your dashboard" : "sign in again"}</Link>.
+              For your security you have been signed out on every device. Please sign in again with your new email address.
+              If you were filling in a grievance, the answers you typed are still saved and you will continue from where you
+              stopped (files you picked need to be added again).
+            </p>
+            <p>
+              <Link className="link" to={continuePath}>{status === "authenticated" ? "go to your dashboard" : "Sign in again"}</Link>
             </p>
           </>
         )}

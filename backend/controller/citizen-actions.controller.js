@@ -9,7 +9,8 @@
 // None of these invents a status: withdrawing uses the existing final status "closed" (withdrawnAt marks it),
 // reopening uses the existing resolved -> in_progress move, and requests only add a history entry + notifications.
 const bcrypt = require("../utils/bcrypt");
-const { Grievance, StatusHistory, User, Notification, Department } = require("../models");
+const { Grievance, StatusHistory, User, Notification, Department, Attachment } = require("../models");
+const cloudinary = require("../config/cloudinary");
 const { recordAudit } = require("../utils/audit");
 const { statusLabel } = require("../utils/status-label");
 const { LIMITS } = require("../utils/grievance-input");
@@ -22,6 +23,22 @@ const WITHDRAWABLE = ["submitted", "under_review"];
 const REOPEN_REASON_MIN = 10;
 const REQUEST_MIN = 10;
 const REQUEST_MAX = 1000;
+const WITHDRAW_REASON_MAX = 500; // same limit as the box on the page
+// "Send a message / ask for a review" goes to the staff as a notification, so it is limited: at most MAX per grievance
+// per window, and the exact same text is not accepted twice in a row. Counted from the history, so a restart or a
+// second server instance does not reset it.
+const REQUEST_LIMITS = { max: 5, windowMs: 60 * 60 * 1000 };
+const REQUEST_ACTIONS = ["information_requested", "review_requested"];
+
+// A notification is a courtesy: once the citizen's change is saved it must never turn the answer into an error
+// (the citizen would retry something that already happened). Failures are logged instead.
+const bestEffort = async (work, what) => {
+    try {
+        await work();
+    } catch (error) {
+        console.error(`[notify] ${what} failed: ${error.message}`);
+    }
+};
 
 // Loads a grievance that belongs to the signed-in citizen, or answers 404/403 itself.
 const loadOwn = async (req, res) => {
@@ -122,6 +139,9 @@ const withdrawGrievance = async (req, res, next) => {
             return res.status(409).json({ message: "A grievance can only be withdrawn before it is assigned to a department." });
         }
         const reason = text(req.body?.reason);
+        if (reason.length > WITHDRAW_REASON_MAX) {
+            return res.status(400).json({ message: `Use ${WITHDRAW_REASON_MAX} characters or fewer for the reason.` });
+        }
         const oldStatus = grievance.status;
         const updated = await Grievance.findOneAndUpdate(
             { _id: grievance._id, citizenId: req.user._id, status: oldStatus },
@@ -133,7 +153,11 @@ const withdrawGrievance = async (req, res, next) => {
             grievanceId: updated._id, oldStatus, newStatus: "closed", changedBy: req.user._id,
             action: "withdrawn", remarks: reason || undefined, details: "Withdrawn by the citizen",
         });
-        await Notification.create({ userId: req.user._id, grievanceId: updated._id, message: `You withdrew grievance ${updated.referenceNumber}.` });
+        // A grievance already sitting with a department's manager: tell them it is no longer theirs to work on.
+        // (One that has no department yet is not sent to every administrator, that would only be noise.)
+        if (updated.departmentId) {
+            await bestEffort(() => notifyStaff(updated, `The citizen withdrew grievance ${updated.referenceNumber}. No further action is needed.`), `withdraw notice for ${updated.referenceNumber}`);
+        }
         await recordAudit(req, { event: "grievance_withdrawn", targetType: "Grievance", targetId: updated._id, details: updated.referenceNumber });
         return res.json({ grievance: updated });
     } catch (error) {
@@ -183,8 +207,7 @@ const reopenGrievance = async (req, res, next) => {
             grievanceId: updated._id, oldStatus, newStatus: "in_progress", changedBy: req.user._id,
             action: "reopened", remarks: reason, details: `Reopened by the citizen (${updated.reopenCount} of ${REOPEN_LIMITS.maxReopens})`,
         });
-        await Notification.create({ userId: req.user._id, grievanceId: updated._id, message: `Grievance ${updated.referenceNumber} was reopened and is in progress again.` });
-        await notifyStaff(updated, `The citizen reopened grievance ${updated.referenceNumber}: it moved from ${statusLabel(oldStatus)} to in progress.`);
+        await bestEffort(() => notifyStaff(updated, `The citizen reopened grievance ${updated.referenceNumber}: it moved from ${statusLabel(oldStatus)} to in progress.`), `reopen notice for ${updated.referenceNumber}`);
         await recordAudit(req, { event: "grievance_reopened_by_citizen", targetType: "Grievance", targetId: updated._id, details: updated.referenceNumber });
         return res.json({ grievance: updated });
     } catch (error) {
@@ -250,11 +273,32 @@ const sendRequest = async (req, res, next) => {
         if (message.length < REQUEST_MIN || message.length > REQUEST_MAX) {
             return res.status(400).json({ message: `Write ${REQUEST_MIN}-${REQUEST_MAX} characters.` });
         }
+
+        // Not a flood and not the same message twice: look at what this citizen already sent on this grievance lately.
+        const now = Date.now();
+        const recent = await StatusHistory.find({
+            grievanceId: grievance._id,
+            changedBy: req.user._id,
+            action: { $in: REQUEST_ACTIONS },
+            createdAt: { $gt: new Date(now - REQUEST_LIMITS.windowMs) },
+        }).sort({ createdAt: 1 }).select("createdAt remarks").lean();
+        if (recent.some((entry) => entry.remarks === message)) {
+            return res.status(409).json({ message: "You already sent this exact message. The staff have it; please wait for their reply.", code: "REQUEST_DUPLICATE" });
+        }
+        if (recent.length >= REQUEST_LIMITS.max) {
+            const retryAfterSeconds = Math.max(1, Math.ceil((new Date(recent[0].createdAt).getTime() + REQUEST_LIMITS.windowMs - now) / 1000));
+            res.set("Retry-After", String(retryAfterSeconds));
+            return res.status(429).json({
+                message: `You have sent ${REQUEST_LIMITS.max} messages on this grievance in the last hour. Please wait before sending another.`,
+                code: "REQUEST_RATE_LIMITED",
+                retryAfterSeconds,
+            });
+        }
+
         const action = type === "information" ? "information_requested" : "review_requested";
         const label = type === "information" ? "Citizen message / request for information" : "Citizen requested a review of this case";
         await log(grievance, req, action, null, message, label);
-        await notifyStaff(grievance, `${label} on ${grievance.referenceNumber}.`);
-        await Notification.create({ userId: req.user._id, grievanceId: grievance._id, message: `Your request on ${grievance.referenceNumber} was sent to the staff.` });
+        await bestEffort(() => notifyStaff(grievance, `${label} on ${grievance.referenceNumber}.`), `request notice for ${grievance.referenceNumber}`);
         return res.status(201).json({ message: "Your request was sent." });
     } catch (error) {
         return next(error);
@@ -340,12 +384,24 @@ const downloadReceipt = async (req, res, next) => {
 
 // Delete = anonymise. Grievances are official records and stay (the retention period is for the organisation to
 // decide), but the person's login, name, address, contact data and notifications are removed.
+// OPTIONAL (off unless DELETE_ATTACHMENTS_ON_ACCOUNT_DELETE=true): also remove the files THIS citizen uploaded, from
+// Cloudinary and the database. Off by default because it removes evidence from grievance records, which is a retention
+// decision for the organisation. Staff uploads are never touched. Safe to repeat: a file already gone is skipped.
+const removeCitizenUploads = async (userId) => {
+    const uploads = await Attachment.find({ uploadedBy: userId }).select("publicId resourceType").lean();
+    for (const upload of uploads) {
+        await cloudinary.uploader.destroy(upload.publicId, { resource_type: upload.resourceType || "image", type: "authenticated" });
+        await Attachment.deleteOne({ _id: upload._id });
+    }
+};
+
 const deleteAccount = async (req, res, next) => {
     try {
         const password = typeof req.body?.password === "string" ? req.body.password : "";
         if (!password) return res.status(400).json({ message: "Enter your password to delete your account." });
         if (req.body?.confirm !== "DELETE") return res.status(400).json({ message: "Type DELETE to confirm." });
-        const user = await User.findOne({ _id: req.user._id, role: "citizen" }).select("+password");
+        const user = await User.findOne({ _id: req.user._id, role: "citizen" })
+            .select("+password +pendingEmail +emailChangeTokenHash +emailChangeExpires +passwordResetTokenHash +passwordResetExpires +emailVerificationTokenHash +emailVerificationExpires");
         if (!user) return res.status(404).json({ message: "Citizen account not found." });
         if (!(await bcrypt.compare(password, user.password))) {
             return res.status(400).json({ message: "Password is incorrect.", code: "INVALID_PASSWORD" });
@@ -354,19 +410,36 @@ const deleteAccount = async (req, res, next) => {
         if (open > 0) {
             return res.status(409).json({ message: `You still have ${open} open grievance(s). Withdraw them or wait until they are resolved before deleting your account.` });
         }
-        await recordAudit(req, { event: "citizen_account_deleted", user, details: "Citizen deleted their account (anonymised)." });
-        await Grievance.updateMany({ citizenId: user._id }, { $set: { "citizenSnapshot.name": "Deleted citizen", "citizenSnapshot.email": `deleted-${user._id}@deleted.invalid`, "citizenSnapshot.address": "" } });
+
+        // The steps are ordered so that a failure part-way can simply be tried again by the citizen: everything that
+        // depends on the account is cleaned first (each step is safe to repeat), and the account itself is changed LAST
+        // in one save. Until that final save the citizen can still sign in and retry; after it nothing is left half-done.
+        // (A database transaction would need a replica-set MongoDB, which local setups do not have.)
+        const anonymisedEmail = `deleted-${user._id}@deleted.invalid`;
+        if (process.env.DELETE_ATTACHMENTS_ON_ACCOUNT_DELETE === "true") await removeCitizenUploads(user._id);
+        await Grievance.updateMany({ citizenId: user._id }, { $set: { "citizenSnapshot.name": "Deleted citizen", "citizenSnapshot.email": anonymisedEmail, "citizenSnapshot.address": "" } });
         await Notification.deleteMany({ userId: user._id });
+
         user.name = "Deleted citizen";
-        user.email = `deleted-${user._id}@deleted.invalid`;
+        user.email = anonymisedEmail;
         user.password = await bcrypt.hash(require("crypto").randomBytes(32).toString("hex"), 12);
         user.isActive = false;
         user.contactNumber = undefined;
         user.dateOfBirth = undefined;
         user.gender = undefined;
         user.address = undefined;
+        // Pending e-mail change and one-time link data also hold personal data (a second e-mail address, token hashes).
+        user.pendingEmail = undefined;
+        user.emailChangeTokenHash = undefined;
+        user.emailChangeExpires = undefined;
+        user.passwordResetTokenHash = undefined;
+        user.passwordResetExpires = undefined;
+        user.emailVerificationTokenHash = undefined;
+        user.emailVerificationExpires = undefined;
         user.tokenVersion = (user.tokenVersion || 0) + 1;
         await user.save();
+        // Written only now that the deletion really happened (before, a failure could leave a "deleted" log entry).
+        await recordAudit(req, { event: "citizen_account_deleted", user, details: "Citizen deleted their account (anonymised)." });
         return res.json({ message: "Your account has been deleted." });
     } catch (error) {
         return next(error);

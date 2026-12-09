@@ -70,6 +70,8 @@ const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 const OVERDUE_DAYS = 7;
 const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
+// Reference numbers look like GRV-20260101-ABC123; text that starts like one is searched as a reference prefix.
+const REFERENCE_PREFIX_PATTERN = /^GRV-[A-Za-z0-9-]*$/i;
 
 // Only the admin screen needs the citizen's phone number and saved address; everyone else keeps name + email.
 const CITIZEN_FIELDS_FOR_ADMIN = "name email contactNumber address";
@@ -120,6 +122,14 @@ const createGrievance = async (req, res, next) => {
         ) {
             return res.status(400).json({ message: "Selected department is not active or does not exist." });
         }
+        // What this submission contains, as a fingerprint stored beside the idempotency key. A retry of the SAME
+        // submission matches it; a retry carrying different details under the same key does not (answered below).
+        // The number of files is left out: it can legitimately differ on a retry (the citizen dropped a file that
+        // failed to upload), and the same grievance must still be returned then.
+        const { expectedAttachmentCount: ignoredFileCount, ...fingerprintValues } = values;
+        const submissionHash = values.idempotencyKey
+            ? crypto.createHash("sha256").update(JSON.stringify(fingerprintValues)).digest("hex")
+            : undefined;
         const address = req.user.address || {};
         const profileAddress = [
             address.line,
@@ -144,6 +154,7 @@ const createGrievance = async (req, res, next) => {
             try {
                 grievance = await Grievance.create({
                     ...values, // title, description, category, location, requestedDepartmentId (+ priority for admins)
+                    idempotencyHash: submissionHash,
                     referenceNumber: makeReferenceNumber(),
                     citizenId: req.user._id,
                 });
@@ -156,10 +167,19 @@ const createGrievance = async (req, res, next) => {
                     // A second copy of the same submission (double click, retry, two tabs) gets the first one's answer.
                     // The first request may still be writing, so look a few times before giving up.
                     for (let look = 0; look < 5 && !grievance; look += 1) {
-                        grievance = await Grievance.findOne({ citizenId: req.user._id, idempotencyKey: values.idempotencyKey });
+                        grievance = await Grievance.findOne({ citizenId: req.user._id, idempotencyKey: values.idempotencyKey }).select("+idempotencyHash");
                         if (!grievance) await new Promise((resolve) => setTimeout(resolve, 100));
                     }
                     if (grievance) {
+                        // Same key but different details (the form was edited after an earlier attempt): do not hand back
+                        // the old grievance as if it held the new text. Older grievances without a fingerprint pass.
+                        if (grievance.idempotencyHash && grievance.idempotencyHash !== submissionHash) {
+                            return res.status(409).json({
+                                message: "Your details changed since your earlier attempt. Please press Submit again to file the updated grievance.",
+                                code: "SUBMISSION_CHANGED",
+                            });
+                        }
+                        grievance.idempotencyHash = undefined; // internal; not part of the reply
                         await ensureCreatedHistory(grievance, req.user._id);
                         return res.status(200).json({ grievance, duplicate: true });
                     }
@@ -240,10 +260,17 @@ const buildGrievanceListFilter = async (req) => {
 
     const narrowing = {};
     if (req.query.status) {
-        if (!STATUSES.includes(req.query.status)) {
+        if (req.user.role === "citizen" && req.query.status === "withdrawn") {
+            narrowing.status = "closed";
+            narrowing.withdrawnAt = { $ne: null };
+        } else if (req.user.role === "citizen" && req.query.status === "closed") {
+            narrowing.status = "closed";
+            narrowing.withdrawnAt = null;
+        } else if (!STATUSES.includes(req.query.status)) {
             return { errorStatus: 400, errorMessage: "Invalid grievance status filter." };
+        } else {
+            narrowing.status = req.query.status;
         }
-        narrowing.status = req.query.status;
     }
     if (req.query.priority) {
         if (!PRIORITIES.includes(req.query.priority)) {
@@ -285,29 +312,42 @@ const buildGrievanceListFilter = async (req) => {
     if (typeof req.query.search === "string" && req.query.search.trim()) {
         const trimmedSearch = req.query.search.trim();
         const escapedSearch = trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const orClauses = [
-            { referenceNumber: { $regex: escapedSearch, $options: "i" } },
-            { title: { $regex: escapedSearch, $options: "i" } },
-            { description: { $regex: escapedSearch, $options: "i" } },
-        ];
-        // Staff may search by citizen name/email. A citizen is already scoped to their own grievances, so scanning
-        // the whole users collection for them would be wasted work.
-        if (req.user.role !== "citizen" && typeof User.find === "function") {
-            const matchingCitizens = await User.find({
-                role: "citizen",
-                $or: [
-                    { name: { $regex: escapedSearch, $options: "i" } },
-                    { email: { $regex: escapedSearch, $options: "i" } },
-                ],
-            })
-                .select("_id")
-                .limit(500)
-                .lean();
-            if (matchingCitizens.length > 0) {
-                orClauses.push({ citizenId: { $in: matchingCitizens.map((c) => c._id) } });
+        if (REFERENCE_PREFIX_PATTERN.test(trimmedSearch)) {
+            // Looks like a reference number ("GRV-2026..."): an anchored, case-sensitive prefix match can use the
+            // referenceNumber index, so this stays fast however many grievances exist. (References are stored in
+            // capitals.) Title and description are not searched for this kind of input.
+            narrowing.referenceNumber = narrowing.referenceNumber || { $regex: `^${escapedSearch.toUpperCase()}` };
+        } else {
+            // Free text: a "contains, ignore case" match on title and description cannot use an index, so MongoDB
+            // reads the documents that are left after the access scope and the other filters above. Those filters
+            // (a citizen's own grievances, a manager's department, status, dates) are what keep this affordable.
+            const orClauses = [
+                // Still matches a piece from the middle or end of a reference (for example just "ABC123").
+                { referenceNumber: { $regex: escapedSearch, $options: "i" } },
+                { title: { $regex: escapedSearch, $options: "i" } },
+                { description: { $regex: escapedSearch, $options: "i" } },
+            ];
+            // Staff may also search by citizen name or e-mail. A citizen is already scoped to their own grievances,
+            // so looking through the users collection for them would be wasted work. Very short text would match
+            // far too many people, so it is not used for the citizen lookup.
+            if (req.user.role !== "citizen" && trimmedSearch.length >= 3 && typeof User.find === "function") {
+                const matchingCitizens = await User.find({
+                    role: "citizen",
+                    $or: [
+                        { name: { $regex: escapedSearch, $options: "i" } },
+                        // E-mails are stored in lower case, so a case-sensitive anchored prefix can use the email index.
+                        { email: { $regex: `^${escapedSearch.toLowerCase()}` } },
+                    ],
+                })
+                    .select("_id")
+                    .limit(200)
+                    .lean();
+                if (matchingCitizens.length > 0) {
+                    orClauses.push({ citizenId: { $in: matchingCitizens.map((c) => c._id) } });
+                }
             }
+            narrowing.$and = [{ $or: orClauses }];
         }
-        narrowing.$and = [{ $or: orClauses }];
     }
 
     // The scope is applied LAST so that nothing in the query string can replace or widen it.
@@ -326,10 +366,13 @@ const listGrievances = async (req, res, next) => {
         }
 
         const total = await Grievance.countDocuments(result.filter);
+        // .lean(): plain objects straight from MongoDB (no Mongoose document wrappers), which is faster and lighter
+        // for a read-only list. The JSON sent to the browser is the same.
         const grievances = await withRelations(Grievance.find(result.filter))
             .sort({ createdAt: -1 })
             .skip(pagination.skip)
-            .limit(pagination.limit);
+            .limit(pagination.limit)
+            .lean();
         return res.json({
             grievances,
             pagination: paginationMeta(pagination, total),
@@ -405,14 +448,18 @@ const getCitizenDashboard = async (req, res, next) => {
                 { $match: { citizenId } },
                 { $group: { _id: { $cond: [{ $ifNull: ["$withdrawnAt", false] }, "withdrawn", "$status"] }, count: { $sum: 1 } } },
             ]),
+            // Only the fields the dashboard table shows, as plain objects.
             Grievance.find({ citizenId })
+                .select("referenceNumber title status departmentId withdrawnAt createdAt updatedAt")
                 .populate("departmentId", "name")
                 .sort({ createdAt: -1 })
-                .limit(3),
+                .limit(3)
+                .lean(),
             Notification.find({ userId: citizenId })
                 .populate("grievanceId", "referenceNumber title status")
                 .sort({ createdAt: -1 })
-                .limit(3),
+                .limit(3)
+                .lean(),
             Notification.countDocuments({ userId: citizenId, readAt: null }),
         ]);
         const counts = Object.fromEntries(statusCounts.map(({ _id, count }) => [_id, count]));
@@ -428,7 +475,8 @@ const getCitizenDashboard = async (req, res, next) => {
         return res.json({
             stats: { total, pending, inProgress, resolved, rejected, withdrawn },
             recentGrievances,
-            recentNotifications,
+            // lean() skips the model's toJSON, which is what adds isRead, so add it here.
+            recentNotifications: recentNotifications.map((item) => ({ ...item, isRead: Boolean(item.readAt) })),
             unreadCount,
         });
     } catch (error) {

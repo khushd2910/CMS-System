@@ -24,7 +24,7 @@ function read(userId) {
   }
 }
 
-function newSubmissionKey() {
+export function newSubmissionKey() {
   return globalThis.crypto?.randomUUID?.() || `submission-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 

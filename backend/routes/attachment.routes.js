@@ -1,6 +1,7 @@
 const express = require("express");
 const { authenticate } = require("../middleware/auth");
 const { attachmentUploadLimiter } = require("../middleware/rate-limit");
+const { uploadConcurrencyGate } = require("../middleware/upload-gate");
 const {
     listAttachments,
     uploadAttachment,
@@ -19,6 +20,7 @@ router.post(
     authenticate,
     authorizeAttachmentUpload,
     attachmentUploadLimiter,
+    uploadConcurrencyGate,
     upload.single("file"),
     uploadAttachment
 );

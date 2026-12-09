@@ -34,7 +34,7 @@ const CitizenNotifications = lazy(() => import("./pages/citizen/CitizenNotificat
 const CitizenProfile = lazy(() => import("./pages/citizen/CitizenProfile"));
 const CitizenTrackGrievance = lazy(() => import("./pages/citizen/CitizenTrackGrievance"));
 const PublicTrack = lazy(() => import("./pages/public/PublicTrack"));
-const ComingSoon = lazy(() => import("./pages/ComingSoon"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 const AboutUs = lazy(() => import("./pages/public/AboutUs"));
 const Services = lazy(() => import("./pages/public/Services"));
 const Policies = lazy(() => import("./pages/public/Policies"));
@@ -180,7 +180,7 @@ export default function App() {
       <Route path="/policies" element={<Policies />} />
       <Route path="/contact" element={<ContactUs />} />
       <Route path="/announcements" element={<PublicAnnouncements />} />
-      <Route path="*" element={<ComingSoon title="Page Not Found" />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
     </Suspense>
   );
