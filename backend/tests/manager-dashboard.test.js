@@ -58,16 +58,14 @@ const fakes = {
                 if (filter.createdAt) return 1;
                 return 0;
             },
+            distinct: async () => ["g1"],
             find: (filter) => {
                 capturedListFilter = filter;
                 return fakeQuery([]);
             },
         },
         StatusHistory: {
-            aggregate: async (pipeline) => {
-                capturedAggregates.push(pipeline);
-                return fakeRecentActivity;
-            },
+            find: () => fakeQuery(fakeRecentActivity),
         },
         Department: {
             findById: (id) => {
@@ -203,6 +201,22 @@ const manager = { _id: "m1", role: "manager", departmentId: waterId };
         assert.deepEqual(r.filter.status.$in, ["submitted", "under_review", "assigned", "in_progress"]);
     });
 
+    await check("listGrievances accepts a status group, rejects bad ones, and open=true limits to open cases", async () => {
+        const group = await runList(manager, { status: "resolved,closed" });
+        assert.equal(group.status, 200);
+        assert.deepEqual(group.filter.status.$in, ["resolved", "closed"]);
+        assert.equal(group.filter.departmentId, waterId);
+
+        const single = await runList(manager, { status: "resolved" });
+        assert.equal(single.filter.status, "resolved");
+
+        const bad = await runList(manager, { status: "resolved,nonsense" });
+        assert.equal(bad.status, 400);
+
+        const open = await runList(manager, { priority: "urgent", open: "true" });
+        assert.deepEqual(open.filter.status.$in, ["submitted", "under_review", "assigned", "in_progress"]);
+    });
+
     await check("listGrievances date range validates bounds and keeps manager departmentId scope", async () => {
         const bad = await runList(manager, { fromDate: "not-a-date" });
         assert.equal(bad.status, 400);
@@ -262,6 +276,21 @@ const manager = { _id: "m1", role: "manager", departmentId: waterId };
         assert.equal(okRes.body.statusDistribution.under_review, 2);
         assert.equal(capturedAggregates[0][0].$match.departmentId, waterId);
         assert.ok(capturedAggregates[0][0].$match.createdAt.$gte instanceof Date);
+
+        // "Resolved per month" follows resolvedAt (not createdAt), and is still limited to this department.
+        const resolvedByMonth = capturedAggregates.find((p) => p[1]?.$group?._id?.$dateToString?.date === "$resolvedAt");
+        assert.ok(resolvedByMonth, "resolved-per-month pipeline not found");
+        assert.equal(resolvedByMonth[0].$match.departmentId, waterId);
+        assert.equal(resolvedByMonth[0].$match.createdAt, undefined);
+        assert.ok(resolvedByMonth[0].$match.resolvedAt.$gte instanceof Date);
+        assert.ok(resolvedByMonth[0].$match.resolvedAt.$lte instanceof Date);
+
+        // With no dates chosen it still needs a resolvedAt value.
+        resetCaptures();
+        const allRes = { status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, code: 200 };
+        await getManagerReports({ user: manager, query: {} }, allRes, () => {});
+        const allResolved = capturedAggregates.find((p) => p[1]?.$group?._id?.$dateToString?.date === "$resolvedAt");
+        assert.deepEqual(allResolved[0].$match.resolvedAt, { $ne: null });
     });
 
     console.log(`\n${passed} checks passed`);

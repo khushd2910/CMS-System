@@ -104,7 +104,8 @@ export async function request(path, { method = "GET", body, auth = false, signal
   return data;
 }
 
-export async function requestBlob(path, { auth = true, signal, notifyOnExpiry = true, timeoutMs = TIMEOUT_MS } = {}) {
+// withHeaders: true returns { blob, headers } instead of just the blob (the export screens read the row-count headers).
+export async function requestBlob(path, { auth = true, signal, notifyOnExpiry = true, timeoutMs = TIMEOUT_MS, withHeaders = false } = {}) {
   const headers = { Accept: "application/octet-stream" };
   const sentToken = auth ? tokenStorage.get() : null;
   if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
@@ -145,5 +146,6 @@ export async function requestBlob(path, { auth = true, signal, notifyOnExpiry = 
       serverData: data,
     });
   }
-  return response.blob();
+  const blob = await response.blob();
+  return withHeaders ? { blob, headers: response.headers } : blob;
 }

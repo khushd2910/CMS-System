@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Building2, Mail, MapPin, Phone, UserRound } from "lucide-react";
+import { ArrowLeft, Building2, Mail, UserRound } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import AttachmentsPanel from "../../components/AttachmentsPanel";
 import Alert from "../../components/ui/Alert";
@@ -29,21 +29,6 @@ function formatIncidentDate(value) {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString(undefined, {
     dateStyle: "medium",
   });
-}
-
-function profileAddress(address) {
-  if (!address || typeof address !== "object") return "";
-  return [
-    address.line,
-    address.landmark,
-    address.villageOrWard,
-    address.cityOrTaluka,
-    address.district,
-    address.state,
-    address.pinCode,
-  ]
-    .filter(hasText)
-    .join(", ");
 }
 
 function DetailField({ label, value }) {
@@ -90,23 +75,40 @@ export default function ManagerGrievanceDetail() {
   const [busy, setBusy] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
-  const [remarks, setRemarks] = useState("");
+  const [remarks, setRemarks] = useState(""); // for status changes only
   const [priority, setPriority] = useState("");
+  const [priorityRemarks, setPriorityRemarks] = useState(""); // its own box, so a status note is never sent with a priority change
   const [pendingConfirm, setPendingConfirm] = useState(null);
 
+  const requestRef = useRef(0); // only the newest request may change the screen
   const loadDetail = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     try {
       const data = await managerService.grievance(id);
+      if (requestId !== requestRef.current) return;
       setResult(data);
       setPriority(data?.grievance?.priority || "medium");
       setErrorMessage("");
     } catch (error) {
+      if (requestId !== requestRef.current) return;
       setErrorMessage(error.message || "Could not load grievance details.");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [id]);
+
+  // Another person changed this grievance first (server answers 409): show the message, then reload the page data
+  // so the buttons and values match what is now stored.
+  async function handleConflict(error, fallbackMessage) {
+    const message = error.message || fallbackMessage;
+    if (error.status === 409) {
+      await loadDetail();
+      setErrorMessage(message);
+      return;
+    }
+    setErrorMessage(message);
+  }
 
   useEffect(() => {
     loadDetail();
@@ -131,7 +133,7 @@ export default function ManagerGrievanceDetail() {
       setNotice(`Status updated to ${statusLabel(nextStatus)}.`);
       await loadDetail();
     } catch (error) {
-      setErrorMessage(error.message || "Could not update grievance status.");
+      await handleConflict(error, "Could not update grievance status.");
     } finally {
       setBusy("");
       setPendingConfirm(null);
@@ -163,13 +165,13 @@ export default function ManagerGrievanceDetail() {
     try {
       await managerService.updateGrievancePriority(id, {
         priority,
-        ...(remarks.trim() ? { remarks: remarks.trim() } : {}),
+        ...(priorityRemarks.trim() ? { remarks: priorityRemarks.trim() } : {}),
       });
-      setRemarks("");
+      setPriorityRemarks("");
       setNotice(`Priority updated to ${priorityLabel(priority)}.`);
       await loadDetail();
     } catch (error) {
-      setErrorMessage(error.message || "Could not update priority.");
+      await handleConflict(error, "Could not update priority.");
     } finally {
       setBusy("");
     }
@@ -184,8 +186,6 @@ export default function ManagerGrievanceDetail() {
 
   const citizenName = grievance?.citizenId?.name || grievance?.citizenSnapshot?.name;
   const citizenEmail = grievance?.citizenId?.email || grievance?.citizenSnapshot?.email;
-  const citizenPhone = grievance?.citizenId?.contactNumber;
-  const citizenAddr = profileAddress(grievance?.citizenId?.address) || grievance?.citizenSnapshot?.address;
 
   return (
     <PortalLayout title="Grievance Details & Review">
@@ -255,14 +255,6 @@ export default function ManagerGrievanceDetail() {
                       <Mail size={16} aria-hidden="true" />
                       <span>{hasText(citizenEmail) ? citizenEmail : "Not provided"}</span>
                     </li>
-                    <li>
-                      <Phone size={16} aria-hidden="true" />
-                      <span>{hasText(citizenPhone) ? citizenPhone : "Not provided"}</span>
-                    </li>
-                    <li>
-                      <MapPin size={16} aria-hidden="true" />
-                      <span>{hasText(citizenAddr) ? citizenAddr : "Not provided"}</span>
-                    </li>
                   </ul>
                 </div>
 
@@ -308,7 +300,26 @@ export default function ManagerGrievanceDetail() {
                     <DetailField label="Submission Date" value={formatDate(grievance.createdAt)} />
                     <DetailField label="Last Updated" value={formatDate(grievance.updatedAt)} />
                     {grievance.resolvedAt && <DetailField label="Resolved At" value={formatDate(grievance.resolvedAt)} />}
+                    <DetailField label="Times Reopened by Citizen" value={String(grievance.reopenCount || 0)} />
+                    {grievance.lastReopenedAt && (
+                      <DetailField label="Last Reopened" value={formatDate(grievance.lastReopenedAt)} />
+                    )}
                   </dl>
+
+                  {["resolved", "closed"].includes(grievance.status) && (
+                    <>
+                      <h4 className="manager-detail__subheading">Citizen Feedback</h4>
+                      {grievance.feedback?.rating ? (
+                        <dl className="citizen-detail-list">
+                          <DetailField label="Rating" value={`${grievance.feedback.rating} out of 5`} />
+                          <DetailField label="Comment" value={grievance.feedback.comment} />
+                          <DetailField label="Submitted" value={formatDate(grievance.feedback.submittedAt)} />
+                        </dl>
+                      ) : (
+                        <p className="manager-detail__muted">The citizen has not rated this resolution yet.</p>
+                      )}
+                    </>
+                  )}
 
                   <h4 className="manager-detail__subheading">Incident Location</h4>
                   <dl className="citizen-detail-list">
@@ -438,6 +449,17 @@ export default function ManagerGrievanceDetail() {
                             </option>
                           ))}
                         </select>
+                      </label>
+                      <label>
+                        <span>Priority change note (optional)</span>
+                        <input
+                          type="text"
+                          maxLength={500}
+                          value={priorityRemarks}
+                          onChange={(event) => setPriorityRemarks(event.target.value)}
+                          placeholder="Why is the priority changing?"
+                          disabled={Boolean(busy)}
+                        />
                       </label>
                       <Button
                         type="submit"

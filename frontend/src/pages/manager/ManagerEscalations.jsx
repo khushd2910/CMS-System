@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Clock3, Search, Star } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
@@ -49,6 +49,9 @@ export default function ManagerEscalations() {
   const [eligible, setEligible] = useState([]);
   const [eligibleLoading, setEligibleLoading] = useState(true);
   const [eligibleError, setEligibleError] = useState("");
+  const [eligibleHasMore, setEligibleHasMore] = useState(false);
+  const [eligibleSearch, setEligibleSearch] = useState(""); // what the manager typed
+  const [eligibleQuery, setEligibleQuery] = useState(""); // what is sent to the server (after a short pause in typing)
   const [form, setForm] = useState({ grievanceId: presetGrievanceId, remarks: "" });
   const [errors, setErrors] = useState({});
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -67,16 +70,20 @@ export default function ManagerEscalations() {
     return () => { active = false; };
   }, [refreshKey]);
 
+  const listRequestRef = useRef(0); // only the newest request may change the screen
   const loadList = useCallback(async () => {
+    const requestId = ++listRequestRef.current;
     setListLoading(true);
     setListError("");
     try {
       const result = await managerService.escalations({ page, limit: PAGE_SIZE, search: filters.search, priority: filters.priority });
+      if (requestId !== listRequestRef.current) return;
       setList({ items: result.items || [], pagination: result.pagination || null, department: result.department || "" });
     } catch (error) {
+      if (requestId !== listRequestRef.current) return;
       setListError(error.message || "Could not load escalated grievances.");
     } finally {
-      setListLoading(false);
+      if (requestId === listRequestRef.current) setListLoading(false);
     }
   }, [page, filters, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -94,17 +101,31 @@ export default function ManagerEscalations() {
     return () => { active = false; };
   }, [historyPage, refreshKey]);
 
+  // Wait a moment after typing stops, so the server is not asked on every key press.
+  useEffect(() => {
+    const timer = setTimeout(() => setEligibleQuery(eligibleSearch.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [eligibleSearch]);
+
+  // The grievance currently chosen in the form is always asked for again ("include"), so searching never drops it.
+  const chosenIdRef = useRef(presetGrievanceId);
+  chosenIdRef.current = form.grievanceId;
+
   useEffect(() => {
     let active = true;
     setEligibleLoading(true);
     setEligibleError("");
     managerService
-      .escalatableGrievances()
-      .then((result) => active && setEligible(result.items || []))
+      .escalatableGrievances({ search: eligibleQuery, include: chosenIdRef.current })
+      .then((result) => {
+        if (!active) return;
+        setEligible(result.items || []);
+        setEligibleHasMore(Boolean(result.hasMore));
+      })
       .catch((error) => active && setEligibleError(error.message || "Could not load grievances."))
       .finally(() => active && setEligibleLoading(false));
     return () => { active = false; };
-  }, [refreshKey]);
+  }, [refreshKey, eligibleQuery]);
 
   function applyFilters(event) {
     event.preventDefault();
@@ -142,6 +163,11 @@ export default function ManagerEscalations() {
       setRefreshKey((value) => value + 1);
     } catch (error) {
       setSubmitError(error.message || "Could not record the escalation. Please try again.");
+      // "Escalated a moment ago": the record already exists, so show it in the history and table.
+      if (error.status === 409) {
+        setConfirmOpen(false);
+        setRefreshKey((value) => value + 1);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -196,7 +222,18 @@ export default function ManagerEscalations() {
               <strong>{summary ? summary.totalEscalated : "—"}</strong>
             </span>
           </div>
-          {pendingCard("overdue", "Overdue Cases", Clock3, "amber", PENDING_TEXT.overdue)}
+          {summary?.overdue?.available ? (
+            <div className="mo-card esc-card esc-card--amber">
+              <span className="mo-card__icon" aria-hidden="true"><Clock3 size={22} /></span>
+              <span className="mo-card__text">
+                <span>Open {summary.overdue.thresholdDays}+ Days</span>
+                <strong>{summary.overdue.count}</strong>
+                <small className="esc-card__reason">{summary.overdue.reason || PENDING_TEXT.overdue}</small>
+              </span>
+            </div>
+          ) : (
+            pendingCard("overdue", "Overdue Cases", Clock3, "amber", PENDING_TEXT.overdue)
+          )}
           {pendingCard("critical", "Critical Priority", Star, "red", PENDING_TEXT.critical)}
         </div>
 
@@ -294,6 +331,16 @@ export default function ManagerEscalations() {
             <form onSubmit={handleEscalateClick} noValidate className="esc-form">
               <div className={`field ${errors.grievanceId ? "field--invalid" : ""}`}>
                 <label htmlFor="esc-grievance" className="field__label">Grievance <span className="field__required" aria-hidden="true">*</span></label>
+                <input
+                  type="search"
+                  className="field__input"
+                  placeholder="Search by reference number or title…"
+                  aria-label="Search grievances to escalate"
+                  maxLength={100}
+                  value={eligibleSearch}
+                  disabled={submitting}
+                  onChange={(event) => setEligibleSearch(event.target.value)}
+                />
                 <select
                   id="esc-grievance"
                   className="field__input"
@@ -311,7 +358,14 @@ export default function ManagerEscalations() {
                 {errors.grievanceId && <p className="field__error" id="esc-grievance-error">{errors.grievanceId}</p>}
                 {eligibleError && <p className="field__error" role="alert">{eligibleError}</p>}
                 {!eligibleLoading && !eligibleError && eligible.length === 0 && (
-                  <p className="esc-muted">No open grievance in your department can be escalated right now.</p>
+                  <p className="esc-muted">
+                    {eligibleQuery
+                      ? "No open grievance matches your search."
+                      : "No open grievance in your department can be escalated right now."}
+                  </p>
+                )}
+                {!eligibleLoading && !eligibleError && eligibleHasMore && (
+                  <p className="esc-muted">Showing the first 50 open grievances. Type a reference number or title to find another one.</p>
                 )}
               </div>
 

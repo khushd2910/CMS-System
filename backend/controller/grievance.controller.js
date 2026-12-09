@@ -9,6 +9,7 @@ const {
     STATUSES,
     PRIORITIES,
     TRANSITIONS,
+    OPEN_STATUSES,
     ASSIGNABLE_STATUSES,
     PRIORITY_EDITABLE_STATUSES,
     getId,
@@ -69,7 +70,6 @@ const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 const { OVERDUE_DAYS } = require("../utils/overdue");
-const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 // Reference numbers look like GRV-20260101-ABC123; text that starts like one is searched as a reference prefix.
 const REFERENCE_PREFIX_PATTERN = /^GRV-[A-Za-z0-9-]*$/i;
 
@@ -266,10 +266,16 @@ const buildGrievanceListFilter = async (req) => {
         } else if (req.user.role === "citizen" && req.query.status === "closed") {
             narrowing.status = "closed";
             narrowing.withdrawnAt = null;
-        } else if (!STATUSES.includes(req.query.status)) {
-            return { errorStatus: 400, errorMessage: "Invalid grievance status filter." };
         } else {
-            narrowing.status = req.query.status;
+            // One status ("resolved") or a comma-separated group ("resolved,closed"), so a dashboard card that counts
+            // several statuses can open a list with exactly the same cases.
+            const requested = typeof req.query.status === "string"
+                ? [...new Set(req.query.status.split(",").map((item) => item.trim()).filter(Boolean))]
+                : [];
+            if (!requested.length || !requested.every((item) => STATUSES.includes(item))) {
+                return { errorStatus: 400, errorMessage: "Invalid grievance status filter." };
+            }
+            narrowing.status = requested.length === 1 ? requested[0] : { $in: requested };
         }
     }
     if (req.query.priority) {
@@ -504,6 +510,20 @@ const getCitizenDashboard = async (req, res, next) => {
     }
 };
 
+// The 5 newest history entries of this department's grievances. The department's grievance ids are found first
+// (indexed on departmentId), then only those grievances' history is read (indexed on grievanceId + createdAt), so
+// the cost follows the department's size and not the size of the whole history collection.
+const recentActivityFor = async (departmentId) => {
+    const grievanceIds = await Grievance.distinct("_id", { departmentId });
+    if (!grievanceIds.length) return [];
+    return StatusHistory.find({ grievanceId: { $in: grievanceIds } })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .populate("grievanceId", "referenceNumber title status priority")
+        .populate("changedBy", "name role")
+        .lean();
+};
+
 const getManagerDashboard = async (req, res, next) => {
     try {
         const departmentId = req.user.departmentId;
@@ -543,52 +563,7 @@ const getManagerDashboard = async (req, res, next) => {
                 status: { $in: OPEN_STATUSES },
                 priority: "urgent",
             }),
-            StatusHistory.aggregate([
-                { $sort: { createdAt: -1 } },
-                {
-                    $lookup: {
-                        from: "grievances",
-                        localField: "grievanceId",
-                        foreignField: "_id",
-                        as: "grievance",
-                    },
-                },
-                { $unwind: "$grievance" },
-                { $match: { "grievance.departmentId": departmentId } },
-                { $limit: 5 },
-                {
-                    $lookup: {
-                        from: "users",
-                        localField: "changedBy",
-                        foreignField: "_id",
-                        as: "actor",
-                    },
-                },
-                { $unwind: { path: "$actor", preserveNullAndEmptyArrays: true } },
-                {
-                    $project: {
-                        _id: 1,
-                        action: 1,
-                        oldStatus: 1,
-                        newStatus: 1,
-                        details: 1,
-                        remarks: 1,
-                        createdAt: 1,
-                        grievanceId: {
-                            _id: "$grievance._id",
-                            referenceNumber: "$grievance.referenceNumber",
-                            title: "$grievance.title",
-                            status: "$grievance.status",
-                            priority: "$grievance.priority",
-                        },
-                        changedBy: {
-                            _id: "$actor._id",
-                            name: "$actor.name",
-                            role: "$actor.role",
-                        },
-                    },
-                },
-            ]),
+            recentActivityFor(departmentId),
         ]);
 
         const counts = Object.fromEntries(statusCounts.map(({ _id, count }) => [_id, count]));
@@ -683,10 +658,12 @@ const getManagerReports = async (req, res, next) => {
             ]),
             Grievance.aggregate([
                 {
+                    // "Resolved per month" is counted by WHEN it was resolved (resolvedAt in the chosen dates), whenever
+                    // the grievance was submitted. The other figures count grievances submitted in the chosen dates.
                     $match: {
-                        ...matchFilter,
+                        departmentId,
                         status: { $in: ["resolved", "closed"] },
-                        resolvedAt: { $ne: null },
+                        resolvedAt: dateParsed.range ? dateParsed.range : { $ne: null },
                     },
                 },
                 {
@@ -1031,9 +1008,23 @@ const updateGrievancePriority = async (req, res, next) => {
             return res.status(400).json({ message: `Priority is already ${priority}.` });
         }
 
+        // Compare-and-swap, like the status change: the write only happens if the priority AND status are still what
+        // we just checked. If another staff member changed either one in the meantime, nothing is written and this
+        // request gets a 409 instead of silently overwriting their change.
         const oldPriority = grievance.priority;
-        grievance.priority = priority;
-        await grievance.save();
+        const updated = await Grievance.findOneAndUpdate(
+            { _id: grievance._id, priority: oldPriority, status: { $in: PRIORITY_EDITABLE_STATUSES } },
+            { $set: { priority } },
+            { new: true }
+        );
+        if (!updated) {
+            return res.status(409).json({
+                message: "This grievance was just updated by someone else. Please refresh the page and try again.",
+                code: "GRIEVANCE_CHANGED",
+            });
+        }
+        grievance.priority = updated.priority;
+        grievance.status = updated.status;
         await retryWrite(() => StatusHistory.create({
             grievanceId: grievance._id,
             oldStatus: grievance.status,

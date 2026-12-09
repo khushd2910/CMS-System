@@ -4,7 +4,8 @@
 // and reads the escalated grievances and the escalation history of their department.
 // What this does NOT do (no approved business rule yet - see utils/escalation-rules.js): it does not change the
 // grievance (status, priority, department), write to the citizen-visible status history, notify anyone, pick a
-// recipient or level, or calculate "overdue" / "critical". Those parts are returned as "pending approval".
+// recipient or level, or calculate an SLA "overdue" / "critical". Those parts are returned as "pending approval".
+// ("Overdue" on the summary is only the dashboard's age indicator: open for OVERDUE_DAYS or more.)
 //
 // Security: the department always comes from the signed-in manager's account (req.user.departmentId). A departmentId
 // or user id sent in the query string or body is never read. A grievance of another department answers 404, exactly
@@ -13,8 +14,9 @@ const mongoose = require("mongoose");
 const { Grievance, Escalation, User, Department } = require("../models");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
-const { canAccessGrievance } = require("../utils/grievance-rules");
-const { REMARKS_MAX, ESCALATABLE_STATUSES, PENDING_APPROVAL } = require("../utils/escalation-rules");
+const { canAccessGrievance, OPEN_STATUSES } = require("../utils/grievance-rules");
+const { OVERDUE_DAYS } = require("../utils/overdue");
+const { REMARKS_MAX, ESCALATABLE_STATUSES, REPEAT_ESCALATION_BLOCK_MS, PENDING_APPROVAL } = require("../utils/escalation-rules");
 
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 const SEARCH_MAX = 100;
@@ -47,19 +49,22 @@ const grievanceSearchFilter = (search) => {
     return { $or: [{ referenceNumber: pattern }, { title: pattern }] };
 };
 
-/** GET /api/manager/escalations/summary - the three cards. Overdue and Critical are "pending approval", never a number. */
+/** GET /api/manager/escalations/summary - the three cards. Critical is "pending approval"; Overdue is the age indicator only. */
 const getEscalationSummary = async (req, res, next) => {
     try {
         const departmentId = departmentOf(req, res);
         if (!departmentId) return undefined;
-        const [escalatedIds, totalEscalations] = await Promise.all([
+        // Same age indicator as the manager dashboard's "Open 7+ Days" card, so the two screens always agree.
+        const overdueBefore = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
+        const [escalatedIds, totalEscalations, overdueCount] = await Promise.all([
             Escalation.distinct("grievanceId", { departmentId }),
             Escalation.countDocuments({ departmentId }),
+            Grievance.countDocuments({ departmentId, status: { $in: OPEN_STATUSES }, createdAt: { $lt: overdueBefore } }),
         ]);
         return res.json({
             totalEscalated: escalatedIds.length,
             totalEscalations,
-            overdue: { available: false, reason: PENDING_APPROVAL.overdue },
+            overdue: { available: true, count: overdueCount, thresholdDays: OVERDUE_DAYS, reason: PENDING_APPROVAL.overdue },
             critical: { available: false, reason: PENDING_APPROVAL.critical },
             pending: PENDING_APPROVAL,
         });
@@ -191,11 +196,24 @@ const listEscalatableGrievances = async (req, res, next) => {
         if (error) return res.status(400).json({ message: error });
         const filter = { departmentId, status: { $in: ESCALATABLE_STATUSES } };
         if (search) Object.assign(filter, grievanceSearchFilter(search));
-        const grievances = await Grievance.find(filter)
+        // One extra row tells the screen whether the list was cut short.
+        const found = await Grievance.find(filter)
             .select("referenceNumber title priority status createdAt")
             .sort({ createdAt: 1 })
-            .limit(ELIGIBLE_LIMIT)
+            .limit(ELIGIBLE_LIMIT + 1)
             .lean();
+        const hasMore = found.length > ELIGIBLE_LIMIT;
+        const grievances = hasMore ? found.slice(0, ELIGIBLE_LIMIT) : found;
+
+        // ?include=<grievanceId> (the link from the Grievance Details page): make sure that grievance is in the list
+        // when it is open and in the manager's department, even if it is not among the first ELIGIBLE_LIMIT rows.
+        const include = typeof req.query.include === "string" ? req.query.include.trim() : "";
+        if (isObjectId(include) && !grievances.some((item) => idOf(item) === include)) {
+            const extra = await Grievance.findOne({ _id: include, departmentId, status: { $in: ESCALATABLE_STATUSES } })
+                .select("referenceNumber title priority status createdAt")
+                .lean();
+            if (extra) grievances.unshift(extra);
+        }
         const earlier = grievances.length
             ? await Escalation.find({ departmentId, grievanceId: { $in: grievances.map((item) => item._id) } }).select("grievanceId").lean()
             : [];
@@ -212,6 +230,7 @@ const listEscalatableGrievances = async (req, res, next) => {
                 escalationCount: countById.get(idOf(item)) || 0,
             })),
             limit: ELIGIBLE_LIMIT,
+            hasMore,
         });
     } catch (error) {
         return next(error);
@@ -238,6 +257,20 @@ const createEscalation = async (req, res, next) => {
         }
         if (!ESCALATABLE_STATUSES.includes(grievance.status)) {
             return res.status(400).json({ message: `A grievance with status "${String(grievance.status).replace(/_/g, " ")}" cannot be escalated.` });
+        }
+
+        // The same grievance cannot be escalated again straight away (double click, repeated submit).
+        const recent = await Escalation.findOne({
+            grievanceId: grievance._id,
+            departmentId,
+            createdAt: { $gte: new Date(Date.now() - REPEAT_ESCALATION_BLOCK_MS) },
+        }).select("_id").lean();
+        if (recent) {
+            const minutes = Math.round(REPEAT_ESCALATION_BLOCK_MS / 60000);
+            return res.status(409).json({
+                message: `This grievance was escalated a moment ago. Please wait about ${minutes} minutes before escalating it again.`,
+                code: "ESCALATION_RECENTLY_RECORDED",
+            });
         }
 
         const record = await Escalation.create({

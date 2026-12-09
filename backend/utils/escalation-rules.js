@@ -11,12 +11,18 @@ const REMARKS_MAX = 500;
 // These are existing statuses; none are added and no status transition is changed by an escalation.
 const ESCALATABLE_STATUSES = ["assigned", "in_progress"];
 
+// PROVISIONAL (needs project-manager approval): the same grievance cannot be escalated again by the same department
+// within this time. It stops an accidental double click or a repeated submit from filling the history with copies;
+// a real follow-up escalation is possible once the time has passed.
+const REPEAT_ESCALATION_BLOCK_MS = 10 * 60 * 1000;
+
 // NOT DECIDED (pending approval) - kept here as plain text so the API and the screen say the same thing:
 const PENDING_APPROVAL = {
-    overdue: "Pending approval: no SLA / due-date rule has been approved, so overdue cases are not calculated.",
+    // No SLA rule exists. The "overdue" number is only the age indicator the dashboard also uses (open for OVERDUE_DAYS+).
+    overdue: "Age indicator only: open for several days. No SLA / due-date rule has been approved.",
     critical: "Pending approval: \"Critical\" is not an approved priority (low, medium, high, urgent).",
     recipient: "Pending approval: escalation levels and the higher authority who receives an escalation are not defined.",
     notification: "Pending approval: no notification or e-mail is sent for an escalation.",
 };
 
-module.exports = { REMARKS_MAX, ESCALATABLE_STATUSES, PENDING_APPROVAL };
+module.exports = { REMARKS_MAX, ESCALATABLE_STATUSES, REPEAT_ESCALATION_BLOCK_MS, PENDING_APPROVAL };

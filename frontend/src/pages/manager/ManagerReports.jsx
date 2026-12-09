@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Clock3, Download, FileText, Hourglass, Percent } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import { managerService } from "../../services/managerService";
-import { STATUSES, statusLabel } from "../../utils/grievanceRules";
+import { MANAGER_STATUSES, STATUSES, statusLabel } from "../../utils/grievanceRules";
 
 
 const STATUS_COLORS = {
@@ -185,16 +185,20 @@ export default function ManagerReports() {
     setToDate(appliedTo);
   }, [appliedFrom, appliedTo]);
 
+  const requestRef = useRef(0); // only the newest request may change the screen
   const loadReports = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     setErrorMessage("");
     try {
       const data = await managerService.reports({ fromDate: appliedFrom, toDate: appliedTo });
+      if (requestId !== requestRef.current) return;
       setReport(data);
     } catch (error) {
+      if (requestId !== requestRef.current) return;
       setErrorMessage(error.message || "Could not load department reports.");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [appliedFrom, appliedTo]);
 
@@ -228,7 +232,7 @@ export default function ManagerReports() {
     setErrorMessage("");
     setExportNotice("");
     try {
-      const blob = await managerService.exportGrievances({ fromDate: appliedFrom, toDate: appliedTo });
+      const { blob, rowCount, truncated } = await managerService.exportGrievances({ fromDate: appliedFrom, toDate: appliedTo });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -237,7 +241,11 @@ export default function ManagerReports() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setExportNotice("Department report CSV exported successfully.");
+      setExportNotice(
+        truncated
+          ? `Only the first ${rowCount} grievances were exported (the export limit was reached). Narrow the date range to export the rest.`
+          : "Department report CSV exported successfully."
+      );
     } catch (error) {
       setErrorMessage(error.message || "Could not export report.");
     } finally {
@@ -253,7 +261,9 @@ export default function ManagerReports() {
     avgResolutionDays: null,
   };
   const distribution = report?.statusDistribution || {};
-  const maxStatusCount = Math.max(1, ...STATUSES.map((s) => distribution[s] || 0));
+  // Only the statuses a manager can meet, plus any other status that really has cases (so nothing is ever hidden).
+  const shownStatuses = STATUSES.filter((s) => MANAGER_STATUSES.includes(s) || (distribution[s] || 0) > 0);
+  const maxStatusCount = Math.max(1, ...shownStatuses.map((s) => distribution[s] || 0));
 
   return (
     <PortalLayout title="Department Reports & Performance">
@@ -377,7 +387,7 @@ export default function ManagerReports() {
                 <p className="manager-empty">No grievances in the selected date range.</p>
               ) : (
                 <ul className="manager-status-bars">
-                  {STATUSES.map((st) => {
+                  {shownStatuses.map((st) => {
                     const count = distribution[st] || 0;
                     const pct = Math.round((count / maxStatusCount) * 100);
                     return (
@@ -404,6 +414,10 @@ export default function ManagerReports() {
             <section className="manager-subpanel" aria-labelledby="monthly-trend-title">
               <h2 id="monthly-trend-title">Monthly Grievance Trend</h2>
               <MonthlyTrendChart data={report?.monthlyTrend || []} />
+              <p className="manager-detail__muted">
+                Received = grievances submitted in each month. Resolved = grievances resolved in each month, whenever they
+                were submitted.
+              </p>
             </section>
 
             <section className="manager-subpanel" aria-labelledby="dept-perf-title">

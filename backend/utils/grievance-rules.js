@@ -75,6 +75,9 @@ const TRANSITIONS = {
     closed: {}, // final
 };
 
+/** Grievances still being worked on. Used by every "open" count (dashboards, overdue age indicator, list filters). */
+const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
+
 /** Statuses from which admin may (re)assign a grievance to a department. */
 const ASSIGNABLE_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 // Attachments can only be added (or deleted by a manager) in these statuses. resolved, rejected and closed are refused.
@@ -187,6 +190,7 @@ module.exports = {
     PRIORITIES,
     CATEGORIES,
     TRANSITIONS,
+    OPEN_STATUSES,
     ASSIGNABLE_STATUSES,
     PRIORITY_EDITABLE_STATUSES,
     ATTACHMENT_MUTABLE_STATUSES,

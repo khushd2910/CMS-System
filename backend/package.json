@@ -48,6 +48,7 @@
     "test:reports": "node tests/admin-reports.test.js",
     "test:departments": "node tests/admin-departments.test.js",
     "test:manager-dashboard": "node tests/manager-dashboard.test.js",
+    "test:manager-escalation": "node tests/manager-escalation-priority.test.js",
     "test:delivery": "node tests/announcement-delivery.test.js"
   },
   "dependencies": {

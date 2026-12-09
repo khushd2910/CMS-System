@@ -1,5 +1,4 @@
-import { BASE_URL, request } from "./apiClient";
-import { tokenStorage } from "./tokenStorage";
+import { request, requestBlob } from "./apiClient";
 
 const queryString = (params = {}) => {
   const search = new URLSearchParams();
@@ -25,16 +24,17 @@ export const managerService = {
   escalationHistory: (params) => request(`/manager/escalations/history${queryString(params)}`, { auth: true }),
   escalatableGrievances: (params) => request(`/manager/escalations/eligible${queryString(params)}`, { auth: true }),
   createEscalation: (payload) => request("/manager/escalations", { method: "POST", auth: true, body: payload }),
+  // Goes through the shared API client (timeout, expired-session handling, 429 messages).
+  // Returns { blob, rowCount, truncated }: truncated is true when the server stopped at its row limit.
   exportGrievances: async (params) => {
-    const token = tokenStorage.get();
-    const response = await fetch(`${BASE_URL}/grievances/export${queryString(params)}`, {
-      method: "GET",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    const { blob, headers } = await requestBlob(`/grievances/export${queryString(params)}`, {
+      withHeaders: true,
+      timeoutMs: 60000,
     });
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      throw new Error(data?.message || "Could not export department report.");
-    }
-    return response.blob();
+    return {
+      blob,
+      rowCount: Number(headers.get("X-Export-Row-Count")) || 0,
+      truncated: headers.get("X-Export-Truncated") === "true",
+    };
   },
 };

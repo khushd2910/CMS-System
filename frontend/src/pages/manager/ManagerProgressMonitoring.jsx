@@ -1,20 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, ClipboardList, Clock3, FileText, Play, Search } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import { managerService } from "../../services/managerService";
-import { PRIORITIES, STATUSES, priorityLabel, statusLabel, statusSlug } from "../../utils/grievanceRules";
+import { MANAGER_STATUSES, PRIORITIES, priorityLabel, statusLabel, statusSlug } from "../../utils/grievanceRules";
 
 const PAGE_SIZE = 20;
 
+// Groups the summary cards open. Each one matches what its card counts (see getManagerDashboard).
+const STATUS_GROUPS = [
+  { value: "submitted,assigned", label: "Pending (Submitted + Assigned)" },
+  { value: "resolved,closed", label: "Resolved + Closed" },
+];
+
 const SUMMARY_CARDS = [
   { key: "totalAssigned", label: "Total Assigned", icon: FileText, variant: "blue", status: "" },
-  { key: "pending", label: "Pending", icon: Clock3, variant: "amber", status: "assigned" },
-  { key: "underReview", label: "Under Review", icon: Search, variant: "navy", status: "under_review" },
+  { key: "pending", label: "Pending", icon: Clock3, variant: "amber", status: "submitted,assigned" },
   { key: "inProgress", label: "In Progress", icon: Play, variant: "teal", status: "in_progress" },
-  { key: "resolved", label: "Resolved", icon: CheckCircle2, variant: "green", status: "resolved" },
+  { key: "resolved", label: "Resolved", icon: CheckCircle2, variant: "green", status: "resolved,closed" },
 ];
 
 const formatDate = (value) =>
@@ -86,7 +91,9 @@ export default function ManagerProgressMonitoring() {
     };
   }, []);
 
+  const requestRef = useRef(0); // only the newest request may change the screen
   const loadGrievances = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     setErrorMessage("");
     try {
@@ -99,12 +106,14 @@ export default function ManagerProgressMonitoring() {
         fromDate: applied.fromDate,
         toDate: applied.toDate,
       });
+      if (requestId !== requestRef.current) return;
       setGrievances(result.grievances || []);
       setPagination(result.pagination || null);
     } catch (error) {
+      if (requestId !== requestRef.current) return;
       setErrorMessage(error.message || "Could not load grievance progress.");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [applied.page, applied.search, applied.status, applied.priority, applied.fromDate, applied.toDate]);
 
@@ -185,7 +194,7 @@ export default function ManagerProgressMonitoring() {
             </Alert>
           )}
 
-          <div className="manager-stats manager-stats--five" aria-label="Department progress summary">
+          <div className="manager-stats manager-stats--four" aria-label="Department progress summary">
             {SUMMARY_CARDS.map(({ key, label, icon: Icon, variant, status }) => (
               <button
                 type="button"
@@ -239,7 +248,12 @@ export default function ManagerProgressMonitoring() {
                   onChange={(event) => setDraft((c) => ({ ...c, status: event.target.value }))}
                 >
                   <option value="">All Statuses</option>
-                  {STATUSES.map((item) => (
+                  {STATUS_GROUPS.map((group) => (
+                    <option key={group.value} value={group.value}>
+                      {group.label}
+                    </option>
+                  ))}
+                  {MANAGER_STATUSES.map((item) => (
                     <option key={item} value={item}>
                       {statusLabel(item)}
                     </option>

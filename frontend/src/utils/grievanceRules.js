@@ -3,6 +3,10 @@
 // on every request; having them here only lets the screen show the right choices and messages.
 
 export const STATUSES = ["submitted", "under_review", "assigned", "in_progress", "resolved", "rejected", "closed"];
+// The statuses a department manager can actually meet. A grievance only reaches a manager once an admin has assigned
+// it ("assigned"); submitted / under review / rejected happen before that, so they would always be empty here.
+// (A citizen reopening a resolved grievance sends it back to "in_progress".)
+export const MANAGER_STATUSES = ["assigned", "in_progress", "resolved", "closed"];
 export const PRIORITIES = ["low", "medium", "high", "urgent"];
 
 // Statuses in which an admin may still (re)assign a department.

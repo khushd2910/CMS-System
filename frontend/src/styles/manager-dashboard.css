@@ -104,6 +104,10 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.manager-stats--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .manager-stat-card {
   display: grid;
   justify-items: center;
@@ -1037,7 +1041,8 @@
   font-weight: 600;
 }
 
-.manager-detail__priority-form select {
+.manager-detail__priority-form select,
+.manager-detail__priority-form input {
   min-height: 38px;
   padding: 6px 10px;
   border: 1px solid var(--line-strong);

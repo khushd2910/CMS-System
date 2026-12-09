@@ -21,7 +21,7 @@ export function validateEscalationForm({ grievanceId, remarks }) {
 
 // The wording for parts that have no approved business rule. Used when the server gives no reason of its own.
 export const PENDING_TEXT = {
-  overdue: "Pending approval: no SLA / due-date rule has been approved, so overdue cases are not calculated.",
+  overdue: "Age indicator only. No SLA / due-date rule has been approved.",
   critical: "Pending approval: \"Critical\" is not an approved priority (low, medium, high, urgent).",
   recipient: "Pending approval: escalation levels and the higher authority who receives an escalation are not defined.",
 };

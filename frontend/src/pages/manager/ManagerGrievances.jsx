@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Download, Search } from "lucide-react";
 import PortalLayout from "../../components/layout/PortalLayout";
@@ -6,9 +6,15 @@ import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import { CATEGORIES } from "../../config/grievanceCategories";
 import { managerService } from "../../services/managerService";
-import { PRIORITIES, STATUSES, priorityLabel, statusLabel, statusSlug } from "../../utils/grievanceRules";
+import { MANAGER_STATUSES, PRIORITIES, priorityLabel, statusLabel, statusSlug } from "../../utils/grievanceRules";
 
 const PAGE_SIZE = 20;
+
+// Groups the dashboard cards open. Each one matches what its card counts (see getManagerDashboard).
+const STATUS_GROUPS = [
+  { value: "submitted,assigned", label: "Pending (Submitted + Assigned)" },
+  { value: "resolved,closed", label: "Resolved + Closed" },
+];
 
 const formatDate = (value) =>
   value ? new Date(value).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—";
@@ -22,6 +28,7 @@ function readFiltersFromParams(searchParams) {
     fromDate: searchParams.get("fromDate") || "",
     toDate: searchParams.get("toDate") || "",
     overdue: searchParams.get("overdue") === "true",
+    open: searchParams.get("open") === "true",
     page: Math.max(1, Number(searchParams.get("page")) || 1),
   };
 }
@@ -74,7 +81,9 @@ export default function ManagerGrievances() {
     };
   }, []);
 
+  const requestRef = useRef(0); // only the newest request may change the screen
   const loadGrievances = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     setErrorMessage("");
     try {
@@ -88,13 +97,16 @@ export default function ManagerGrievances() {
         fromDate: applied.fromDate,
         toDate: applied.toDate,
         overdue: applied.overdue ? "true" : "",
+        open: applied.open ? "true" : "",
       });
+      if (requestId !== requestRef.current) return;
       setGrievances(result.grievances || []);
       setPagination(result.pagination || null);
     } catch (error) {
+      if (requestId !== requestRef.current) return;
       setErrorMessage(error.message || "Could not load department grievances.");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [
     applied.page,
@@ -105,6 +117,7 @@ export default function ManagerGrievances() {
     applied.fromDate,
     applied.toDate,
     applied.overdue,
+    applied.open,
   ]);
 
   useEffect(() => {
@@ -125,6 +138,7 @@ export default function ManagerGrievances() {
     if (nextDraft.fromDate) params.set("fromDate", nextDraft.fromDate);
     if (nextDraft.toDate) params.set("toDate", nextDraft.toDate);
     if (applied.overdue) params.set("overdue", "true");
+    if (applied.open) params.set("open", "true");
     if (nextPage > 1) params.set("page", String(nextPage));
     setSearchParams(params);
   }
@@ -153,7 +167,7 @@ export default function ManagerGrievances() {
     setErrorMessage("");
     setExportNotice("");
     try {
-      const blob = await managerService.exportGrievances({
+      const { blob, rowCount, truncated } = await managerService.exportGrievances({
         search: applied.search.trim(),
         status: applied.status,
         priority: applied.priority,
@@ -161,6 +175,7 @@ export default function ManagerGrievances() {
         fromDate: applied.fromDate,
         toDate: applied.toDate,
         overdue: applied.overdue ? "true" : "",
+        open: applied.open ? "true" : "",
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -170,7 +185,11 @@ export default function ManagerGrievances() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setExportNotice("Department report exported successfully.");
+      setExportNotice(
+        truncated
+          ? `Only the first ${rowCount} grievances were exported (the export limit was reached). Narrow the filters to export the rest.`
+          : "Department report exported successfully."
+      );
     } catch (error) {
       setErrorMessage(error.message || "Could not export department report.");
     } finally {
@@ -185,7 +204,8 @@ export default function ManagerGrievances() {
       applied.category ||
       applied.fromDate ||
       applied.toDate ||
-      applied.overdue
+      applied.overdue ||
+      applied.open
   );
 
   const stats = summary?.stats;
@@ -303,7 +323,12 @@ export default function ManagerGrievances() {
                   onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))}
                 >
                   <option value="">All Statuses</option>
-                  {STATUSES.map((item) => (
+                  {STATUS_GROUPS.map((group) => (
+                    <option key={group.value} value={group.value}>
+                      {group.label}
+                    </option>
+                  ))}
+                  {MANAGER_STATUSES.map((item) => (
                     <option key={item} value={item}>
                       {statusLabel(item)}
                     </option>

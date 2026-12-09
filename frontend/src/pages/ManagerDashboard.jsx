@@ -9,7 +9,6 @@ import {
   FileText,
   Play,
   RefreshCw,
-  Search,
   UserRound,
 } from "lucide-react";
 import PortalLayout from "../components/layout/PortalLayout";
@@ -23,10 +22,9 @@ import { statusLabel } from "../utils/grievanceRules";
 
 const STAT_CARDS = [
   { key: "totalAssigned", label: "Total Assigned", icon: FileText, variant: "blue", filter: {} },
-  { key: "pending", label: "Pending", icon: Clock3, variant: "amber", filter: { status: "assigned" } },
-  { key: "underReview", label: "Under Review", icon: Search, variant: "navy", filter: { status: "under_review" } },
+  { key: "pending", label: "Pending", icon: Clock3, variant: "amber", filter: { status: "submitted,assigned" } },
   { key: "inProgress", label: "In Progress", icon: Play, variant: "teal", filter: { status: "in_progress" } },
-  { key: "resolved", label: "Resolved", icon: CheckCircle2, variant: "green", filter: { status: "resolved" } },
+  { key: "resolved", label: "Resolved", icon: CheckCircle2, variant: "green", filter: { status: "resolved,closed" } },
   { key: "overdue", label: "Open 7+ Days", icon: AlertTriangle, variant: "red", filter: { overdue: true } },
 ];
 
@@ -238,7 +236,7 @@ export default function ManagerDashboard() {
         <AnnouncementsPanel />
 
         <>
-            <section className="manager-stats" aria-label="Department grievance statistics" aria-busy={loading}>
+            <section className="manager-stats manager-stats--five" aria-label="Department grievance statistics" aria-busy={loading}>
               {STAT_CARDS.map(({ key, label, icon: Icon, variant, filter }) => (
                 <button
                   type="button"
@@ -401,7 +399,7 @@ export default function ManagerDashboard() {
                 <button
                   type="button"
                   className="manager-urgent-banner__link"
-                  onClick={() => openGrievances({ priority: "urgent" })}
+                  onClick={() => openGrievances({ priority: "urgent", open: true })}
                 >
                   View All <ArrowRight size={15} aria-hidden="true" />
                 </button>
