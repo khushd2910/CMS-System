@@ -88,7 +88,7 @@ const runSeed = (extraEnv) =>
         // 40 emoji are 40 characters but 160 bytes.
         assert.match(passwordPolicyError("Aa1!" + "😀".repeat(40)), /too long/i);
     });
-    await check("manager administration refuses an over-long password", async () => {
+    await check("manager administration does not accept admin-set passwords", async () => {
         await User.create({ name: "A", email: "boss@t.in", role: "admin", password: await bcrypt.hash("Passw0rd1!", 4) });
         const { body: login } = await adminLogin("boss@t.in", "Passw0rd1!");
         const department = await Department.create({ name: "Water Supply" });
@@ -101,10 +101,10 @@ const runSeed = (extraEnv) =>
         });
         const r = await call("PATCH", `/api/admin/managers/${manager._id}`, {
             token: login.token,
-            body: { password: "Aa1!" + "x".repeat(200) },
+            body: { password: "Aa1!not-accepted" },
         });
         assert.equal(r.status, 400);
-        assert.match(r.body.message, /too long/i);
+        assert.match(r.body.message, /at least one manager field/i);
     });
 
     console.log("Password reset signs everyone out");

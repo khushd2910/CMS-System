@@ -35,7 +35,7 @@ const lockFor = async (Model, filter, limit, since, now) => {
 const getLockStatus = async ({ ip, role, identifier }) => {
     const now = Date.now();
     const windowStart = new Date(now - WINDOW_MS);
-    const credentialFailure = { event: "staff_login", outcome: "failure", reason: "invalid_credentials" };
+    const credentialFailure = { event: "staff_login", outcome: "failure", reason: { $in: ["invalid_credentials", "otp_invalid"] } };
 
     // For the IP+account pair only failures AFTER the last successful sign-in count.
     const lastSuccess = await AuditLog.findOne({

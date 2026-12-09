@@ -24,6 +24,7 @@ const {
     listAnnouncementHistory,
 } = require("../controller/announcement.controller");
 const { getReport, exportReportCsv, exportReportPdf } = require("../controller/admin-report.controller");
+const { listAdminEscalations } = require("../controller/admin-escalation.controller");
 const { listContactMessages, getContactMessage, updateContactMessage } = require("../controller/contact.controller");
 const { auditExportLimiter, reportExportLimiter } = require("../middleware/rate-limit");
 const { getAuditRetentionPolicy } = require("../utils/audit-retention");
@@ -32,6 +33,7 @@ const router = express.Router();
 
 router.use(authenticate, requireRole("admin"));
 router.get("/dashboard", getDashboard);
+router.get("/escalations", listAdminEscalations);
 router.get("/audit-retention", (req, res) => res.json(getAuditRetentionPolicy()));
 router.get("/departments", listAdminDepartments);
 router.get("/departments/:id", getAdminDepartment);

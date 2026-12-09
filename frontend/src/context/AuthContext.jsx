@@ -61,9 +61,9 @@ export function AuthProvider({ children }) {
   }, [status, endSession, tokenTick]);
 
   // 2b) Keep an ACTIVE citizen signed in: renew the token shortly before it ends.
-  const isCitizenSession = status === "authenticated" && user?.role === "citizen";
+  const isRenewableSession = status === "authenticated" && ["citizen", "admin", "manager"].includes(user?.role);
   useEffect(() => {
-    if (!isCitizenSession) return undefined;
+    if (!isRenewableSession) return undefined;
     const markActive = () => { lastActivityRef.current = Date.now(); };
     const events = ["pointerdown", "keydown", "touchstart", "scroll"];
     events.forEach((name) => window.addEventListener(name, markActive, { passive: true }));
@@ -98,7 +98,7 @@ export function AuthProvider({ children }) {
       events.forEach((name) => window.removeEventListener(name, markActive));
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [isCitizenSession]);
+  }, [isRenewableSession]);
 
   // On first load: if a token was saved earlier, confirm it with GET /api/auth/me.
   useEffect(() => {

@@ -1,6 +1,7 @@
 const { ContactMessage } = require("../models");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
+const { sendContactResponseEmail, isEmailConfigured } = require("../utils/email");
 
 const CONTACT_STATUSES = ["new", "in_review", "responded", "closed"];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -87,6 +88,8 @@ const updateContactMessage = async (req, res, next) => {
 
         const item = await ContactMessage.findById(req.params.id);
         if (!item) return res.status(404).json({ message: "Message not found." });
+        const previousStatus = item.status;
+        const previousResponse = item.adminResponse || "";
         if (req.body.response !== undefined) {
             if (typeof req.body.response !== "string" || req.body.response.length > 5000) {
                 return res.status(400).json({ message: "Response must be text of 5000 characters or fewer." });
@@ -95,6 +98,17 @@ const updateContactMessage = async (req, res, next) => {
         }
         if (status === "responded" && !item.adminResponse) {
             return res.status(400).json({ message: "Add a response before marking this message as responded." });
+        }
+
+        const shouldSendResponse = status === "responded" && (previousStatus !== "responded" || previousResponse !== item.adminResponse);
+        if (shouldSendResponse) {
+            if (!isEmailConfigured()) return res.status(503).json({ message: "Email service is unavailable. The response was not sent." });
+            try {
+                await sendContactResponseEmail({ email: item.email, name: item.name, subject: item.subject, response: item.adminResponse });
+            } catch (error) {
+                console.error(`Contact response email failed (${error.code || "SMTP_ERROR"}).`);
+                return res.status(503).json({ message: "Could not email the response. The message was not marked as responded." });
+            }
         }
 
         item.status = status;

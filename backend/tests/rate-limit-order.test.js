@@ -20,8 +20,7 @@ const server = app.listen(0, async () => {
         assert.equal(limited.headers.get("access-control-allow-origin"), "http://localhost:5173", "the 429 reply carries CORS headers");
         assert.equal((await preflight()).status, 204, "preflight still works after the limit is reached");
         console.log("rate limiter order (CORS first, preflight free): 5 checks passed");
-        server.close();
-        process.exit(0);
+        await new Promise((resolve) => server.close(resolve));
     } catch (error) {
         console.error(error);
         process.exit(1);

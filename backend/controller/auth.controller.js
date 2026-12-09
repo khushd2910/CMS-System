@@ -1151,7 +1151,7 @@ const createAdminOtp = () => {
     const code = crypto.randomInt(0, 1000000).toString().padStart(6, "0");
     return {
         code,
-        hash: crypto.createHash("sha256").update(code).digest("hex"),
+        hash: crypto.createHmac("sha256", getSecret()).update(`admin-login:${code}`).digest("hex"),
     };
 };
 
@@ -1210,19 +1210,10 @@ const createStaffLogin = (role, invalidMessage) => async (req, res, next) => {
                     code: "OTP_EMAIL_UNAVAILABLE",
                 });
             }
-            if (!resendAllowed(`${clientIp(req)}|admin-login|${identifier}`)) {
-                const retryAfterSeconds = RESEND_WINDOW_MS / 1000;
-                res.set("Retry-After", String(retryAfterSeconds));
-                await recordAudit(req, { event: "staff_login", outcome: "blocked", reason: "admin_otp_rate_limited", role, identifier });
-                return res.status(429).json({
-                    message: "Too many verification requests. Please try again later.",
-                    code: "ADMIN_OTP_RATE_LIMITED",
-                    retryAfterSeconds,
-                });
-            }
-
             const otp = createAdminOtp();
             const now = new Date();
+            // Only the newest challenge for this account can be used.
+            await AdminLoginChallenge.deleteMany({ userId: user._id });
             const challenge = await AdminLoginChallenge.create({
                 userId: user._id,
                 tokenVersion: user.tokenVersion || 0,
@@ -1292,7 +1283,7 @@ const verifyAdminLoginOtp = async (req, res, next) => {
             return res.status(400).json(invalidResponse);
         }
 
-        const codeHash = crypto.createHash("sha256").update(code).digest("hex");
+        const codeHash = crypto.createHmac("sha256", getSecret()).update(`admin-login:${code}`).digest("hex");
         const sameCode = crypto.timingSafeEqual(Buffer.from(codeHash, "hex"), Buffer.from(challenge.codeHash, "hex"));
         const claim = {
             _id: challenge._id,
@@ -1302,6 +1293,7 @@ const verifyAdminLoginOtp = async (req, res, next) => {
         };
         if (!sameCode) {
             await AdminLoginChallenge.updateOne(claim, { $inc: { attempts: 1 } });
+            await recordAudit(req, { event: "staff_login", outcome: "failure", reason: "otp_invalid", role: "admin", identifier: user.email, user });
             await recordAudit(req, {
                 event: "staff_login",
                 outcome: "failure",
@@ -1351,16 +1343,6 @@ const resendAdminLoginOtp = async (req, res, next) => {
                 code: "OTP_EMAIL_UNAVAILABLE",
             });
         }
-        if (!resendAllowed(`${clientIp(req)}|admin-otp-resend`)) {
-            const retryAfterSeconds = RESEND_WINDOW_MS / 1000;
-            res.set("Retry-After", String(retryAfterSeconds));
-            return res.status(429).json({
-                message: "Too many verification requests. Please try again later.",
-                code: "ADMIN_OTP_RATE_LIMITED",
-                retryAfterSeconds,
-            });
-        }
-
         const now = new Date();
         const challenge = await AdminLoginChallenge.findOne({
             _id: challengeId,
@@ -1408,7 +1390,6 @@ const resendAdminLoginOtp = async (req, res, next) => {
                     codeHash: otp.hash,
                     expiresAt,
                     resendAfter,
-                    attempts: 0,
                 },
                 $inc: { resendCount: 1 },
             },

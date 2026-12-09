@@ -17,6 +17,8 @@ const mongoose = require("mongoose");
 const connectDB = require("../config/db");
 const emailService = require("../utils/email");
 emailService.sendGrievanceStatusEmail = async () => ({ accepted: [] });
+emailService.sendPasswordResetEmail = async () => ({ accepted: ["manager"] });
+emailService.isEmailConfigured = () => true;
 const { app } = require("../index");
 const { User, Department, Grievance, StatusHistory, Notification } = require("../models");
 

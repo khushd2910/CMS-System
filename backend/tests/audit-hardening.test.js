@@ -166,7 +166,7 @@ const refused = async (fn) => {
     });
     await check("only admins can read the audit log", async () => {
         assert.equal((await call("GET", "/api/admin/audit-logs", { token: tokenFor(await User.findById(manager._id)) })).status, 403); // re-read: its session version changed above
-        assert.equal((await call("GET", "/api/admin/audit-logs", { token: tokenFor(await User.findById(citizen._id)) })).status, 401); // deactivated above
+        assert.equal((await call("GET", "/api/admin/audit-logs", { token: tokenFor(await User.findById(citizen._id)) })).status, 403); // active citizen is authenticated but lacks the admin role
         assert.equal((await call("GET", "/api/admin/audit-logs")).status, 401);
     });
     await check("there is no API route that edits or deletes audit rows", async () => {

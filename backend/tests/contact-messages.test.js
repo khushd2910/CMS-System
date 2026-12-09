@@ -10,6 +10,13 @@ require.cache[auditPath] = {
     loaded: true,
     exports: { recordAudit: async () => {} },
 };
+const emailPath = require.resolve("../utils/email");
+require.cache[emailPath] = {
+    id: emailPath,
+    filename: emailPath,
+    loaded: true,
+    exports: { sendContactResponseEmail: async () => {}, isEmailConfigured: () => true },
+};
 const controller = require("../controller/contact.controller");
 
 const response = () => ({

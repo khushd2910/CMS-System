@@ -100,5 +100,8 @@ module.exports = {
     captchaLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, key: requestKey("auth-captcha") }),
     registerLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("auth-register") }),
     verificationLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("auth-verification") }),
+    adminOtpVerifyLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("admin-otp-verify") }),
+    adminOtpResendLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 5, key: requestKey("admin-otp-resend") }),
+    staffLoginLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, key: requestKey("staff-login") }),
     passwordResetLimiter: makeRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, key: requestKey("auth-password-reset") }),
 };

@@ -25,6 +25,9 @@ const announcementSchema = new mongoose.Schema(
         expiryDate: { type: Date, required: true },
         status: { type: String, enum: ["draft", "published"], default: "draft", required: true },
         publishedAt: Date,
+        // true = published with a future publication date and its in-app notifications are not sent yet.
+        // Only announcements that carry this flag are picked up by the delivery timer (older records are never re-sent).
+        notificationsPending: { type: Boolean, default: false },
         createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
         updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
         isDeleted: { type: Boolean, default: false },
@@ -38,5 +41,6 @@ const announcementSchema = new mongoose.Schema(
 announcementSchema.index({ isDeleted: 1, createdAt: -1 });
 announcementSchema.index({ status: 1, isDeleted: 1, publishDate: 1, expiryDate: 1 });
 announcementSchema.index({ departmentId: 1 }, { sparse: true });
+announcementSchema.index({ notificationsPending: 1, publishDate: 1 }, { partialFilterExpression: { notificationsPending: true } });
 
 module.exports = mongoose.model("Announcement", announcementSchema);

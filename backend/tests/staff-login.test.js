@@ -29,6 +29,8 @@ emailModule.sendAdminLoginOtpEmail = async ({ email, code }) => {
     return { accepted: [email] };
 };
 emailModule.sendGrievanceStatusEmail = async () => ({ accepted: [] });
+emailModule.sendPasswordResetEmail = async () => ({ accepted: ["manager"] });
+emailModule.isEmailConfigured = () => true;
 
 const connectDB = require("../config/db");
 const { app } = require("../index");
@@ -294,7 +296,7 @@ const reset = async () => { await AuditLog.collection.deleteMany({}); };
     });
     await check("manager and department changes by the admin; logout", async () => {
         await reset();
-        const created = await call("POST", "/api/admin/managers", { token: adminToken, body: { name: "New Mgr", email: "new@t.in", password: "Passw0rd1!", departmentId: String(water._id) } });
+        const created = await call("POST", "/api/admin/managers", { token: adminToken, body: { name: "New Mgr", email: "new@t.in", departmentId: String(water._id) } });
         assert.equal(created.status, 201);
         assert.equal((await call("PATCH", `/api/admin/managers/${created.body.manager.id}`, { token: adminToken, body: { name: "Renamed" } })).status, 200);
         assert.equal((await call("POST", "/api/departments", { token: adminToken, body: { name: "Roads", code: "ROADS" } })).status, 201);
@@ -302,22 +304,24 @@ const reset = async () => { await AuditLog.collection.deleteMany({}); };
         const events = (await AuditLog.find({}).sort({ createdAt: 1 })).map((x) => x.event);
         assert.deepEqual(events, ["user_created", "user_updated", "department_created", "staff_logout"]);
         const text = JSON.stringify(await AuditLog.find({}).lean());
-        assert.ok(!text.includes("Passw0rd1!"), "the new user's password is not logged");
+        assert.ok(!text.includes("passwordResetTokenHash"), "password setup tokens are not logged");
     });
-    await check("manager password and status changes invalidate existing sessions", async () => {
+    await check("admins cannot set manager passwords; email and status changes invalidate sessions", async () => {
+        const currentManager = await User.findById(manager._id);
         const managerTokenBefore = jwt.sign({
-            userId: String(manager._id),
+            userId: String(currentManager._id),
             role: "manager",
-            tv: manager.tokenVersion || 0,
+            tv: currentManager.tokenVersion || 0,
         }, process.env.JWT_SECRET);
         const changed = await call("PATCH", `/api/admin/managers/${manager._id}`, {
             token: adminToken,
             body: { password: "Changed-Passw0rd2!" },
         });
-        assert.equal(changed.status, 200);
+        assert.equal(changed.status, 400);
+        assert.equal((await call("GET", "/api/auth/me", { token: managerTokenBefore })).status, 200);
+        const emailChanged = await call("PATCH", `/api/admin/managers/${manager._id}`, { token: adminToken, body: { email: "mgr-updated@t.in" } });
+        assert.equal(emailChanged.status, 200);
         assert.equal((await call("GET", "/api/auth/me", { token: managerTokenBefore })).status, 401);
-        assert.equal((await staffLogin("manager", "mgr@t.in", GOOD, { ip: newIp() })).status, 401);
-        assert.equal((await staffLogin("manager", "mgr@t.in", "Changed-Passw0rd2!", { ip: newIp() })).status, 200);
         managerToken = jwt.sign({
             userId: String(manager._id),
             role: "manager",
@@ -361,10 +365,10 @@ const reset = async () => { await AuditLog.collection.deleteMany({}); };
         const ip = newIp();
         await staffLogin("admin", "admin@t.in", GOOD, { ip });
         await staffLogin("admin", "admin@t.in", "wrong", { ip });
-        await staffLogin("manager", "mgr@t.in", "Changed-Passw0rd2!", { ip });
+        await staffLogin("manager", "mgr-updated@t.in", GOOD, { ip });
         const all = await call("GET", "/api/admin/audit-logs", { token: adminToken });
         assert.equal(all.body.pagination.total, 3);
-        assert.equal(all.body.logs[0].identifier, "mgr@t.in", "newest first");
+        assert.equal(all.body.logs[0].identifier, "mgr-updated@t.in", "newest first");
         assert.equal(all.body.logs[0].userId.name, "Mohan Manager");
         assert.equal(all.body.logs[0].userId.password, undefined);
         const failures = await call("GET", "/api/admin/audit-logs?outcome=failure", { token: adminToken });

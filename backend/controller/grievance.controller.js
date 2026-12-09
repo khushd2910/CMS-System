@@ -68,7 +68,7 @@ const ensureCreatedHistory = async (grievance, userId) => {
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
-const OVERDUE_DAYS = 7;
+const { OVERDUE_DAYS } = require("../utils/overdue");
 const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 // Reference numbers look like GRV-20260101-ABC123; text that starts like one is searched as a reference prefix.
 const REFERENCE_PREFIX_PATTERN = /^GRV-[A-Za-z0-9-]*$/i;
@@ -287,6 +287,10 @@ const buildGrievanceListFilter = async (req) => {
         return dateParsed;
     }
     const createdAtFilter = { ...(dateParsed.range || {}) };
+    // open=true: every grievance that is still being worked on (used by the dashboard's "urgent cases" link).
+    if (req.query.open === "true" && !narrowing.status) {
+        narrowing.status = { $in: OPEN_STATUSES };
+    }
     if (req.query.overdue === "true") {
         const overdueBefore = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
         if (!narrowing.status) {
@@ -388,6 +392,8 @@ const csvCell = (value) => {
     return `"${safe.replace(/"/g, '""')}"`;
 };
 
+const MAX_EXPORT_ROWS = 2000;
+
 const exportGrievances = async (req, res, next) => {
     try {
         const result = await buildGrievanceListFilter(req);
@@ -395,14 +401,17 @@ const exportGrievances = async (req, res, next) => {
             return res.status(result.errorStatus).json({ message: result.errorMessage });
         }
 
-        const rows = result.empty
+        // One extra row tells us whether the export was cut short.
+        const found = result.empty
             ? []
             : await Grievance.find(result.filter)
                   .populate("citizenId", "name")
                   .populate("departmentId", "name")
                   .sort({ createdAt: -1 })
-                  .limit(2000)
+                  .limit(MAX_EXPORT_ROWS + 1)
                   .lean();
+        const truncated = found.length > MAX_EXPORT_ROWS;
+        const rows = truncated ? found.slice(0, MAX_EXPORT_ROWS) : found;
 
         const header = [
             "Reference Number",
@@ -432,9 +441,20 @@ const exportGrievances = async (req, res, next) => {
             ),
         ];
 
+        // Reading citizen names out in bulk is worth a record. Only the NAMES of the filters used are stored.
+        const usedFilters = Object.keys(req.query || {}).filter((key) => req.query[key] !== "" && !["page", "limit"].includes(key));
+        await bestEffort(() => recordAudit(req, {
+            event: "grievance_exported",
+            targetType: "Grievance",
+            details: `Exported ${rows.length} grievance(s)${truncated ? ` (limit of ${MAX_EXPORT_ROWS} reached)` : ""}; filters: ${usedFilters.join(", ") || "none"}`,
+        }), "grievance export audit");
+
         res.setHeader("Content-Type", "text/csv; charset=utf-8");
-        res.setHeader("Content-Disposition", 'attachment; filename="department-grievances.csv"');
-        return res.send(lines.join("\r\n"));
+        res.setHeader("Content-Disposition", 'attachment; filename="grievances.csv"');
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("X-Export-Row-Count", String(rows.length));
+        res.setHeader("X-Export-Truncated", truncated ? "true" : "false");
+        return res.send(`\uFEFF${lines.join("\r\n")}`);
     } catch (error) {
         return next(error);
     }

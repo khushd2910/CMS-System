@@ -4,17 +4,28 @@ import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import { adminService } from "../../services/adminService";
 import { ASSIGNABLE_STATUSES, PRIORITIES, STATUSES, displayStatus, priorityLabel, statusLabel, statusSlug } from "../../utils/grievanceRules";
+import ConfirmDialog from "../../components/grievance/ConfirmDialog";
 import AdminGrievanceDetail from "./AdminGrievanceDetail";
+import { CATEGORIES } from "../../config/grievanceCategories";
 
 const PAGE_SIZE = 20;
 
-export default function AdminGrievances({ departments, onChanged }) {
+// initialFilters: set by the dashboard links, e.g. { priority: "urgent", open: true } or { overdue: true }.
+export default function AdminGrievances({ departments, onChanged, initialFilters = {} }) {
   const [grievances, setGrievances] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [priority, setPriority] = useState("");
+  const [priority, setPriority] = useState(initialFilters.priority || "");
+  const [openOnly, setOpenOnly] = useState(Boolean(initialFilters.open)); // only grievances still being worked on
+  const [overdue, setOverdue] = useState(Boolean(initialFilters.overdue)); // open for longer than the overdue threshold
+  const [departmentId, setDepartmentId] = useState("");
+  const [category, setCategory] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [pendingAssign, setPendingAssign] = useState(null); // the assignment waiting for the admin's "yes"
+  const [dialogError, setDialogError] = useState("");
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0); // change it to make the list load again
   const [selectedId, setSelectedId] = useState(""); // the grievance whose detail page is open
@@ -31,7 +42,7 @@ export default function AdminGrievances({ departments, onChanged }) {
     if (selectedId) return undefined;
     let active = true; // stops an old, slow request from overwriting a newer one
     setLoading(true);
-    adminService.grievances({ page, limit: PAGE_SIZE, search: appliedSearch, status, priority })
+    adminService.grievances({ page, limit: PAGE_SIZE, search: appliedSearch, status, priority, departmentId, category, fromDate, toDate, ...(openOnly ? { open: "true" } : {}), ...(overdue ? { overdue: "true" } : {}) })
       .then((result) => {
         if (!active) return;
         setGrievances(result.grievances);
@@ -45,7 +56,7 @@ export default function AdminGrievances({ departments, onChanged }) {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [page, appliedSearch, status, priority, refreshKey, selectedId]);
+  }, [page, appliedSearch, status, priority, departmentId, category, fromDate, toDate, openOnly, overdue, refreshKey, selectedId]);
 
   function updateAssignment(id, field, value) {
     setAssignments((current) => ({
@@ -54,9 +65,9 @@ export default function AdminGrievances({ departments, onChanged }) {
     }));
   }
 
-  async function assign(grievance) {
-    const id = grievance._id;
-    const assignment = assignments[id] || {};
+  // Step 1: check the choice, then ask "are you sure?" (same wording and details as the grievance detail page).
+  function assign(grievance) {
+    const assignment = assignments[grievance._id] || {};
     if (!assignment.departmentId) {
       setErrorMessage("Select a department before assigning this grievance.");
       return;
@@ -65,25 +76,45 @@ export default function AdminGrievances({ departments, onChanged }) {
       setErrorMessage("A reason is required when reassigning a grievance.");
       return;
     }
-
-    setAssigningId(id);
     setErrorMessage("");
     setNotice("");
+    setDialogError("");
+    setPendingAssign({
+      grievance,
+      departmentId: assignment.departmentId,
+      remarks: assignment.remarks?.trim() || "",
+      isReassignment: Boolean(grievance.departmentId),
+      newDepartmentName: departments.find((department) => String(department._id) === String(assignment.departmentId))?.name,
+    });
+  }
+
+  // Step 2: nothing is sent until the admin presses the confirm button.
+  async function confirmAssign() {
+    if (!pendingAssign || assigningId) return;
+    const { grievance, departmentId, remarks } = pendingAssign;
+    const id = grievance._id;
+    setAssigningId(id);
+    setDialogError("");
     try {
       await adminService.assignGrievance(id, {
-        departmentId: assignment.departmentId,
-        ...(assignment.remarks?.trim() ? { remarks: assignment.remarks.trim() } : {}),
-      });
-      setNotice(`${grievance.referenceNumber} assigned successfully.`);
-      setRefreshKey((value) => value + 1);
-      await onChanged();
-      setAssignments((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
+        departmentId,
+        ...(remarks ? { remarks } : {}),
       });
     } catch (error) {
-      setErrorMessage(error.message || "Could not assign grievance.");
+      setDialogError(error.message || "Could not assign grievance.");
+      setAssigningId("");
+      return;
+    }
+    setPendingAssign(null);
+    setNotice(`${grievance.referenceNumber} ${grievance.departmentId ? "reassigned" : "assigned"} successfully.`);
+    setAssignments((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    setRefreshKey((value) => value + 1);
+    try {
+      await onChanged();
     } finally {
       setAssigningId("");
     }
@@ -98,8 +129,12 @@ export default function AdminGrievances({ departments, onChanged }) {
   async function exportCsv() {
     setExporting(true);
     setErrorMessage("");
+    setNotice("");
     try {
-      const { blob, rowCount } = await adminService.downloadListCsv("grievances");
+      // The server builds the file from the same filters that are applied to the list on screen.
+      const { blob, rowCount, truncated } = await adminService.exportGrievances({
+        search: appliedSearch, status, priority, departmentId, category, fromDate, toDate, ...(openOnly ? { open: "true" } : {}), ...(overdue ? { overdue: "true" } : {}),
+      });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -108,9 +143,9 @@ export default function AdminGrievances({ departments, onChanged }) {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setNotice(`Exported ${rowCount} grievance record(s).`);
+      setNotice(`Exported ${rowCount} grievance record(s)${hasFilters ? " matching the current filters" : ""}.${truncated ? " The file was limited to the newest 2,000 records; narrow the filters to export the rest." : ""}`);
     } catch (error) {
-      setErrorMessage(error.message || "Could not export grievances.");
+      setErrorMessage(error.status === 429 ? "Too many exports. Please wait a few minutes and try again." : (error.message || "Could not export grievances."));
     } finally {
       setExporting(false);
     }
@@ -131,7 +166,7 @@ export default function AdminGrievances({ departments, onChanged }) {
   const totalPages = Math.max(1, pagination?.totalPages || 1);
   const firstShown = total ? (page - 1) * PAGE_SIZE + 1 : 0;
   const lastShown = Math.min(total, page * PAGE_SIZE);
-  const hasFilters = Boolean(appliedSearch || status || priority);
+  const hasFilters = Boolean(appliedSearch || status || priority || departmentId || category || fromDate || toDate || openOnly || overdue);
 
   return (
     <section className="admin-module" aria-labelledby="admin-grievances-title">
@@ -157,6 +192,16 @@ export default function AdminGrievances({ departments, onChanged }) {
       </header>
 
       <div className="admin-list-filters">
+        <label className="visually-hidden" htmlFor="grievance-department-filter">Filter by department</label>
+        <select id="grievance-department-filter" className="admin-filter" value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setPage(1); }}>
+          <option value="">All departments</option>{departments.map((department) => <option key={department._id} value={department._id}>{department.name}</option>)}
+        </select>
+        <label className="visually-hidden" htmlFor="grievance-category-filter">Filter by category</label>
+        <select id="grievance-category-filter" className="admin-filter" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}>
+          <option value="">All categories</option>{CATEGORIES.map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <label className="admin-native-field" htmlFor="grievance-from-date">From date<input id="grievance-from-date" type="date" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setPage(1); }} /></label>
+        <label className="admin-native-field" htmlFor="grievance-to-date">To date<input id="grievance-to-date" type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setPage(1); }} /></label>
         <label className="visually-hidden" htmlFor="grievance-status-filter">Filter by status</label>
         <select id="grievance-status-filter" className="admin-filter" value={status}
           onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
@@ -169,12 +214,18 @@ export default function AdminGrievances({ departments, onChanged }) {
           <option value="">All priorities</option>
           {PRIORITIES.map((value) => <option key={value} value={value}>{priorityLabel(value)}</option>)}
         </select>
+        {(openOnly || overdue) && (
+          <span className="admin-table__sub" role="status">{overdue ? "Showing open grievances past the overdue age" : "Showing open grievances only"}</span>
+        )}
         {hasFilters && (
           <button type="button" className="admin-text-button" onClick={() => {
             setSearch("");
             setAppliedSearch("");
             setStatus("");
             setPriority("");
+            setOpenOnly(false);
+            setOverdue(false);
+            setDepartmentId(""); setCategory(""); setFromDate(""); setToDate("");
             setPage(1);
           }}>Clear filters</button>
         )}
@@ -258,6 +309,30 @@ export default function AdminGrievances({ departments, onChanged }) {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(pendingAssign)}
+        title={pendingAssign?.isReassignment ? "Reassign department?" : "Assign department?"}
+        message={pendingAssign?.isReassignment
+          ? "Are you sure you want to reassign this grievance to the selected department?"
+          : "Are you sure you want to assign this grievance to the selected department?"}
+        error={dialogError}
+        busy={Boolean(assigningId)}
+        confirmLabel={pendingAssign?.isReassignment ? "Yes, reassign" : "Yes, assign"}
+        busyLabel="Saving…"
+        cancelLabel="Cancel"
+        onConfirm={confirmAssign}
+        onCancel={() => { if (!assigningId) { setPendingAssign(null); setDialogError(""); } }}
+      >
+        {pendingAssign && (
+          <dl className="admin-detail-list admin-confirm-details">
+            <div><dt>Grievance</dt><dd>{pendingAssign.grievance.referenceNumber}</dd></div>
+            <div><dt>Current department</dt><dd>{pendingAssign.grievance.departmentId?.name || "Not assigned yet"}</dd></div>
+            <div><dt>New department</dt><dd>{pendingAssign.newDepartmentName || "Selected department"}</dd></div>
+            <div><dt>{pendingAssign.isReassignment ? "Reassignment remarks" : "Remarks"}</dt><dd>{pendingAssign.remarks || "No remarks entered"}</dd></div>
+          </dl>
+        )}
+        <p className="admin-detail__hint">The grievance status will be set to Assigned and the managers of the new department will be notified.</p>
+      </ConfirmDialog>
     </section>
   );
 }

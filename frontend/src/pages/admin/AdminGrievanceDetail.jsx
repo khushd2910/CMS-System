@@ -116,7 +116,11 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
 
   const load = useCallback(async () => {
     try {
-      setResult(await adminService.grievance(id));
+      const [grievanceResult, escalationResult] = await Promise.all([
+        adminService.grievance(id),
+        adminService.grievanceEscalations(id),
+      ]);
+      setResult({ ...grievanceResult, escalations: escalationResult.items || [] });
       setErrorMessage("");
     } catch (error) {
       setErrorMessage(error.message || "Could not load this grievance.");
@@ -435,10 +439,11 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
                     <span className="admin-timeline__dot" aria-hidden="true" />
                     <div>
                       <strong>{historyTitle(item)}</strong>
-                      <p>
-                        Previous status: {item.oldStatus && item.oldStatus !== "new" ? titleCase(statusLabel(item.oldStatus)) : "—"}
-                        {" → "}New status: {titleCase(statusLabel(item.newStatus))}
-                      </p>
+                      {item.action === "priority_changed" ? (
+                        <p>{item.details || "Priority updated."}</p>
+                      ) : (
+                        <p>Previous status: {item.oldStatus && item.oldStatus !== "new" ? titleCase(statusLabel(item.oldStatus)) : "—"}{" → "}New status: {titleCase(statusLabel(item.newStatus))}</p>
+                      )}
                       {item.details && <p>{item.details}</p>}
                       {item.remarks && <p className="admin-timeline__remarks">Remarks: {item.remarks}</p>}
                       <small>Changed by {item.changedBy?.name || "Portal user"}{item.changedBy?.role ? ` (${item.changedBy.role})` : ""} · {formatDate(item.createdAt)}</small>
@@ -447,6 +452,11 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
                 ))}
               </ol>
             ) : <p className="admin-empty">No updates have been recorded yet.</p>}
+          </section>
+
+          <section className="admin-panel" aria-labelledby="admin-escalation-history-title">
+            <h2 id="admin-escalation-history-title">Escalation history</h2>
+            {result?.escalations?.length ? <ol className="admin-timeline">{result.escalations.map((item) => <li key={item.id}><span className="admin-timeline__dot" aria-hidden="true" /><div><strong>{item.department}</strong><p>{item.remarks}</p><small>Escalated by {item.escalatedBy} · {formatDate(item.escalatedAt)} · {statusLabel(item.status || item.statusAtEscalation || "")}</small></div></li>)}</ol> : <p className="admin-empty">No escalation history for this grievance.</p>}
           </section>
         </div>
 
@@ -503,7 +513,7 @@ export default function AdminGrievanceDetail({ id, departments = [], onBack, onC
                     Update priority
                   </Button>
                 </div>
-                <p className="admin-detail__hint">Urgent grievances that are still open appear under Escalation Alerts on the overview.</p>
+                <p className="admin-detail__hint">Urgent grievances that are still open appear under Urgent Cases on the overview.</p>
               </div>
             ) : (
               <p className="admin-detail__hint">Priority can no longer be changed on a {statusLabel(grievance.status)} grievance.</p>

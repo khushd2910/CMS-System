@@ -12,6 +12,8 @@ const queryString = (params = {}) => {
 
 export const adminService = {
   dashboard: (signal) => request("/admin/dashboard", { auth: true, signal }),
+  escalations: (params) => request(`/admin/escalations${queryString(params)}`, { auth: true }),
+  grievanceEscalations: (grievanceId) => request(`/admin/escalations${queryString({ grievanceId, limit: 100 })}`, { auth: true }),
   departments: (params) => request(`/admin/departments${queryString(params)}`, { auth: true }),
   department: (id) => request(`/admin/departments/${encodeURIComponent(id)}`, { auth: true }),
   allDepartments: async (params = {}) => {
@@ -52,16 +54,6 @@ export const adminService = {
       } while (page <= totalPages);
       columns = ["Name", "Email", "Contact Number", "Department", "Status"];
       rows = items.map((item) => [item.name, item.email, item.contactNumber, item.departmentId?.name, item.isActive === false ? "Inactive" : "Active"]);
-    } else if (kind === "grievances") {
-      const items = [];
-      do {
-        const result = await adminService.grievances({ page, limit: 100 });
-        items.push(...(result.grievances || []));
-        totalPages = result.pagination?.totalPages || 1;
-        page += 1;
-      } while (page <= totalPages);
-      columns = ["Reference", "Title", "Status", "Priority", "Department", "Created"];
-      rows = items.map((item) => [item.referenceNumber, item.title, item.status, item.priority, item.departmentId?.name, item.createdAt]);
     } else {
       throw new Error("Unknown list export type.");
     }
@@ -135,6 +127,41 @@ export const adminService = {
         // not JSON: keep the generic message
       }
       throw new ApiError({ status: response.status, message });
+    }
+    return {
+      blob: await response.blob(),
+      rowCount: Number(response.headers.get("X-Export-Row-Count")) || 0,
+      truncated: response.headers.get("X-Export-Truncated") === "true",
+    };
+  },
+  // Grievance list CSV built by the server from the SAME filters as the list on screen (search, status, priority, ...).
+  // Resolves { blob, rowCount, truncated }.
+  exportGrievances: async (params) => {
+    const sentToken = tokenStorage.get();
+    let response;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30000);
+      try {
+        response = await fetch(`${BASE_URL}/grievances/export${queryString(params)}`, {
+          headers: { Authorization: `Bearer ${sentToken || ""}`, Accept: "text/csv" },
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      throw new ApiError({ status: 0, code: "NETWORK", message: "Could not reach the server." });
+    }
+    if (!response.ok) {
+      if (response.status === 401) notifySessionEnded(sentToken);
+      let message = `Export failed with status ${response.status}.`;
+      try {
+        message = (await response.json()).message || message;
+      } catch {
+        // not JSON: keep the generic message
+      }
+      throw new ApiError({ status: response.status, message, retryAfterSeconds: Number(response.headers.get("Retry-After")) || undefined });
     }
     return {
       blob: await response.blob(),

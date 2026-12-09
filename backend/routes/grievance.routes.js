@@ -1,6 +1,6 @@
 const express = require("express");
 const { authenticate, requireRole } = require("../middleware/auth");
-const { grievanceCreateLimiter } = require("../middleware/rate-limit");
+const { grievanceCreateLimiter, reportExportLimiter } = require("../middleware/rate-limit");
 const {
     createGrievance,
     listGrievances,
@@ -24,7 +24,7 @@ router.post("/", authenticate, requireRole("citizen"), grievanceCreateLimiter, c
 router.get("/dashboard", authenticate, requireRole("citizen"), getCitizenDashboard);
 router.get("/manager-dashboard", authenticate, requireRole("manager"), getManagerDashboard);
 router.get("/manager-reports", authenticate, requireRole("manager"), getManagerReports);
-router.get("/export", authenticate, requireRole("admin", "manager"), exportGrievances);
+router.get("/export", authenticate, requireRole("admin", "manager"), reportExportLimiter, exportGrievances);
 // Only the roles that exist and have a list scope may call this; the controller applies the per-role scope as well.
 router.get("/", authenticate, requireRole("admin", "manager", "citizen"), listGrievances);
 // Citizen self-service on their OWN grievances (ownership is checked again in the controller).

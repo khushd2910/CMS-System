@@ -89,7 +89,8 @@ const listDepartments = async (req, res, next) => {
             const hit = listCache.get(cacheKey);
             if (hit && hit.expiresAt > Date.now()) return res.json(hit.body);
         }
-        const filter = {};
+        const isAdmin = req.user?.role === "admin";
+        const filter = isAdmin ? {} : { isActive: true };
         if (req.query.active === "true") filter.isActive = true;
         if (req.query.active === "false") filter.isActive = false;
         if (typeof req.query.search === "string" && req.query.search.trim()) {
@@ -101,7 +102,8 @@ const listDepartments = async (req, res, next) => {
         }
         const pagination = getPagination(req.query);
         const total = await Department.countDocuments(filter);
-        const departments = await Department.find(filter)
+        const fields = isAdmin ? undefined : "name code description isActive";
+        const departments = await Department.find(filter).select(fields)
             .sort({ name: 1 })
             .skip(pagination.skip)
             .limit(pagination.limit);

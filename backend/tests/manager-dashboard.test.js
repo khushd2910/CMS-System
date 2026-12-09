@@ -240,7 +240,8 @@ const manager = { _id: "m1", role: "manager", departmentId: waterId };
         assert.equal(out.status, 200);
         assert.equal(capturedListFilter.departmentId, waterId);
         assert.match(out.headers["Content-Type"], /text\/csv/);
-        assert.match(out.body, /^"Reference Number","Grievance Title"/);
+        assert.match(out.body, /^\uFEFF?"Reference Number","Grievance Title"/);
+        assert.equal(out.headers["X-Export-Truncated"], "false");
     });
 
     await check("getManagerReports enforces scope, validates dates and computes summary", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Pencil, RotateCcw, Search, UserPlus } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
@@ -10,8 +10,6 @@ const EMPTY_FORM = {
   name: "",
   email: "",
   contactNumber: "",
-  password: "",
-  confirmPassword: "",
   departmentId: "",
   isActive: true,
 };
@@ -21,8 +19,6 @@ function managerForm(manager) {
     name: manager.name || "",
     email: manager.email || "",
     contactNumber: manager.contactNumber || "",
-    password: "",
-    confirmPassword: "",
     departmentId: manager.departmentId?._id || manager.departmentId || "",
     isActive: manager.isActive !== false,
   };
@@ -34,6 +30,7 @@ export default function AdminManagers() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -41,27 +38,42 @@ export default function AdminManagers() {
   const [notice, setNotice] = useState("");
   const [exporting, setExporting] = useState(false);
   const [pendingStatus, setPendingStatus] = useState(null);
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [pendingBulkStatus, setPendingBulkStatus] = useState(null);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
+  const requestId = useRef(0);
   const PAGE_SIZE = 10;
 
   const loadData = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     try {
-      const [managerResult, departmentResult] = await Promise.all([
-        adminService.managers({ page, limit: PAGE_SIZE, search, departmentId: departmentFilter }),
-        adminService.allDepartments({ limit: 100 }),
-      ]);
+      const managerResult = await adminService.managers({ page, limit: PAGE_SIZE, search: debouncedSearch, departmentId: departmentFilter });
+      if (currentRequest !== requestId.current) return;
       setManagers(managerResult.managers);
+      setSelectedIds([]);
       setPagination(managerResult.pagination || null);
-      setDepartments(departmentResult);
       setErrorMessage("");
     } catch (error) {
-      setErrorMessage(error.message || "Could not load manager data.");
+      if (currentRequest === requestId.current) setErrorMessage(error.message || "Could not load manager data.");
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [page, search, departmentFilter]);
+  }, [page, debouncedSearch, departmentFilter]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    let alive = true;
+    adminService.allDepartments({ limit: 100 }).then((result) => { if (alive) setDepartments(result); })
+      .catch((error) => { if (alive) setErrorMessage(error.message || "Could not load departments."); });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -100,14 +112,6 @@ export default function AdminManagers() {
   async function handleSubmit(event) {
     event.preventDefault();
     if (saving) return;
-    if (form.password !== form.confirmPassword) {
-      setErrorMessage("Passwords do not match.");
-      return;
-    }
-    if (!editingId && !form.password) {
-      setErrorMessage("Create a password for this manager.");
-      return;
-    }
     setSaving(true);
     setErrorMessage("");
     setNotice("");
@@ -120,14 +124,13 @@ export default function AdminManagers() {
         // was deactivated can then still have their other details updated.
         ...(!editingId || form.departmentId !== currentDepartmentId ? { departmentId: form.departmentId } : {}),
         isActive: form.isActive,
-        ...(form.password ? { password: form.password } : {}),
       };
       if (editingId) {
         await adminService.updateManager(editingId, payload);
         setNotice("Manager details updated.");
       } else {
         await adminService.createManager(payload);
-        setNotice("Department manager created.");
+        setNotice("Manager account created. A password setup link has been emailed.");
       }
       resetForm();
       await loadData();
@@ -143,9 +146,10 @@ export default function AdminManagers() {
   }
 
   async function confirmToggleActive() {
-    if (!pendingStatus) return;
+    if (!pendingStatus || statusSaving) return;
     const manager = pendingStatus;
     const id = manager.id || manager._id;
+    setStatusSaving(true);
     try {
       await adminService.updateManager(id, { isActive: manager.isActive === false });
       setNotice(`${manager.name} ${manager.isActive === false ? "activated" : "deactivated"}.`);
@@ -153,7 +157,22 @@ export default function AdminManagers() {
       await loadData();
     } catch (error) {
       setErrorMessage(error.message || "Could not update manager status.");
+    } finally {
+      setStatusSaving(false);
     }
+  }
+
+  async function confirmBulkStatus() {
+    if (!pendingBulkStatus || statusSaving || !selectedIds.length) return;
+    setStatusSaving(true);
+    try {
+      const result = await adminService.bulkUpdateManagerStatus(selectedIds, pendingBulkStatus);
+      setNotice(`${result.updated} manager account(s) ${pendingBulkStatus ? "activated" : "deactivated"}.`);
+      setPendingBulkStatus(null);
+      await loadData();
+    } catch (error) {
+      setErrorMessage(error.message || "Could not update selected managers.");
+    } finally { setStatusSaving(false); }
   }
 
   async function exportCsv() {
@@ -216,13 +235,6 @@ export default function AdminManagers() {
               ))}
             </select>
           </label>
-          <TextField id="manager-password" name="password" label={editingId ? "New password (optional)" : "Password"}
-            type="password" autoComplete="new-password" required={!editingId}
-            hint="At least 8 characters, including a letter, number, and symbol."
-            value={form.password} onChange={updateField} readOnly={saving} />
-          <TextField id="manager-confirm-password" name="confirmPassword" label={editingId ? "Confirm new password" : "Confirm password"}
-            type="password" autoComplete="new-password" required={!editingId && Boolean(form.password)}
-            value={form.confirmPassword} onChange={updateField} readOnly={saving} />
           <label className="admin-check-field">
             <input type="checkbox" name="isActive" checked={form.isActive} onChange={updateField} disabled={saving} />
             <span>Account is active</span>
@@ -253,6 +265,7 @@ export default function AdminManagers() {
                 ))}
               </select>
             </div>
+            {selectedIds.length > 0 && <div className="admin-form-actions"><span>{selectedIds.length} selected</span><Button type="button" variant="secondary" onClick={() => setPendingBulkStatus(true)}>Activate selected</Button><Button type="button" variant="secondary" onClick={() => setPendingBulkStatus(false)}>Deactivate selected</Button></div>}
           </div>
           {loading ? (
             <p className="admin-empty">Loading managers…</p>
@@ -262,13 +275,14 @@ export default function AdminManagers() {
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
-                  <tr><th>Manager</th><th>Department</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr>
+                  <tr><th><span className="visually-hidden">Select</span></th><th>Manager</th><th>Department</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr>
                 </thead>
                 <tbody>
                   {visibleManagers.map((manager) => {
                     const id = manager.id || manager._id;
                     return (
                       <tr key={id}>
+                        <td><input type="checkbox" aria-label={`Select ${manager.name}`} checked={selectedIds.includes(id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, id] : current.filter((value) => value !== id))} /></td>
                         <td>
                           <strong>{manager.name}</strong>
                           <span className="admin-table__sub">{manager.email}{manager.contactNumber ? ` · ${manager.contactNumber}` : ""}</span>
@@ -317,8 +331,11 @@ export default function AdminManagers() {
         confirmLabel={pendingStatus?.isActive === false ? "Activate" : "Deactivate"}
         cancelLabel="Cancel"
         onConfirm={confirmToggleActive}
+        busy={statusSaving}
+        error={errorMessage}
         onCancel={() => setPendingStatus(null)}
       />
+      <ConfirmDialog open={pendingBulkStatus !== null} title={`${pendingBulkStatus ? "Activate" : "Deactivate"} selected managers?`} message={`This will update ${selectedIds.length} selected manager account(s).`} confirmLabel="Confirm update" busy={statusSaving} error={errorMessage} onConfirm={confirmBulkStatus} onCancel={() => { if (!statusSaving) setPendingBulkStatus(null); }} />
     </section>
   );
 }

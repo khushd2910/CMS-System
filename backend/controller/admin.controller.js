@@ -1,16 +1,16 @@
 const bcrypt = require("../utils/bcrypt");
+const crypto = require("crypto");
 const { User, Department, Grievance, StatusHistory } = require("../models");
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit } = require("../utils/audit");
 const { passwordPolicyError } = require("../utils/password");
+const { sendPasswordResetEmail, isEmailConfigured } = require("../utils/email");
+const { getClientUrl } = require("../utils/client-url");
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTACT_NUMBER_PATTERN = /^\+?[0-9][0-9\s().-]{6,19}$/;
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
-const configuredOverdueDays = Number.parseInt(process.env.OVERDUE_DAYS, 10);
-const OVERDUE_DAYS = Number.isInteger(configuredOverdueDays) && configuredOverdueDays >= 1
-    ? configuredOverdueDays
-    : 7;
+const { OVERDUE_DAYS } = require("../utils/overdue");
 const OPEN_STATUSES = ["submitted", "under_review", "assigned", "in_progress"];
 const safeSearch = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -69,7 +69,10 @@ const getDashboard = async (req, res, next) => {
                         pending: [{ $match: { status: { $in: ["submitted", "assigned"] } } }, { $count: "count" }],
                         inReview: [{ $match: { status: "under_review" } }, { $count: "count" }],
                         inProgress: [{ $match: { status: "in_progress" } }, { $count: "count" }],
-                        resolved: [{ $match: { status: { $in: ["resolved", "closed"] } } }, { $count: "count" }],
+                        // Withdrawn grievances are stored as "closed" with withdrawnAt set; they are not resolutions.
+                        resolved: [{ $match: { status: { $in: ["resolved", "closed"] }, withdrawnAt: null } }, { $count: "count" }],
+                        rejected: [{ $match: { status: "rejected" } }, { $count: "count" }],
+                        withdrawn: [{ $match: { status: "closed", withdrawnAt: { $ne: null } } }, { $count: "count" }],
                         overdue: [{ $match: { status: { $in: OPEN_STATUSES }, createdAt: { $lt: overdueBefore } } }, { $count: "count" }],
                         urgent: [{ $match: { status: { $in: OPEN_STATUSES }, priority: "urgent" } }, { $count: "count" }],
                     },
@@ -107,16 +110,22 @@ const getDashboard = async (req, res, next) => {
         const inReviewGrievances = firstCount(summary.inReview);
         const inProgressGrievances = firstCount(summary.inProgress);
         const resolvedGrievances = firstCount(summary.resolved);
+        const rejectedGrievances = firstCount(summary.rejected);
+        const withdrawnGrievances = firstCount(summary.withdrawn);
         const overdueGrievances = firstCount(summary.overdue);
         const escalationAlertCount = firstCount(summary.urgent);
 
         return res.json({
+            generatedAt: new Date(),
+            adminName: req.user?.name,
             stats: {
                 totalGrievances,
                 pendingGrievances,
                 inReviewGrievances,
                 inProgressGrievances,
                 resolvedGrievances,
+                rejectedGrievances,
+                withdrawnGrievances,
                 overdueGrievances,
                 citizens,
                 departments,
@@ -259,14 +268,13 @@ const listManagers = async (req, res, next) => {
 
 const createManager = async (req, res, next) => {
     try {
-        const { name, email, password, departmentId, contactNumber, isActive } = req.body || {};
+        const { name, email, departmentId, contactNumber, isActive } = req.body || {};
         const normalizedName = typeof name === "string" ? name.trim() : "";
         const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
-        if (normalizedName.length < 2 || !EMAIL_PATTERN.test(normalizedEmail) || typeof password !== "string") {
-            return res.status(400).json({ message: "A valid name, email, and password are required." });
+        if (normalizedName.length < 2 || !EMAIL_PATTERN.test(normalizedEmail)) {
+            return res.status(400).json({ message: "A valid name and email are required." });
         }
-        const passwordError = passwordPolicyError(password);
-        if (passwordError) return res.status(400).json({ message: passwordError });
+        if (!isEmailConfigured()) return res.status(503).json({ message: "Email service is unavailable. Manager account was not created." });
         if (!OBJECT_ID_PATTERN.test(String(departmentId || "")) ||
             !(await Department.exists({ _id: departmentId, isActive: true }))) {
             return res.status(400).json({ message: "Select an active department." });
@@ -281,15 +289,30 @@ const createManager = async (req, res, next) => {
             return res.status(409).json({ message: "An account with this email already exists.", code: "EMAIL_EXISTS" });
         }
 
+        const setupToken = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(setupToken).digest("hex");
         const manager = await User.create({
             name: normalizedName,
             email: normalizedEmail,
-            password: await bcrypt.hash(password, 12),
+            password: await bcrypt.hash(crypto.randomBytes(48).toString("hex"), 12),
+            passwordResetTokenHash: tokenHash,
+            passwordResetExpires: new Date(Date.now() + 30 * 60 * 1000),
             role: "manager",
             departmentId,
             contactNumber: contactNumber?.trim() || undefined,
             isActive: isActive !== false,
         });
+        try {
+            await sendPasswordResetEmail({
+                email: manager.email,
+                name: manager.name,
+                resetUrl: `${getClientUrl()}/staff-reset-password/${setupToken}`,
+            });
+        } catch (error) {
+            await User.deleteOne({ _id: manager._id, passwordResetTokenHash: tokenHash });
+            console.error(`Manager setup email failed (${error.code || "SMTP_ERROR"}).`);
+            return res.status(503).json({ message: "Could not email the password setup link. Manager account was not created." });
+        }
         await recordAudit(req, {
             event: "user_created",
             targetType: "User",
@@ -313,7 +336,7 @@ const updateManager = async (req, res, next) => {
         const updates = req.body || {};
         let invalidateSessions = false;
         let accountStatusChange = null; // "activated" | "deactivated" when isActive really changes
-        const allowed = ["name", "email", "contactNumber", "departmentId", "isActive", "password"];
+        const allowed = ["name", "email", "contactNumber", "departmentId", "isActive"];
         if (!allowed.some((field) => updates[field] !== undefined)) {
             return res.status(400).json({ message: "Provide at least one manager field to update." });
         }
@@ -333,6 +356,7 @@ const updateManager = async (req, res, next) => {
                 return res.status(409).json({ message: "An account with this email already exists.", code: "EMAIL_EXISTS" });
             }
             manager.email = normalizedEmail;
+            invalidateSessions = true;
         }
         if (updates.contactNumber !== undefined) {
             if (typeof updates.contactNumber !== "string" && updates.contactNumber !== null) {
@@ -370,16 +394,6 @@ const updateManager = async (req, res, next) => {
             }
             manager.isActive = updates.isActive;
         }
-        if (updates.password !== undefined) {
-            if (typeof updates.password !== "string") {
-                return res.status(400).json({ message: "Password must be text." });
-            }
-            const passwordError = passwordPolicyError(updates.password);
-            if (passwordError) return res.status(400).json({ message: passwordError });
-            manager.password = await bcrypt.hash(updates.password, 12);
-            invalidateSessions = true;
-        }
-
         if (invalidateSessions) manager.tokenVersion = (manager.tokenVersion || 0) + 1;
         await manager.save();
         await manager.populate("departmentId", "name code isActive");
@@ -417,19 +431,22 @@ const bulkUpdateManagerStatus = async (req, res, next) => {
             return res.status(400).json({ message: "Invalid manager selection." });
         }
         const managers = await User.find({ _id: { $in: ids }, role: "manager" });
+        const changedManagers = [];
         for (const manager of managers) {
             const changed = (manager.isActive !== false) !== isActive;
             if (!changed) continue;
             manager.isActive = isActive;
             manager.tokenVersion = (manager.tokenVersion || 0) + 1;
             await manager.save();
+            changedManagers.push(manager);
+            await recordAudit(req, {
+                event: "user_status_changed",
+                targetType: "User",
+                targetId: manager._id,
+                details: `Bulk ${isActive ? "activated" : "deactivated"} manager account ${manager.email}`,
+            });
         }
-        await recordAudit(req, {
-            event: "user_status_changed",
-            targetType: "User",
-            details: `Bulk ${isActive ? "activated" : "deactivated"} ${managers.length} manager account(s)`,
-        });
-        return res.json({ updated: managers.length });
+        return res.json({ updated: changedManagers.length });
     } catch (error) {
         return next(error);
     }

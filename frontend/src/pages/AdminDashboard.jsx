@@ -24,6 +24,7 @@ const AdminActivityLogs = lazy(() => import("./admin/AdminActivityLogs"));
 const AdminAnnouncements = lazy(() => import("./admin/AdminAnnouncements"));
 const AdminContactMessages = lazy(() => import("./admin/AdminContactMessages"));
 const AdminDepartments = lazy(() => import("./admin/AdminDepartments"));
+const AdminEscalations = lazy(() => import("./admin/AdminEscalations"));
 const AdminGrievances = lazy(() => import("./admin/AdminGrievances"));
 const AdminManagers = lazy(() => import("./admin/AdminManagers"));
 const AdminReports = lazy(() => import("./admin/AdminReports"));
@@ -33,6 +34,7 @@ import { adminService } from "../services/adminService";
 const SECTIONS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "grievances", label: "Grievances", icon: ClipboardList },
+  { id: "escalations", label: "Escalations", icon: AlertTriangle },
   { id: "departments", label: "Department Management", icon: Building2 },
   { id: "managers", label: "Department Managers", icon: Users },
   { id: "reports", label: "Reports", icon: BarChart3 },
@@ -47,6 +49,8 @@ const NAV_ITEMS = [
   { key: "inReviewGrievances", label: "In Review", icon: Activity, variant: "navy" },
   { key: "inProgressGrievances", label: "In Progress", icon: ClipboardList, variant: "teal" },
   { key: "resolvedGrievances", label: "Resolved", icon: CheckCircle2, variant: "green" },
+  { key: "rejectedGrievances", label: "Rejected", icon: AlertTriangle, variant: "navy" },
+  { key: "withdrawnGrievances", label: "Withdrawn", icon: RotateCcw, variant: "gold" },
   { key: "overdueGrievances", label: "Open 7+ Days", icon: AlertTriangle, variant: "red" },
 ];
 
@@ -74,7 +78,7 @@ function Overview({ summary, loading, onNavigate, onRefresh }) {
       <div className="admin-welcome">
         <span className="admin-welcome__avatar" aria-hidden="true"><Users size={24} /></span>
         <div>
-          <h1>Welcome back, Administrator.</h1>
+          <h1>Welcome back, {summary?.adminName || "Administrator"}.</h1>
           <p>Here is the current service delivery overview for {summary?.generatedAt
             ? new Date(summary.generatedAt).toLocaleDateString()
             : "today"}.</p>
@@ -89,7 +93,7 @@ function Overview({ summary, loading, onNavigate, onRefresh }) {
           <article className={`admin-metric admin-metric--${variant}`} key={key}>
             <span className="admin-metric__icon"><Icon size={20} aria-hidden="true" /></span>
             <strong className="admin-metric__value">{stats?.[key] ?? "—"}</strong>
-            <span className="admin-metric__label">{label}</span>
+            <span className="admin-metric__label">{key === "overdueGrievances" ? `Open ${summary?.overdueThresholdDays ?? 7}+ Days` : label}</span>
           </article>
         ))}
       </section>
@@ -156,8 +160,8 @@ function Overview({ summary, loading, onNavigate, onRefresh }) {
       <div className="admin-overview-bottom">
         <section className={`admin-alert-strip ${alerts.length ? "admin-alert-strip--urgent" : ""}`} aria-live="polite">
           <AlertTriangle size={20} aria-hidden="true" />
-          <p><strong>Escalation Alerts:</strong> {stats?.escalationAlerts ?? 0} urgent open grievance(s) require attention.</p>
-          <button type="button" className="admin-text-button" onClick={() => onNavigate("grievances")}>Review queue</button>
+          <p><strong>Urgent Cases:</strong> {stats?.escalationAlerts ?? 0} open grievance(s) marked Urgent priority require attention.</p>
+          <button type="button" className="admin-text-button" onClick={() => onNavigate("grievances", { priority: "urgent", open: true })}>Review urgent cases</button>
         </section>
         <section className="admin-panel admin-quick-actions" aria-labelledby="quick-actions-title">
           <h2 id="quick-actions-title">Quick Actions</h2>
@@ -170,7 +174,7 @@ function Overview({ summary, loading, onNavigate, onRefresh }) {
           <section className="admin-panel admin-alert-list" aria-labelledby="urgent-list-title">
             <h2 id="urgent-list-title">Urgent open cases</h2>
             {alerts.map((item) => (
-              <button type="button" key={item._id} onClick={() => onNavigate("grievances")}>
+              <button type="button" key={item._id} onClick={() => onNavigate("grievances", { priority: "urgent", open: true })}>
                 <strong>{item.referenceNumber}</strong>
                 <span>{item.title}</span>
                 <small>{item.departmentId?.name || "Unassigned"} · {item.status.replaceAll("_", " ")}</small>
@@ -182,7 +186,7 @@ function Overview({ summary, loading, onNavigate, onRefresh }) {
           <section className="admin-panel admin-alert-list" aria-labelledby="overdue-list-title">
             <h2 id="overdue-list-title">Open {summary?.overdueThresholdDays ?? 7}+ days (attention list)</h2>
             {overdueCases.map((item) => (
-              <button type="button" key={item._id} onClick={() => onNavigate("grievances")}>
+              <button type="button" key={item._id} onClick={() => onNavigate("grievances", { overdue: true })}>
                 <strong>{item.referenceNumber}</strong>
                 <span>{item.title}</span>
                 <small>{item.departmentId?.name || "Unassigned"} · {item.status.replaceAll("_", " ")} · open since {new Date(item.createdAt).toLocaleDateString()}</small>
@@ -202,6 +206,7 @@ export default function AdminDashboard() {
   const initialSection = SECTIONS.some((section) => section.id === requestedSection) ? requestedSection : "overview";
   const [activeSection, setActiveSection] = useState(initialSection);
   const [summary, setSummary] = useState(null);
+  const [grievanceFilters, setGrievanceFilters] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   // Small screens only: whether the list of sections is expanded.
@@ -220,7 +225,9 @@ export default function AdminDashboard() {
 
   // Choose a section. On small screens this also folds the list away and puts
   // focus back on the toggle button, so keyboard users do not lose their place.
-  function chooseSection(id) {
+  function chooseSection(id, filters) {
+    // filters (optional) pre-fill the Grievances list, e.g. { priority: "urgent", open: true }.
+    setGrievanceFilters(filters && id === "grievances" ? { ...filters, key: Date.now() } : null);
     setActiveSection(id);
     setSearchParams({ section: id }, { replace: false });
     if (menuOpen) {
@@ -318,10 +325,13 @@ export default function AdminDashboard() {
             )}
             {activeSection === "grievances" && (
               <AdminGrievances
+                key={grievanceFilters?.key || "plain"}
+                initialFilters={grievanceFilters || {}}
                 departments={summary?.departmentSummary || []}
                 onChanged={loadDashboard}
               />
             )}
+            {activeSection === "escalations" && <AdminEscalations />}
             {activeSection === "departments" && <AdminDepartments />}
             {activeSection === "managers" && <AdminManagers />}
             {activeSection === "reports" && <AdminReports />}

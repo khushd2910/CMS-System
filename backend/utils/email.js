@@ -131,6 +131,13 @@ const sendPasswordResetEmail = async ({ email, name, resetUrl }) => {
     return sendEmail({ to: email, subject, text, html });
 };
 
+const sendContactResponseEmail = ({ email, name, subject, response }) => sendEmail({
+    to: email,
+    subject: `Response to your message: ${subject}`,
+    text: [`Hello ${name || "there"},`, "", response, "", "Regards,", "Grievance Redressal Portal"].join("\n"),
+    html: `<p>Hello ${escapeHtml(name || "there")},</p><p>${escapeHtml(response).replaceAll("\n", "<br>")}</p><p>Regards,<br>Grievance Redressal Portal</p>`,
+});
+
 const sendVerificationEmail = async ({ email, name, code }) => {
     const subject = "Your email verification code";
     const text = [
@@ -221,6 +228,7 @@ module.exports = {
     sendGrievanceStatusEmail,
     sendGrievanceCreatedEmail,
     sendPasswordResetEmail,
+    sendContactResponseEmail,
     sendVerificationEmail,
     sendAdminLoginOtpEmail,
     sendEmailChangeVerificationEmail,

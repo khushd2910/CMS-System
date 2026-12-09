@@ -22,6 +22,7 @@ const { parseTrustProxy } = require("./config/trust-proxy");
 const { parseClientOrigins } = require("./utils/client-url");
 const Attachment = require("./models/attachment.model");
 const EmailRequestLimit = require("./models/email-request-limit.model");
+const { deliverDueAnnouncements } = require("./utils/announcement-delivery");
 
 const app=express();
 // Needed behind a reverse proxy so req.ip is the visitor, not the proxy (see config/trust-proxy.js).
@@ -32,7 +33,11 @@ app.use(compression()); // gzip/deflate for JSON responses
 // CORS runs BEFORE the rate limiter on purpose: (1) a "429 Too many requests" reply then carries the CORS headers, so the
 // browser can read it and show the real message instead of a vague network error; (2) preflight (OPTIONS) requests are
 // answered here and never count against the limit.
-app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) }));
+// exposedHeaders: without it a browser on another origin cannot read the export row count / "cut short" flag.
+app.use(cors({
+    origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin.replace(/\/$/, ""))),
+    exposedHeaders: ["X-Export-Row-Count", "X-Export-Truncated", "Content-Disposition"],
+}));
 app.use(globalApiLimiter);
 app.use((req, res, next) => {
     const unsafe = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
@@ -113,6 +118,10 @@ async function startServer() {
     app.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);
     });
+    // Sends the notifications of scheduled announcements once their publication day arrives.
+    const sendDueAnnouncements = () => deliverDueAnnouncements().catch((error) => console.error(`[announcements] scheduled delivery failed: ${error.message}`));
+    sendDueAnnouncements();
+    setInterval(sendDueAnnouncements, 60 * 1000).unref();
 }
 
 if (require.main === module) {

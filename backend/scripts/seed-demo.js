@@ -30,6 +30,9 @@ const daysFromNow = (days) => {
 };
 
 async function seedDemo() {
+    if (process.env.NODE_ENV === "production") {
+        throw new Error("Demo seeding is disabled in production.");
+    }
     await connectDB();
     console.log("Connected. Seeding large presentation dataset (additive/idempotent)...");
 

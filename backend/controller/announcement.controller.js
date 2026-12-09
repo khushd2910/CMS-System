@@ -16,6 +16,7 @@ const { Announcement, Department, AuditLog, User, Notification } = require("../m
 const { getPagination, paginationMeta } = require("../utils/pagination");
 const { recordAudit, eventLabel } = require("../utils/audit");
 const rules = require("../utils/announcement-rules");
+const { countRecipients, countRecipientsForAnnouncements, deliverPublishedAnnouncement } = require("../utils/announcement-delivery");
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 const ANNOUNCEMENT_EVENTS = ["announcement_created", "announcement_updated", "announcement_published", "announcement_deleted"];
@@ -72,33 +73,6 @@ const serializePublic = (doc) => {
 };
 
 const loadForAdmin = (id) => Announcement.findOne({ _id: id, isDeleted: { $ne: true } }).populate(POPULATE_ADMIN);
-
-const recipientFilter = (announcement) => {
-    const filter = { role: "citizen", isActive: { $ne: false } };
-    if (announcement.audience === "department") {
-        filter.departmentId = idOf(announcement.departmentId);
-    }
-    return filter;
-};
-
-const deliverPublishedAnnouncement = async (announcement, now = new Date()) => {
-    if (!announcement || announcement.status !== "published") return 0;
-    if (new Date(announcement.publishDate).getTime() > now.getTime()) return 0;
-    const filter = recipientFilter(announcement);
-    if (!User || typeof User.find !== "function" || !Notification || typeof Notification.insertMany !== "function") return 0;
-    const users = await User.find(filter).select("_id").lean();
-    if (!users.length) return 0;
-    await Notification.insertMany(users.map((user) => ({
-        userId: user._id,
-        message: `New announcement: ${announcement.title}`,
-    })), { ordered: false });
-    return users.length;
-};
-
-const countRecipients = async (announcement) => {
-    if (!User || typeof User.countDocuments !== "function") return 0;
-    return User.countDocuments(recipientFilter(announcement));
-};
 
 const sameDay = (a, b) => rules.toDateOnly(a) === rules.toDateOnly(b);
 
@@ -238,10 +212,8 @@ const listAnnouncements = async (req, res, next) => {
             .sort({ createdAt: -1 })
             .skip(pagination.skip)
             .limit(pagination.limit);
-        const announcements = await Promise.all(rows.map(async (row) => ({
-            ...serializeAdmin(row, now),
-            recipientCount: await countRecipients(row),
-        })));
+        const recipientCounts = await countRecipientsForAnnouncements(rows);
+        const announcements = rows.map((row, index) => ({ ...serializeAdmin(row, now), recipientCount: recipientCounts[index] }));
         return res.json({ announcements, pagination: paginationMeta(pagination, total) });
     } catch (error) {
         return next(error);
@@ -270,6 +242,8 @@ const createAnnouncement = async (req, res, next) => {
             ...values,
             status: resultStatus,
             publishedAt: resultStatus === "published" ? now : undefined,
+            // A future publication date: the notifications are sent when that day arrives (deliverDueAnnouncements).
+            notificationsPending: resultStatus === "published" && values.publishDate.getTime() > now.getTime(),
             createdBy: req.user._id,
             updatedBy: req.user._id,
         });
@@ -308,7 +282,10 @@ const updateAnnouncement = async (req, res, next) => {
         Object.assign(existing, values);
         if (values.audience === "all_citizens") existing.departmentId = undefined;
         existing.status = resultStatus;
-        if (transition) existing.publishedAt = now;
+        if (transition) {
+            existing.publishedAt = now;
+            existing.notificationsPending = existing.publishDate.getTime() > now.getTime();
+        }
         existing.updatedBy = req.user._id;
         await existing.save();
 
